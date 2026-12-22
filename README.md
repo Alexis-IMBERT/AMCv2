@@ -23,4 +23,4 @@ Les messages de commit suivent [Conventional Commits](https://www.conventionalco
 
 ## Licence
 
-Proposition, à valider : GPL-3.0-or-later, voir [LICENSE](LICENSE). AMC est l'œuvre d'Alexis Bienvenüe et de ses contributeurs, sous GPL version 2 ou ultérieure.
+GPL-3.0-or-later, voir [LICENSE](LICENSE). AMC est l'œuvre d'Alexis Bienvenüe et de ses contributeurs, sous GPL version 2 ou ultérieure.
