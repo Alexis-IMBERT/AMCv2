@@ -1,0 +1,21 @@
+[package]
+name = "amc-cli"
+description = "Command line interface of AMCv2"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[[bin]]
+name = "amcv2"
+path = "src/main.rs"
+
+[dependencies]
+amc-project.workspace = true
+clap.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true

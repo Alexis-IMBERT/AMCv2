@@ -1,0 +1,11 @@
+PRAGMA foreign_keys=OFF;
+BEGIN TRANSACTION;
+CREATE TABLE report_variables (name TEXT UNIQUE, value TEXT);
+INSERT INTO report_variables VALUES('version','3');
+CREATE TABLE report_student (type INTEGER, file TEXT, student INTEGER, copy INTEGER DEFAULT 0, timestamp INTEGER, mail_status INTEGER DEFAULT 0, mail_timestamp INTEGER DEFAULT 0, mail_message TEXT, PRIMARY KEY (type,student,copy));
+INSERT INTO report_student VALUES(1,'0042.pdf',1,0,1300000000,0,0,NULL);
+CREATE TABLE report_directory (type INTEGER PRIMARY KEY, directory TEXT);
+INSERT INTO report_directory VALUES(1,'cr/corrections/pdf');
+INSERT INTO report_directory VALUES(2,'cr/corrections/pdf');
+INSERT INTO report_directory VALUES(4,'anonymous');
+COMMIT;

@@ -68,16 +68,17 @@ Un projet AMC contient `options.xml` et cinq bases SQLite dans `data/`. AMCv2 le
 Règles :
 
 1. Même version : ouverture directe, le projet reste utilisable dans AMC.
-2. Version plus ancienne : sauvegarde, puis migration identique à celle d'AMC.
+2. Version plus ancienne : lecture directe sans modification. La mise à niveau, identique à celle d'AMC, n'a lieu que sur demande et après une sauvegarde, car une version plus ancienne d'AMC pourrait ensuite ne plus gérer le projet.
 3. Version plus récente : lecture seule, avec un message explicite.
 4. Les options inconnues d'`options.xml` sont conservées à l'écriture.
-5. Les données propres à AMCv2 vont dans un fichier séparé, qu'AMC ignore.
+5. Les données propres à AMCv2 vont dans un fichier séparé, qu'AMC ignore. AMC supprime à l'ouverture les options qu'il ne connaît pas, sauf celles préfixées par `ext_` ou `app_`.
 
 ### Limites connues
 
 - **Formules de barème.** AMC remplace les variables par leur valeur dans le texte, puis exécute le résultat comme du Perl. AMCv2 interprétera un sous-ensemble sûr : nombres, chaînes, opérateurs arithmétiques, comparaisons, logique, ternaire, fonctions usuelles. Le remplacement textuel doit être reproduit : avec `X=-2`, `X**2` vaut `-4` dans AMC. Une formule hors du sous-ensemble produira une erreur visible, jamais une note silencieusement différente.
 - **Verdicts d'annotation.** Ils sont aussi évalués en Perl et suivront la même règle.
 - **Extensions Perl.** Elles ne pourront pas être exécutées. C'est la principale exception à « tout projet AMC fonctionne ».
+- **Projets antérieurs à SQLite.** Les tout premiers projets, au format XML, ne sont pas encore convertis.
 - **LaTeX.** Il doit rester installé pour préparer un sujet, comme avec AMC. Il n'est pas nécessaire pour lire et noter des copies déjà préparées.
 
 ## 5. Lecture optique
@@ -98,8 +99,8 @@ GitHub Pages est disponible, car le dépôt est public. Proposition **à valider
 
 ## 8. Maintenance et versions
 
-- **Dependabot** suit GitHub Actions dès maintenant. Cargo et npm seront ajoutés avec leurs premiers fichiers de dépendances.
-- **release-please** prépare une pull request de version à partir des commits. Son type sera changé de `simple` à `rust` avec le premier code.
+- **Dependabot** suit GitHub Actions et Cargo. npm sera ajouté avec l'application.
+- **release-please** prépare une pull request de version à partir des commits, avec une version unique pour tous les composants.
 - **Installateurs** : une compilation par système à chaque version. La signature pour macOS et Windows reste à décider ; sans elle, ces systèmes affichent un avertissement.
 
 ## 9. Suite : étape 2
