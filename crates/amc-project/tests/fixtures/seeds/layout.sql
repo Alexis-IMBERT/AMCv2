@@ -1,0 +1,16 @@
+CREATE TABLE layout_variables (name TEXT UNIQUE, value TEXT);
+INSERT INTO layout_variables VALUES ('version','1'),('build:codedigit','decimal');
+CREATE TABLE layout_page (student INTEGER, page INTEGER, checksum INTEGER, sourceid INTEGER, subjectpage INTEGER, dpi REAL, width REAL, height REAL, markdiameter REAL, PRIMARY KEY (student,page));
+INSERT INTO layout_page VALUES (1,1,57,1,1,300,2480,3508,35.5),(2,1,56,1,2,300,2480,3508,35.5);
+CREATE TABLE layout_mark (student INTEGER, page INTEGER, corner INTEGER, x REAL, y REAL);
+INSERT INTO layout_mark VALUES (1,1,1,100.25,100.5),(1,1,2,2300,100.5);
+CREATE TABLE layout_namefield (student INTEGER, page INTEGER, xmin REAL, xmax REAL, ymin REAL, ymax REAL);
+INSERT INTO layout_namefield VALUES (1,1,10,20,30,40.5),(2,1,11,21,31,41.5);
+CREATE TABLE layout_box (student INTEGER, page INTEGER, question INTEGER, answer INTEGER, xmin REAL, xmax REAL, ymin REAL, ymax REAL);
+INSERT INTO layout_box VALUES (1,1,1,1,1,2,3,4),(1,1,1,2,5,6,7,8.125),(2,1,1,1,9,10,11,12);
+CREATE TABLE layout_digit (student INTEGER, page INTEGER, numberid INTEGER, digitid INTEGER, xmin REAL, xmax REAL, ymin REAL, ymax REAL);
+INSERT INTO layout_digit VALUES (1,1,1,1,1,2,3,4),(1,1,1,2,5,6,7,8);
+CREATE TABLE layout_source (sourceid INTEGER PRIMARY KEY, src TEXT, timestamp INTEGER);
+INSERT INTO layout_source VALUES (1,'%PROJET/DOC-calage.xy',1300000000);
+CREATE TABLE layout_question (question INTEGER PRIMARY KEY, name TEXT);
+INSERT INTO layout_question VALUES (1,'été');

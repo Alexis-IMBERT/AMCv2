@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<project>
+  <a>  espaces  </a>
+  <b>&lt;x&gt; &amp; "é"</b>
+  <c></c>
+  <docs>1</docs>
+  <docs>2</docs>
+  <docs></docs>
+  <group>
+    <x>1</x>
+    <sub><y>2</y></sub>
+  </group>
+</project>

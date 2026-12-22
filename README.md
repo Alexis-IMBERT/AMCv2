@@ -17,6 +17,16 @@ Typst sera ajouté ensuite comme langage source.
 - [Inventaire des fonctionnalités d'AMC](docs/inventaire.md)
 - [Architecture proposée](docs/architecture.md)
 
+## Développement
+
+Il faut [Rust](https://rustup.rs) et un compilateur C.
+
+```sh
+cargo test --workspace
+cargo run -- info /chemin/vers/un/projet-amc     # décrit un projet sans le modifier
+cargo run -- upgrade /chemin/vers/un/projet-amc  # met ses bases à niveau, après sauvegarde
+```
+
 ## Contribuer
 
 Les messages de commit suivent [Conventional Commits](https://www.conventionalcommits.org/fr/) (`feat:`, `fix:`, `docs:`…) : release-please en déduit le numéro de version et le journal des changements.

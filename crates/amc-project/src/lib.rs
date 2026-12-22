@@ -1,0 +1,18 @@
+//! Access to projects created by Auto Multiple Choice (AMC).
+//!
+//! Opening a project never changes it. Databases written by an older AMC are
+//! only modified by [`Project::upgrade`], after a backup.
+
+mod database;
+mod error;
+mod options;
+mod paths;
+mod project;
+mod upgrade;
+
+pub use database::{Module, Status};
+pub use error::{Error, Result};
+pub use options::{Options, Value};
+pub use paths::Shortcuts;
+pub use project::{ModuleSummary, Project, Summary};
+pub use upgrade::Upgraded;
