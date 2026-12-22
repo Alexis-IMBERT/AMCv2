@@ -8,7 +8,7 @@ Statut : proposition. Les choix marqués **à valider** n'engagent pas encore le
 |---|---|---|
 | Noyau | Rust **(à valider)** | un seul binaire par système, parallélisme sûr, compilateur Typst disponible comme bibliothèque Rust |
 | Application | Tauri 2, noyau lié directement **(à valider)** | application de bureau Linux, macOS et Windows |
-| Licence | GPL-3.0-or-later | compatible avec le code d'AMC (GPL 2 ou ultérieure) et avec Apache-2.0, licence de Typst, qui ne l'est pas avec la GPL 2 seule |
+| Licence | GPL-3.0-or-later **(à valider)** | compatible avec le code d'AMC (GPL 2 ou ultérieure) et avec Apache-2.0, licence de Typst, qui ne l'est pas avec la GPL 2 seule |
 | Projets AMC | ouverts en place, au format d'origine | aucun import obligatoire |
 | Langues de l'interface | français et anglais en V1 | textes hors du code dès le départ |
 
