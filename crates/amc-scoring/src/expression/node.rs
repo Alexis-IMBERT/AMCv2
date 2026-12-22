@@ -75,7 +75,8 @@ impl Node {
                 let operands = Operands::read(&nodes)?;
                 Ok(Folded::Dynamic {
                     word: operands.word,
-                    first: operands.first,
+                    // Perl stops at the first comparison of the chain.
+                    first: Operands::read(&nodes[..2])?.first,
                 })
             }
             Self::Call(name, arguments) => {
