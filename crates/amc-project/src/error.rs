@@ -35,6 +35,8 @@ pub enum Error {
         found: u32,
         supported: u32,
     },
+    #[error("the {0} database was written by an older AMC: upgrade the project first")]
+    TooOld(Module),
     #[error("the {module} database has version {version}, which cannot be upgraded")]
     NoUpgradePath { module: Module, version: u32 },
 }
@@ -42,6 +44,14 @@ pub enum Error {
 impl Error {
     pub(crate) fn sql(module: Module) -> impl FnOnce(rusqlite::Error) -> Self {
         move |source| Self::Sql { module, source }
+    }
+
+    pub(crate) fn too_new(module: Module, found: u32) -> Self {
+        Self::TooNew {
+            module,
+            found,
+            supported: module.current_version(),
+        }
     }
 
     pub(crate) fn io(path: impl Into<PathBuf>) -> impl FnOnce(std::io::Error) -> Self {

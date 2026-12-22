@@ -75,7 +75,11 @@ Règles :
 
 ### Limites connues
 
-- **Formules de barème.** AMC remplace les variables par leur valeur dans le texte, puis exécute le résultat comme du Perl. AMCv2 interprétera un sous-ensemble sûr : nombres, chaînes, opérateurs arithmétiques, comparaisons, logique, ternaire, fonctions usuelles. Le remplacement textuel doit être reproduit : avec `X=-2`, `X**2` vaut `-4` dans AMC. Une formule hors du sous-ensemble produira une erreur visible, jamais une note silencieusement différente.
+- **Formules de barème.** AMC remplace les variables par leur valeur dans le texte, puis exécute le résultat comme du Perl. AMCv2 interprète un sous-ensemble sûr : nombres, chaînes, opérateurs arithmétiques, comparaisons, logique, ternaire, fonctions usuelles. Le remplacement textuel est reproduit : avec `X=-2`, `X**2` vaut `-4`, comme dans AMC. Il y a trois cas :
+  - formule fausse pour Perl aussi (division par zéro, variable inconnue) : même note qu'AMC, plus un avertissement ;
+  - formule hors du sous-ensemble (`N x 2`, listes, fonctions du système) : le calcul s'arrête avec une erreur et les notes précédentes sont conservées ;
+  - sinon : même note qu'AMC.
+- **Écart volontaire.** Dans AMC, une formule `X*2` ou `X*1` dont la variable `X` n'a pas de valeur devient `undef*2`, ce qui détruit une variable interne de Perl et fausse toutes les notes calculées ensuite. AMCv2 ne reproduit pas ce défaut.
 - **Verdicts d'annotation.** Ils sont aussi évalués en Perl et suivront la même règle.
 - **Extensions Perl.** Elles ne pourront pas être exécutées. C'est la principale exception à « tout projet AMC fonctionne ».
 - **Projets antérieurs à SQLite.** Les tout premiers projets, au format XML, ne sont pas encore convertis.

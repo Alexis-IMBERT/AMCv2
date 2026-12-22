@@ -25,6 +25,7 @@ Il faut [Rust](https://rustup.rs) et un compilateur C.
 cargo test --workspace
 cargo run -- info /chemin/vers/un/projet-amc     # décrit un projet sans le modifier
 cargo run -- upgrade /chemin/vers/un/projet-amc  # met ses bases à niveau, après sauvegarde
+cargo run -- mark /chemin/vers/un/projet-amc     # calcule les notes, avec les réglages du projet
 ```
 
 ## Contribuer
