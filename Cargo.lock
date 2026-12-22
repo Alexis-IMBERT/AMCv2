@@ -7,6 +7,7 @@ name = "amc-cli"
 version = "0.0.0"
 dependencies = [
  "amc-project",
+ "amc-scoring",
  "clap",
  "serde_json",
 ]
@@ -16,6 +17,18 @@ name = "amc-project"
 version = "0.0.0"
 dependencies = [
  "roxmltree",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror",
+]
+
+[[package]]
+name = "amc-scoring"
+version = "0.0.0"
+dependencies = [
+ "amc-project",
  "rusqlite",
  "serde",
  "serde_json",

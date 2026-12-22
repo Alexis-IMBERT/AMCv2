@@ -8,6 +8,17 @@ tools/reference/generate.sh /chemin/vers/auto-multiple-choice
 
 Dépendances (Debian, Ubuntu) : `sqlite3 libdbi-perl libdbd-sqlite3-perl libxml-simple-perl libxml-writer-perl libyaml-syck-perl libglib-perl libgtk3-perl liblocale-gettext-perl`.
 
+## Notation
+
+`expressions.pl` évalue des formules avec `AMC::ScoringEnv`. `marks.pl` note un projet avec `AMC-note.pl`, puis écrit en JSON ce qu'il a lu et calculé. Les deux ont besoin d'AMC installé, ou de ses modules Perl avec `perl -I`.
+
+```sh
+perl tools/reference/expressions.pl < formules.txt > crates/amc-scoring/tests/fixtures/formulas.jsonl
+perl tools/reference/marks.pl /usr/lib/AMC/perl/AMC-note.pl PROJET/data --seuil 0.5 > crates/amc-scoring/tests/fixtures/marks/NOM.json
+```
+
+`marks/` contient des projets préparés et notés par la suite de tests d'AMC (GPL 2 ou ultérieure), sous le nom du test. `random-*.json` viennent de barèmes et de réponses tirés au hasard. Pour ces derniers, `AMC::ScoringEnv` a été modifié pour ne pas exécuter `undef*1` ni `undef*2`, qui faussent la suite du calcul (voir `docs/architecture.md`).
+
 ## Origine des données
 
 - `mult-copies/` et les fichiers `options/2011.xml` et `options/1.7.xml` viennent des tests d'AMC (`mult-copies-upgrade` et `upgrade`), sous GPL 2 ou ultérieure. Les références actuelles ont été produites avec la branche `master` d'AMC, version de développement postérieure à 1.7.0.

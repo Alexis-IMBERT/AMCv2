@@ -34,6 +34,10 @@ pub(crate) fn run(module: Module, path: &Path) -> Result<Upgraded> {
         .transaction_with_behavior(TransactionBehavior::Immediate)
         .map_err(Error::sql(module))?;
     let from = version(module, &transaction)?;
+    // AMC may have upgraded the database since the first check.
+    if from > module.current_version() {
+        return Err(Error::too_new(module, from));
+    }
     for step in from..module.current_version() {
         upgrade_step(module, step, &transaction, path)?;
     }
@@ -205,4 +209,25 @@ fn include_zooms(db: &Transaction, path: &Path) -> Result<()> {
         .map_err(sql(module))?;
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_database_upgraded_by_a_newer_amc_is_left_unchanged() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("report.sqlite");
+        let database = Connection::open(&path).unwrap();
+        database
+            .execute_batch(
+                "CREATE TABLE report_variables (name TEXT UNIQUE, value TEXT);
+                 INSERT INTO report_variables VALUES ('version','99');",
+            )
+            .unwrap();
+        let error = run(Module::Report, &path).unwrap_err();
+        assert!(matches!(error, Error::TooNew { found: 99, .. }), "{error}");
+        assert_eq!(version(Module::Report, &database).unwrap(), 99);
+    }
 }

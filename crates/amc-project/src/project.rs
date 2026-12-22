@@ -85,6 +85,32 @@ impl Project {
         open(module, &self.database_path(module), false)
     }
 
+    /// Opens a database for writing, with others attached under their own name,
+    /// so that one transaction covers all of them.
+    ///
+    /// They must all be in the supported version.
+    pub fn writable(&self, main: Module, attached: &[Module]) -> Result<Connection> {
+        let connection = open(main, &self.database_path(main), true)?;
+        for module in attached {
+            let path = self.database_path(*module);
+            if !path.is_file() {
+                return Err(Error::Missing(*module));
+            }
+            connection
+                .execute(&format!("ATTACH ? AS {module}"), [path.to_string_lossy()])
+                .map_err(Error::sql(*module))?;
+        }
+        for module in std::iter::once(&main).chain(attached) {
+            let found = version(*module, &connection)?;
+            match Status::new(*module, found) {
+                Status::Current => {}
+                Status::Older => return Err(Error::TooOld(*module)),
+                Status::Newer => return Err(Error::too_new(*module, found)),
+            }
+        }
+        Ok(connection)
+    }
+
     /// State of a database, or `None` if it does not exist.
     pub fn module(&self, module: Module) -> Result<Option<ModuleSummary>> {
         let connection = match self.database(module) {
@@ -146,11 +172,7 @@ impl Project {
         for module in Module::ALL {
             match self.module(module)? {
                 Some(m) if m.status == Status::Newer => {
-                    return Err(Error::TooNew {
-                        module,
-                        found: m.version,
-                        supported: module.current_version(),
-                    });
+                    return Err(Error::too_new(module, m.version));
                 }
                 Some(m) if m.status == Status::Older => older.push(module),
                 _ => {}
