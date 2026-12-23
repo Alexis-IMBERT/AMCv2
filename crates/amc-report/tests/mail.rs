@@ -4,10 +4,12 @@ use std::{
     fs,
     io::{BufRead, BufReader, Write},
     net::{TcpListener, TcpStream},
+    path::Path,
     sync::{Arc, Mutex},
     time::Duration,
 };
 
+use amc_association::{Target, set_association};
 use amc_project::{Module, Project};
 use amc_report::{
     Error, Language, Mail, MailState, Mailing, Mails, NotSentReason, Security, Server, Settings,
@@ -50,6 +52,13 @@ const OPTIONS: &str = "<project>
     </annotatedemail>
 </project>";
 
+/// Changes the time of a file.
+fn touch(path: &Path, seconds: u64) {
+    let file = fs::File::options().write(true).open(path).unwrap();
+    let time = std::time::UNIX_EPOCH + Duration::from_secs(seconds);
+    file.set_modified(time).unwrap();
+}
+
 struct Exam {
     directory: TempDir,
     project: Project,
@@ -80,6 +89,10 @@ impl Exam {
             project.create(module).unwrap();
             let db = Connection::open(project.database_path(module)).unwrap();
             db.execute_batch(sql).unwrap();
+        }
+        // Everything is older than the annotated sheets.
+        for name in ["options.xml", "students.csv", "data/association.sqlite"] {
+            touch(&path(name), 1000);
         }
         let mut mailing = Mailing::from_project(&project, Language::English);
         mailing.sender = "Prof <prof@example.org>".into();
@@ -242,6 +255,54 @@ fn leaves_out_the_files_that_can_be_wrong() {
     fs::remove_file(exam.directory.path().join("notes.txt")).unwrap();
     let result = amc_report::mails(&exam.project, &exam.settings, &exam.mailing, None);
     assert!(matches!(result, Err(Error::MissingAttachment(_))));
+}
+
+#[test]
+fn leaves_out_the_sheets_annotated_before_a_change() {
+    let exam = Exam::new();
+    let outdated = |exam: &Exam| {
+        let not_sent = exam.mails().not_sent;
+        let outdated = not_sent
+            .iter()
+            .filter(|n| n.reason == NotSentReason::Outdated);
+        outdated.count()
+    };
+    assert_eq!(outdated(&exam), 0);
+    for name in ["options.xml", "students.csv", "data/association.sqlite"] {
+        let path = exam.directory.path().join(name);
+        // The change can come after the annotation in the same second.
+        for (time, count) in [(1999, 0), (2000, 2), (1000, 0)] {
+            touch(&path, time);
+            assert_eq!(outdated(&exam), count, "{name} {time}");
+        }
+    }
+
+    // The sheet of a student is given to another one by hand.
+    let sql = "INSERT INTO capture_page (student,page,copy) VALUES (1,1,0)";
+    let capture = Connection::open(exam.project.database_path(Module::Capture)).unwrap();
+    capture.execute(sql, []).unwrap();
+    let target = Target::Student("6".into());
+    set_association(&exam.project, &exam.settings.students, (1, 0), &target).unwrap();
+    touch(&exam.project.database_path(Module::Association), 1000);
+    let mails = exam.mails();
+    assert_eq!(mails.mails, []);
+    let sheet = mails.not_sent.iter().find(|sheet| sheet.student == 1);
+    assert_eq!(sheet.unwrap().reason, NotSentReason::Outdated);
+}
+
+#[test]
+fn stops_if_the_sheets_are_annotated_again() {
+    let exam = Exam::new();
+    let mails = exam.mails();
+    let change = "UPDATE report_student SET timestamp=3000,mail_status=0";
+    exam.report().execute(change, []).unwrap();
+    let (server, _) = server("nobody", usize::MAX);
+    let result = send(&exam.project, &exam.mailing, &server, mails, |_| {}).unwrap();
+    assert!(result.stopped.is_some());
+    assert_eq!(result.mails[0].state, MailState::Sent);
+    assert_eq!(result.mails[1].state, MailState::Ready);
+    // The new files were not sent.
+    assert_eq!(exam.statuses(), [0; 6]);
 }
 
 #[test]

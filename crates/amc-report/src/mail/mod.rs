@@ -69,6 +69,9 @@ pub struct Mail {
     pub state: MailState,
     #[serde(skip)]
     identifier: String,
+    /// When the file was registered in the project.
+    #[serde(skip)]
+    time: i64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -100,8 +103,8 @@ pub enum NotSentReason {
         address: String,
     },
     NotAnnotated,
-    /// The marks, the association or the subject changed since then: the file
-    /// can have the name of another student.
+    /// The marks, the associations, the list, the subject or the options changed
+    /// since then: the file can have the name of another student.
     Outdated,
 }
 
@@ -125,7 +128,8 @@ pub fn mails(
     let scoring = project.current(Module::Scoring)?;
     let highest = variable(&scoring, "mark_max")?;
     let annotated = annotated(project)?;
-    let changed = files::source_change(project)?;
+    let list = settings.students.list.as_deref().map_or(0, files::seconds);
+    let changed = files::source_change(project)?.max(list);
     let directory = files::directory(project);
 
     let mut mails = Vec::new();
@@ -144,13 +148,13 @@ pub fn mails(
                 Err(NotSentReason::AlreadySent)
             } else if !file.is_file() {
                 Err(NotSentReason::NotAnnotated)
-            } else if known.time < changed && !mailing.outdated {
+            } else if known.time <= changed && !mailing.outdated {
                 Err(NotSentReason::Outdated)
             } else {
-                Ok((to, file))
+                Ok((to, file, known.time))
             }
         });
-        let (to, file) = match ready {
+        let (to, file, time) = match ready {
             Ok(ready) => ready,
             Err(reason) => {
                 not_sent.push(NotSent {
@@ -175,6 +179,7 @@ pub fn mails(
             text: write(&mailing.text),
             file,
             state: MailState::Ready,
+            time,
             identifier: row.key.clone().unwrap_or_default(),
         });
     }
@@ -216,8 +221,12 @@ pub fn send(
                 reason: error.to_string(),
             },
         };
-        store(&db, mail)?;
+        let stored = store(&db, mail)?;
         progress(mail);
+        if !stored {
+            mails.stopped = Some("the sheets were annotated again during the sending".into());
+            break;
+        }
         if matches!(mail.state, MailState::Failed { .. })
             && let Err(error) = transport.check()
         {
@@ -398,24 +407,26 @@ fn read(file: &Path) -> Result<(String, Vec<u8>)> {
     Ok((name.into_owned(), bytes))
 }
 
-fn store(db: &Connection, mail: &Mail) -> Result<()> {
+/// Returns whether the file is still the one that was sent.
+fn store(db: &Connection, mail: &Mail) -> Result<bool> {
     let (status, reason) = match &mail.state {
         MailState::Failed { reason } => (FAILED, reason.as_str()),
         _ => (SENT, ""),
     };
     let time = SystemTime::now().duration_since(UNIX_EPOCH);
     let time = time.map_or(0, |time| time.as_secs() as i64);
-    db.execute(
+    let count = db.execute(
         "UPDATE report_student SET mail_status=?,mail_message=?,mail_timestamp=? \
-         WHERE type=? AND student=? AND copy=?",
+         WHERE type=? AND student=? AND copy=? AND IFNULL(timestamp,0)=?",
         params![
             status,
             reason,
             time,
             files::ANNOTATED,
             mail.student,
-            mail.copy
+            mail.copy,
+            mail.time
         ],
     )?;
-    Ok(())
+    Ok(count > 0)
 }

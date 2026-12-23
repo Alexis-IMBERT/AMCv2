@@ -174,6 +174,7 @@ pub fn set_association(
     if !scanned {
         return Err(Error::UnknownSheet { student, copy });
     }
+    outdate_annotations(&db)?;
     use_key(&db, key)?;
     let mut changed = vec![(student, copy)];
     if let (Target::Student(_), false) = (target, settings.several_sheets) {
@@ -195,7 +196,7 @@ pub fn set_association(
         params![student, copy, identifier],
     )?;
     for (student, copy) in changed {
-        // The annotated sheet contains the name of the student.
+        // Older versions of AMC read this instead.
         db.execute(
             "UPDATE capture_page SET timestamp_annotate=0 WHERE student=? AND copy=?",
             [student, copy],
@@ -372,7 +373,8 @@ fn set_variable(db: &Connection, name: &str, value: &str) -> Result<()> {
     Ok(())
 }
 
-/// Tells AMC that the annotated sheets are out of date.
+/// Tells AMC that the annotated sheets are out of date: they can contain the
+/// name of the student.
 fn outdate_annotations(db: &Connection) -> Result<()> {
     let now = SystemTime::now()
         .duration_since(UNIX_EPOCH)

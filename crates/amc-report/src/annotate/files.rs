@@ -20,7 +20,8 @@ pub struct Files<'a> {
     db: Connection,
     /// Name and time of the file of each sheet.
     registered: HashMap<(i64, i64), (String, i64)>,
-    /// When the marks, the associations or the subject last changed.
+    /// When the marks, the associations, the subject or the options last
+    /// changed.
     changed: i64,
 }
 
@@ -37,12 +38,11 @@ impl<'a> Files<'a> {
             })?
             .collect::<rusqlite::Result<_>>()?;
         let changed = source_change(project)?;
-        let options = seconds(&project.options_path());
         Ok(Self {
             directory,
             db,
             registered,
-            changed: changed.max(options),
+            changed,
         })
     }
 
@@ -145,7 +145,10 @@ pub fn directory(project: &Project) -> PathBuf {
     project.report_directory().join("corrections").join("pdf")
 }
 
-/// When the marks, the associations or the subject last changed.
+/// When the marks, the associations, the subject or the options last changed.
+///
+/// AMC does not store the time of the associations made by hand. That of the
+/// file can only be too recent, and the sheets are then annotated again.
 pub fn source_change(project: &Project) -> Result<i64> {
     let changed = project
         .current(Module::Capture)?
@@ -156,11 +159,17 @@ pub fn source_change(project: &Project) -> Result<i64> {
             |row| row.get::<_, Option<i64>>(0),
         )
         .optional()?;
-    Ok(changed.flatten().unwrap_or(0))
+    let associations = seconds(&project.database_path(Module::Association));
+    let options = seconds(&project.options_path());
+    Ok(changed
+        .flatten()
+        .unwrap_or(0)
+        .max(associations)
+        .max(options))
 }
 
 /// When a file was modified.
-fn seconds(path: &Path) -> i64 {
+pub fn seconds(path: &Path) -> i64 {
     let time = std::fs::metadata(path).and_then(|metadata| metadata.modified());
     let time = time
         .ok()
