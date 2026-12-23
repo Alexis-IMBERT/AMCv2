@@ -48,13 +48,17 @@ const TABLES: [(Module, &str); 17] = [
     (Module::Association, "association_association"),
     (Module::Association, "association_anonymize"),
 ];
-/// Variables that belong to one subject, or tell nothing about the marks.
-const OWN_VARIABLES: [&str; 5] = [
-    "version",
-    "fake",
-    "postcorrect_student",
-    "postcorrect_copy",
-    "postcorrect_set_multiple",
+/// Options that the marks depend on. The other variables tell when the strategies
+/// were read, for instance, and differ between subjects.
+const OPTIONS: [&str; 8] = [
+    "darkness_threshold",
+    "darkness_threshold_up",
+    "mark_null",
+    "mark_floor",
+    "mark_max",
+    "ceiling",
+    "rounding",
+    "granularity",
 ];
 
 /// The project, with the marks of all its subjects.
@@ -155,7 +159,7 @@ struct Merger<'a> {
     changed: HashMap<i64, u32>,
     sheets: HashSet<i64>,
     /// How the marks were computed.
-    settings: Option<BTreeMap<String, String>>,
+    settings: Option<Vec<String>>,
     /// Column of the list that identifies the students.
     key: Option<String>,
 }
@@ -201,15 +205,9 @@ impl Merger<'_> {
         subject: &Project,
         scoring: &Connection,
     ) -> Result<()> {
-        let mut statement = scoring.prepare("SELECT name,value FROM scoring_variables")?;
-        let settings = statement.query_map([], |row| {
-            Ok((
-                row.get::<_, Value>(0)?.to_string(),
-                row.get::<_, Value>(1)?.to_string(),
-            ))
-        })?;
-        let mut settings: BTreeMap<_, _> = settings.collect::<rusqlite::Result<_>>()?;
-        settings.retain(|name, _| !OWN_VARIABLES.contains(&name.as_str()));
+        let settings = OPTIONS.map(|name| variable(scoring, name));
+        let settings = settings.into_iter().map(|value| Ok(value?.to_string()));
+        let settings: Vec<_> = settings.collect::<Result<_>>()?;
         if *self.settings.get_or_insert_with(|| settings.clone()) != settings {
             return Err(Error::OtherMarking(number.unwrap_or_default()));
         }
@@ -296,8 +294,15 @@ impl Merger<'_> {
 
 /// Type, answers and strategies of a question.
 fn description(scoring: &Connection, question: i64) -> Result<String> {
+    // The strategies for all the questions of a type and for the whole sheet
+    // count too.
     let sql = "SELECT student,type||'/'||COALESCE(indicative,0)||'/'||COALESCE(strategy,'') \
-               FROM scoring_question WHERE question=? ORDER BY student LIMIT 1";
+               ||'/'||COALESCE((SELECT MAX(strategy) FROM scoring_default AS d \
+                                WHERE d.type=q.type),'') \
+               ||'/'||COALESCE((SELECT GROUP_CONCAT(strategy) FROM \
+                                (SELECT strategy FROM scoring_main AS m \
+                                 WHERE m.student IN (q.student,-1,0) ORDER BY m.student)),'') \
+               FROM scoring_question AS q WHERE question=? ORDER BY student LIMIT 1";
     let first: Option<(i64, String)> = scoring
         .query_row(sql, [question], |row| Ok((row.get(0)?, row.get(1)?)))
         .optional()?;
