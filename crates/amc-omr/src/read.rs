@@ -59,11 +59,11 @@ pub(crate) fn identify(
     layout: &Layout,
     settings: &Settings,
 ) -> Result<std::result::Result<Page, Problem>> {
-    let image = match open(path) {
-        Ok(image) => image,
+    let scan = match open(path) {
+        Ok(scan) => scan,
         Err(problem) => return Ok(Err(problem)),
     };
-    let ink = scan::ink(&image, settings);
+    let ink = scan::ink(&scan, settings);
     let marks = find_marks(&ink, &layout.reference, settings);
     let located = locate(&ink, &marks, layout, settings)?;
     Ok(located.map(|located| located.page))
@@ -76,11 +76,12 @@ pub(crate) fn read(
     layout: &Layout,
     settings: &Settings,
 ) -> Result<std::result::Result<PageReading, Problem>> {
-    let mut image = match open(path) {
-        Ok(image) => image,
+    let scan = match open(path) {
+        Ok(scan) => scan,
         Err(problem) => return Ok(Err(problem)),
     };
-    let mut ink = scan::ink(&image, settings);
+    let mut ink = scan::ink(&scan, settings);
+    let mut image = scan.image;
     let marks = find_marks(&ink, &layout.reference, settings);
     let located = match locate(&ink, &marks, layout, settings)? {
         Ok(located) => located,
@@ -128,8 +129,8 @@ pub(crate) fn read(
     }))
 }
 
-fn open(path: &Path) -> std::result::Result<DynamicImage, Problem> {
-    scan::open(path).map_err(|message| Problem::Unreadable { message })
+fn open(path: &Path) -> std::result::Result<scan::Scan, Problem> {
+    scan::read(path).map_err(|message| Problem::Unreadable { message })
 }
 
 fn read_boxes(
@@ -171,11 +172,12 @@ pub fn diagnose(
     path: &Path,
 ) -> Result<std::result::Result<RgbImage, Problem>> {
     let layout = Layout::open(project)?;
-    let image = match open(path) {
-        Ok(image) => image,
+    let scan = match open(path) {
+        Ok(scan) => scan,
         Err(problem) => return Ok(Err(problem)),
     };
-    let mut ink = scan::ink(&image, settings);
+    let mut ink = scan::ink(&scan, settings);
+    let image = scan.image;
     let marks = find_marks(&ink, &layout.reference, settings);
     let located = locate(&ink, &marks, &layout, settings)?;
 

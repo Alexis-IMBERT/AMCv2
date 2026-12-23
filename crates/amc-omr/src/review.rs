@@ -78,6 +78,20 @@ pub struct ReadBox {
     pub corners: [(f64, f64); 4],
 }
 
+/// Image of the area where the student wrote a name, on a sheet that was read.
+pub fn name_image(project: &Project, student: i64, copy: i64) -> Result<Option<PathBuf>> {
+    let db = project.current(Module::Capture)?;
+    let sql = "SELECT image FROM capture_zone WHERE student=? AND copy=? AND type=2 \
+               AND image<>'' ORDER BY page LIMIT 1";
+    let image: Option<String> = db
+        .query_row(sql, [student, copy], |row| row.get(0))
+        .optional()?;
+    // The name comes from the project: it must not lead to another folder.
+    let file = image.and_then(|image| Some(PathBuf::from(PathBuf::from(image).file_name()?)));
+    let file = file.map(|file| project.report_directory().join(file));
+    Ok(file.filter(|file| file.is_file()))
+}
+
 /// Pages that were read, those that are missing and the scans that were not
 /// recognized.
 pub fn read_pages(project: &Project, thresholds: Thresholds) -> Result<ReadPages> {

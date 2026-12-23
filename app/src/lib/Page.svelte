@@ -4,6 +4,7 @@
   import * as core from "./core";
   import { t } from "./i18n.svelte";
   import { sheetName, type Entry } from "./pages";
+  import { isBusy } from "./work.svelte";
 
   let {
     project,
@@ -29,6 +30,8 @@
   const target = untrack(() => ({ project, page }));
   /** Changes to store. */
   let waiting = $state(0);
+  // The page may be about to be replaced.
+  const blocked = $derived(isBusy(target.project));
 
   // The positions are in pixels of the scan, or in the unit of the subject.
   const area = $derived(content?.scan && size.width > 0 ? size : content);
@@ -55,6 +58,7 @@
     });
   }
   function toggle({ question, answer }: core.ReadBox) {
+    if (blocked) return;
     change(async () => {
       // The changes before this one are now stored.
       const same = (box: core.ReadBox) => box.question === question && box.answer === answer;
@@ -96,13 +100,13 @@
     <h2>{t("sheet", { sheet: sheetName(page) })}, {t("page", { page: page.page })}</h2>
     <button
       class="undo"
-      disabled={waiting > 0 || page.status !== "corrected"}
+      disabled={waiting > 0 || blocked || page.status !== "corrected"}
       onclick={() => change(() => core.undoTicked(target.project, target.page))}
     >
       {content && !content.scan ? t("undo-missing") : t("undo")}
     </button>
   </header>
-  <p class="muted">{t("correct-hint")}</p>
+  <p class="muted">{t(blocked ? "busy" : "correct-hint")}</p>
   {#if content && !content.scan}<p class="notice">{t("not-scanned")}</p>{/if}
   {#if error}<p class="error" role="alert">{error}</p>{/if}
   {#if imageError}<p class="error" role="alert">{t("image-error", { error: imageError })}</p>{/if}
@@ -127,6 +131,7 @@
               class={{ ticked: box.ticked, "by-hand": box.by_hand !== null }}
               role="checkbox"
               aria-checked={box.ticked}
+              aria-disabled={blocked}
               aria-label={label(box)}
               tabindex="0"
               onclick={() => toggle(box)}

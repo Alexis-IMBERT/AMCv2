@@ -174,6 +174,11 @@ impl Options {
         self.preferences = Some(Arc::new(preferences.clone()));
     }
 
+    /// Uses the same preferences as other options.
+    pub(crate) fn share_preferences(&mut self, other: &Options) {
+        self.preferences.clone_from(&other.preferences);
+    }
+
     /// Content of the file, without the preferences.
     pub fn iter(&self) -> impl Iterator<Item = (&str, &Value)> {
         self.entries

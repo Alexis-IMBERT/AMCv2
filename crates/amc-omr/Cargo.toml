@@ -18,6 +18,8 @@ rusqlite.workspace = true
 serde.workspace = true
 thiserror.workspace = true
 tiff.workspace = true
+zune-core.workspace = true
+zune-jpeg.workspace = true
 
 [dev-dependencies]
 serde_json.workspace = true

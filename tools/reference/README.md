@@ -27,7 +27,7 @@ perl tools/reference/marks.pl /usr/lib/AMC/perl/AMC-note.pl PROJET/data --seuil 
 python3 tools/reference/scans.py PROJET/data COPIE-DES-SCANS crates/amc-omr/tests/fixtures/NOM tolerance_marque_inf=0.4
 ```
 
-Les cas présents viennent de la suite de tests d'AMC (GPL 2 ou ultérieure), sous le nom du test. Les fichiers de `tiff/` sont des dessins sans rapport avec AMC, encodés avec libtiff. `password.pdf` est une page vide, chiffrée avec qpdf.
+Les cas présents viennent de la suite de tests d'AMC (GPL 2 ou ultérieure), sous le nom du test. `color-gray.png` contient les niveaux de gris que lit OpenCV (`cv::imread` avec `IMREAD_GRAYSCALE`) dans `color.jpg`, un dessin au hasard. Les fichiers `png/*-gray.png` font de même pour des PNG sans gamma, avec un gamma et en sRGB. Les fichiers de `tiff/` sont des dessins sans rapport avec AMC, encodés avec libtiff. `password.pdf` est une page vide, chiffrée avec qpdf.
 
 ## Préparation des sujets
 

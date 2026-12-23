@@ -88,6 +88,74 @@ export interface Subject {
   documents: { kind: string; exists: boolean }[];
 }
 
+export interface Student {
+  identifier: string;
+  name: string;
+}
+
+export interface Association {
+  student: number;
+  copy: number;
+  automatic: string | null;
+  manual: string | null;
+  name: string | null;
+  shared: boolean;
+}
+
+export interface Students {
+  list: string | null;
+  key: string | null;
+  code: string | null;
+  several_sheets: boolean;
+  codes: string[];
+  columns: { name: string; duplicates: number }[];
+  students: Student[];
+  sheets: Association[];
+  list_error: string | null;
+}
+
+export interface StudentChoices {
+  list: string | null;
+  key: string | null;
+  code: string | null;
+  severalSheets: boolean;
+}
+
+export type AssociationProblem =
+  | { problem: "not_in_list"; student: number; copy: number; code: string }
+  | { problem: "several_students"; student: number; copy: number; code: string; students: number }
+  | { problem: "several_sheets"; code: string; sheets: number };
+
+export interface AssociationReport {
+  associated: number;
+  problems: AssociationProblem[];
+}
+
+export interface Export {
+  file: string;
+  /** Number of characters that the encoding does not have. */
+  replaced: number;
+  topic_problems: string[];
+  open: boolean;
+}
+
+export interface AnnotationProblem {
+  student: number;
+  copy: number;
+  problem: string;
+  page?: number;
+  file?: string;
+  reason?: string;
+  text?: string;
+}
+
+export interface Annotated {
+  sheets: { student: number; copy: number; file: string; state: string }[];
+  problems: AnnotationProblem[];
+  former_files: string[];
+  topic_problems: string[];
+}
+
 export interface Prepared {
   subject: Subject;
   strategy_error: string | null;
@@ -139,3 +207,31 @@ export function prepare(
 /** Without an index, opens the source. */
 export const openDocument = (project: string, document: number | null) =>
   invoke<void>("open_document", { project, document });
+
+type Sheet = Pick<Association, "student" | "copy">;
+const sheetId = ({ student, copy }: Sheet) => ({ student, copy });
+
+export const students = (project: string) => invoke<Students>("students", { project });
+export const chooseStudents = (project: string, choices: StudentChoices) =>
+  invoke<Students>("choose_students", { project, ...choices });
+export const associate = (project: string) => invoke<AssociationReport>("associate", { project });
+/** Without a student, the list does not have it or the automatic one is used. */
+export const setAssociation = (
+  project: string,
+  sheet: Sheet,
+  target: { identifier: string | null; unknown: boolean },
+) => invoke<Students>("set_association", { project, ...sheetId(sheet), ...target });
+export const nameImage = (project: string, sheet: Sheet) =>
+  invoke<ArrayBuffer>("name_image", { project, ...sheetId(sheet) });
+
+export const exportsAbsent = (project: string) => invoke<boolean>("exports_absent", { project });
+export const exportMarks = (
+  project: string,
+  format: string,
+  absent: boolean,
+  language: string,
+) => invoke<Export>("export", { project, format, absent, language });
+export const annotate = (project: string, language: string) =>
+  invoke<Annotated>("annotate", { project, language });
+export const openResult = (file: string) => invoke<void>("open_result", { file });
+export const showResult = (file: string) => invoke<void>("show_result", { file });

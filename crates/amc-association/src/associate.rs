@@ -102,7 +102,7 @@ pub fn associate(project: &Project, settings: &Settings) -> Result<Report> {
         associated: 0,
         problems: Vec::new(),
     };
-    for read in codes(&db, code, settings.several_sheets)? {
+    for read in read_codes(&db, code, settings.several_sheets)? {
         if read.sheets > 1 {
             report.problems.push(Problem::SeveralSheets {
                 code: read.code,
@@ -206,6 +206,28 @@ pub fn set_association(
     Ok(())
 }
 
+/// Codes that can identify the students. Those of the sheets are known once the
+/// marks are computed.
+pub fn codes(project: &Project) -> Result<Vec<Code>> {
+    let read = |module, sql: &str| -> Result<Vec<Text>> {
+        if project.module(module)?.is_none() {
+            return Ok(Vec::new());
+        }
+        let db = project.current(module)?;
+        let mut statement = db.prepare(sql)?;
+        let rows = statement.query_map([], |row| row.get(0))?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    };
+    let named = "SELECT DISTINCT code FROM scoring_code ORDER BY code";
+    let named = read(Module::Scoring, named)?.into_iter();
+    let printed = "SELECT id FROM layout_association WHERE id IS NOT NULL LIMIT 1";
+    let printed = !read(Module::Layout, printed)?.is_empty();
+    Ok(named
+        .map(|name| Code::Named(name.0))
+        .chain(printed.then_some(Code::Printed))
+        .collect())
+}
+
 /// Student of each scanned sheet.
 pub fn associations(project: &Project, settings: &Settings) -> Result<Vec<Association>> {
     let students = Students::read(settings)?;
@@ -300,7 +322,7 @@ struct Read {
 }
 
 /// Codes read on the sheets, or student for whom they were printed.
-fn codes(db: &Connection, code: &Code, several_sheets: bool) -> Result<Vec<Read>> {
+fn read_codes(db: &Connection, code: &Code, several_sheets: bool) -> Result<Vec<Read>> {
     let sql = match code {
         // As in AMC, a photocopy (`copy` is not 0) has no student: anyone may
         // have filled it. The parameter is only there to have the same one in

@@ -14,7 +14,7 @@ use serde::Serialize;
 use tauri::ipc::{Channel, Response};
 
 /// The window shows the text of the errors.
-type Result<T> = std::result::Result<T, String>;
+pub type Result<T> = std::result::Result<T, String>;
 
 /// Resolution of the pages of the subject.
 const DENSITY: f64 = 150.0;
@@ -56,11 +56,11 @@ pub struct Marks {
     names_error: Option<String>,
 }
 
-fn text(error: impl std::fmt::Display) -> String {
+pub fn text(error: impl std::fmt::Display) -> String {
     error.to_string()
 }
 
-fn open(project: &Path) -> Result<Project> {
+pub fn open(project: &Path) -> Result<Project> {
     let project = Project::open(project).map_err(text)?;
     Ok(match Preferences::of_user(None).map_err(text)? {
         Some(preferences) => project.with_preferences(preferences),
@@ -145,7 +145,7 @@ fn subject_page(project: &Project, number: i64) -> Result<DynamicImage> {
     amc_omr::draw_pdf_page(subject, number, DENSITY)
 }
 
-fn jpeg(image: &DynamicImage) -> Result<Vec<u8>> {
+pub fn jpeg(image: &DynamicImage) -> Result<Vec<u8>> {
     let mut file = Cursor::new(Vec::new());
     let encoder = JpegEncoder::new_with_quality(&mut file, JPEG_QUALITY);
     image.to_rgb8().write_with_encoder(encoder).map_err(text)?;
@@ -415,32 +415,27 @@ pub fn open_document(project: PathBuf, document: Option<usize>) -> Result<()> {
     let project = open(&project)?;
     let settings = amc_latex::Settings::from_project(&project).map_err(text)?;
     let Some(index) = document else {
-        // It may be anywhere.
-        return open_file(&settings.source, &["tex", "txt"], None);
+        return open_file(&settings.source, &["tex", "txt"]);
     };
     let kind = DOCUMENTS.get(index).ok_or("unknown document")?;
     let path = settings.document(*kind);
     let path = path.ok_or("the project has no such document")?;
-    open_file(path, &["pdf"], Some(project.directory()))
+    open_file(path, &["pdf"])
 }
 
-fn open_file(path: &Path, extensions: &[&str], folder: Option<&Path>) -> Result<()> {
-    tauri_plugin_opener::open_path(checked(path, extensions, folder)?, None::<&str>).map_err(text)
+pub fn open_file(path: &Path, extensions: &[&str]) -> Result<()> {
+    tauri_plugin_opener::open_path(checked(path, extensions)?, None::<&str>).map_err(text)
 }
 
 /// The project, which can come from somebody else, chooses the path: it must
 /// not start a program. A link can have another extension than its file, so the
 /// file itself is checked and opened.
-fn checked(path: &Path, extensions: &[&str], folder: Option<&Path>) -> Result<PathBuf> {
+fn checked(path: &Path, extensions: &[&str]) -> Result<PathBuf> {
     let refused = || format!("{} cannot be opened", path.display());
     let file = dunce::canonicalize(path).map_err(|_| refused())?;
     let extension = file.extension().unwrap_or_default().to_ascii_lowercase();
     let known = extensions.iter().any(|allowed| extension == *allowed);
-    let inside = match folder {
-        Some(folder) => file.starts_with(dunce::canonicalize(folder).map_err(text)?),
-        None => true,
-    };
-    if file.is_file() && known && inside {
+    if file.is_file() && known {
         Ok(file)
     } else {
         Err(refused())
@@ -459,16 +454,16 @@ mod tests {
         for file in ["exam/a.PDF", "exam/run.command", "other.pdf"] {
             std::fs::write(folder.path().join(file), "").unwrap();
         }
-        let check = |name: &str| checked(&project.join(name), &["pdf"], Some(&project));
+        let check = |name: &str| checked(&project.join(name), &["pdf"]);
         assert!(check("a.PDF").is_ok());
         assert!(check("run.command").is_err());
         assert!(check("missing.pdf").is_err());
-        assert!(check("../other.pdf").is_err());
-        assert!(checked(&folder.path().join("other.pdf"), &["pdf"], None).is_ok());
+        // AMC lets the documents be anywhere.
+        assert!(check("../other.pdf").is_ok());
         #[cfg(unix)]
-        for (target, link) in [("run.command", "b.pdf"), ("../other.pdf", "c.pdf")] {
+        for (target, link) in [("run.command", "b.pdf"), ("a.PDF", "c.pdf")] {
             std::os::unix::fs::symlink(target, project.join(link)).unwrap();
-            assert!(check(link).is_err(), "{link}");
+            assert_eq!(check(link).is_ok(), link == "c.pdf", "{link}");
         }
     }
 }

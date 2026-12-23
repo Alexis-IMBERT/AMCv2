@@ -1,8 +1,9 @@
 // Long work on a project. It goes on when another tab is shown: its state is
 // kept here, and only one at a time may change the project.
 import { SvelteSet } from "svelte/reactivity";
+import { settled } from "./changes";
 import * as core from "./core";
-import { t } from "./i18n.svelte";
+import { language, t } from "./i18n.svelte";
 
 const running = new SvelteSet<string>();
 
@@ -14,6 +15,8 @@ export async function exclusive<T>(project: string, action: () => Promise<T>): P
   if (running.has(project)) throw t("busy"); // As the errors of the core.
   running.add(project);
   try {
+    // The boxes changed before must be stored in the project as it is now.
+    await settled();
     return await action();
   } finally {
     running.delete(project);
@@ -30,6 +33,8 @@ export class Preparation {
   error = $state("");
   strategyError = $state("");
   question = $state<"commands" | "captured" | null>(null);
+  /** Number of times so far: the pages that were read may be erased. */
+  finished = $state(0);
   log = $state.raw<string[]>([]);
   #choices = { allowCommands: false, eraseCaptures: false };
 
@@ -65,6 +70,7 @@ export class Preparation {
       this.subject = subject;
       this.strategyError = strategy_error ?? "";
       this.done = true;
+      this.finished += 1;
     } catch (reason) {
       const { code, message } = core.failure(reason);
       if (code === "commands" || code === "captured") this.question = code;
@@ -112,6 +118,41 @@ export class ScanImport {
   }
 }
 
+export type Format = "ods" | "csv" | "pdf";
+
+export class Files {
+  busy = $state<Format | "annotate" | null>(null);
+  error = $state("");
+  exported = $state.raw<core.Export | null>(null);
+  annotated = $state.raw<core.Annotated | null>(null);
+
+  constructor(readonly project: string) {}
+
+  export(format: Format, absent: boolean) {
+    this.exported = null;
+    return this.#run(format, async () => {
+      this.exported = await core.exportMarks(this.project, format, absent, language());
+    });
+  }
+  annotate() {
+    this.annotated = null;
+    return this.#run("annotate", async () => {
+      this.annotated = await core.annotate(this.project, language());
+    });
+  }
+  async #run(what: Format | "annotate", action: () => Promise<void>) {
+    this.busy = what;
+    this.error = "";
+    try {
+      await exclusive(this.project, action);
+    } catch (reason) {
+      this.error = String(reason);
+    } finally {
+      this.busy = null;
+    }
+  }
+}
+
 /** Keeps one object for each project. */
 function kept<T>(create: (project: string) => T): (project: string) => T {
   const all = new Map<string, T>();
@@ -123,4 +164,5 @@ function kept<T>(create: (project: string) => T): (project: string) => T {
 }
 
 export const preparation = kept((project) => new Preparation(project));
+export const files = kept((project) => new Files(project));
 export const scanImport = kept((project) => new ScanImport(project));

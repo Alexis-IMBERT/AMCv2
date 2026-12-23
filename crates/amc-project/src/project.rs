@@ -79,6 +79,41 @@ impl Project {
         &self.options
     }
 
+    /// Changes some options in `options.xml`, which keeps the others. If AMC has
+    /// the project open, it may write its own values later.
+    pub fn set_options(&mut self, values: &[(&str, &str)]) -> Result<()> {
+        // The file may be a link: the link must stay.
+        let path = self.options_path();
+        let path = path.canonicalize().map_err(Error::io(&path))?;
+        // It may also have changed since the project was opened.
+        let content = std::fs::read_to_string(&path).map_err(Error::io(&path))?;
+        let xml = |source| Error::Xml {
+            path: path.clone(),
+            source,
+        };
+        let edited = Options::edit(&content, values).map_err(xml)?;
+        let mut options = Options::parse(&edited).map_err(xml)?;
+        for (key, value) in values {
+            if options.own_text(key) != Some(value) {
+                return Err(Error::InvalidOption((*key).to_owned()));
+            }
+        }
+        if edited != content {
+            // The file is never half written, and keeps its permissions.
+            let new = path.with_extension(format!("xml.new{}", std::process::id()));
+            std::fs::copy(&path, &new)
+                .and_then(|_| std::fs::write(&new, edited))
+                .and_then(|()| std::fs::rename(&new, &path))
+                .map_err(|source| {
+                    let _ = std::fs::remove_file(&new);
+                    Error::Io { path, source }
+                })?;
+        }
+        options.share_preferences(&self.options);
+        self.options = options;
+        Ok(())
+    }
+
     pub fn shortcuts(&self) -> &Shortcuts {
         &self.shortcuts
     }

@@ -115,7 +115,9 @@ Critère d'acceptation, sur tous les scans des tests d'origine : mêmes pages id
 | Suite de tests d'AMC (sujets avec marques) | 212, soit 11 891 cases | aucun, au pixel près |
 | Les mêmes, déformés au hasard (rotation, bruit, taches, coins effacés, JPEG…) | 1 759 sur 1 928, les mêmes qu'AMC, soit 100 322 cases | aucun pour la page reconnue ; nombre de pixels noirs différent pour 1,4 % des cases, de 13 pixels au plus |
 
-Notées par AMC, les saisies faites par `amc-omr` donnent les mêmes notes que celles d'AMC. Les écarts restants viennent de la conversion des couleurs en gris, arrondie autrement selon le format du fichier. Aucun n'apparaît quand le rouge est ignoré. Une case proche du seuil peut donc changer d'état : c'est arrivé pour 20 cases sur 100 322, en testant les seuils 0,15 et 0,5.
+Notées par AMC, les saisies faites par `amc-omr` donnent les mêmes notes que celles d'AMC.
+
+Ces écarts venaient de la conversion des couleurs en gris, qui dépend du format dans OpenCV : luminance enregistrée pour un JPEG, calcul de libpng (avec le gamma du fichier) pour un PNG, poids habituels sinon. `amc-omr` fait maintenant de même. Sur de nouvelles déformations de scans en couleur, comparées à AMC : aucun écart sur 13 014 cases (JPEG, PNG et TIFF). Le profil de couleur d'un PNG (`iCCP`) n'est pas pris en compte.
 
 Vitesse sur 4 cœurs, pour environ 80 pages : 0,65 s contre 3,6 s à 150 ppp, 0,83 s contre 3,8 s à 250 ppp.
 
@@ -483,13 +485,15 @@ npm run check && npm test
 
 Sous Linux, il faut aussi `libwebkit2gtk-4.1-dev` et `librsvg2-dev`. Avant `cargo test --workspace`, les pages doivent avoir été compilées une fois (`npm run build`).
 
-Première version : ouvrir un projet, le mettre à niveau, créer ses documents, importer des scans, voir les pages lues, manquantes ou douteuses, corriger les cases sur le scan, calculer et lire les notes. Une page est à vérifier au-delà des seuils choisis dans AMC (`seuil_sens`, `seuil_eqm`).
+Première version : ouvrir un projet, le mettre à niveau, créer ses documents, importer des scans, voir les pages lues, manquantes ou douteuses, corriger les cases sur le scan, calculer et lire les notes, associer les copies aux étudiants, annoter les copies, exporter les notes. Une page est à vérifier au-delà des seuils choisis dans AMC (`seuil_sens`, `seuil_eqm`).
 
 Les notes affichées sont comparées à celles qu'un nouveau calcul donnerait, sans l'enregistrer : un avertissement signale celles qui ne sont plus à jour. Si le barème n'a jamais été lu, `mark` refuse de noter, et l'application le lit d'abord dans la source, avec LaTeX.
 
-L'application demande avant de lancer d'autres programmes que LaTeX, avant d'effacer des scans déjà lus et, au premier import, si des copies ont été photocopiées. Les chemins des documents viennent du projet : seuls des fichiers `.pdf`, `.tex` et `.txt` sont ouverts avec le programme habituel du système, après avoir suivi les liens, et un document doit être dans le dossier du projet.
+La liste des étudiants, la colonne qui les identifie et le code des copies sont enregistrés dans `options.xml`, comme le fait AMC, sans toucher aux autres options. Si AMC a le projet ouvert au même moment, il peut ensuite réécrire ses propres valeurs. L'application refuse de changer de colonne tant que des copies sont associées à la main. Les exports et l'annotation suivent les options du projet, qui ne se changent pas encore dans l'application.
 
-Un clic sur une case ne change qu'elle : les autres gardent leur état dans la base, même si l'écran est en retard. Un seul travail long (documents, import, notes) tourne à la fois sur un projet, et il continue si l'on change d'onglet.
+L'application demande avant de lancer d'autres programmes que LaTeX, avant d'effacer des scans déjà lus et, au premier import, si des copies ont été photocopiées. Les chemins des documents viennent du projet : seuls des fichiers `.pdf`, `.tex`, `.txt`, `.csv` et `.ods` sont ouverts avec le programme habituel du système, d'après l'extension du vrai fichier, une fois les liens suivis.
+
+Un clic sur une case ne change qu'elle : les autres gardent leur état dans la base, même si l'écran est en retard. Un seul travail long (documents, import, notes, association, annotation, exports) tourne à la fois sur un projet, et il continue si l'on change d'onglet.
 
 La fenêtre n'a accès ni au réseau ni aux fichiers : elle passe par les commandes de `commands.rs` et par le sélecteur de dossier du système.
 

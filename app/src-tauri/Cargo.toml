@@ -16,6 +16,7 @@ amc-association.workspace = true
 amc-latex.workspace = true
 amc-omr.workspace = true
 amc-project.workspace = true
+amc-report.workspace = true
 amc-scoring.workspace = true
 dunce = "1"
 image.workspace = true
