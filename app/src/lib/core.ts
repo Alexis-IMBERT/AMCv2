@@ -177,7 +177,7 @@ export interface Prepared {
 
 /** Error that a choice of the user may solve. */
 export interface Failure {
-  code: "photocopies" | "commands" | "captured" | "previous" | "there" | "name" | null;
+  code: "photocopies" | "commands" | "captured" | "previous" | "same" | "there" | "name" | null;
   message: string;
 }
 

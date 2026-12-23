@@ -227,23 +227,29 @@ pub fn set_association(
         params![student, copy, identifier],
     )?;
     outdate_sheets(&db, &changed)?;
-    db.commit()?;
+    let mut others = Vec::new();
     if let (Target::Student(_), false) = (target, settings.several_sheets) {
         for other in project.captured_subjects()? {
             let is_same = other.number() == subject.number();
             // Its identifiers may be those of another column.
-            if is_same || Stored::read(&other)?.key.as_deref() != Some(key) {
-                continue;
+            if !is_same && Stored::read(&other)?.key.as_deref() == Some(key) {
+                others.push(other.writable(Module::Association, &[Module::Capture])?);
             }
-            let mut connection = other.writable(Module::Association, &[Module::Capture])?;
-            let db = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
-            let changed = release(&db, identifier)?;
-            if !changed.is_empty() {
-                outdate_annotations(&db)?;
-                outdate_sheets(&db, &changed)?;
-            }
-            db.commit()?;
         }
+    }
+    // Nothing changes in any subject after an error.
+    let mut transactions = vec![db];
+    for other in &mut others {
+        let db = other.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let changed = release(&db, identifier)?;
+        if !changed.is_empty() {
+            outdate_annotations(&db)?;
+            outdate_sheets(&db, &changed)?;
+        }
+        transactions.push(db);
+    }
+    for db in transactions {
+        db.commit()?;
     }
     Ok(())
 }
