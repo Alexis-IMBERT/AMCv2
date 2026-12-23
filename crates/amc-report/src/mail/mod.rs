@@ -26,7 +26,7 @@ use lettre::{
 use rusqlite::{Connection, params};
 use serde::Serialize;
 
-pub use server::{Security, Server, Smtp};
+pub use server::{Security, Server, ServerSummary, Smtp};
 pub use settings::{MailKind, Mailing};
 
 use crate::{
@@ -51,6 +51,10 @@ const DIGITS: Option<usize> = Some(4);
 /// Emails to send, or the result of [`send`].
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Mails {
+    pub sender: String,
+    /// Other addresses that receive all the emails.
+    pub cc: String,
+    pub bcc: String,
     /// Column of the list of students with their addresses.
     pub column: String,
     /// Files that are added to each email.
@@ -193,6 +197,9 @@ pub fn mails(
         });
     }
     Ok(Mails {
+        sender: mailing.sender.clone(),
+        cc: mailing.cc.clone(),
+        bcc: mailing.bcc.clone(),
         column,
         attachments: mailing.attachments.clone(),
         mails,

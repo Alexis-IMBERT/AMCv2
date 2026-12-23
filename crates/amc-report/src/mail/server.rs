@@ -10,6 +10,9 @@ use lettre::{
     },
 };
 
+use amc_project::Project;
+use serde::Serialize;
+
 use crate::{Error, Result};
 
 const TIMEOUT: Duration = Duration::from_secs(30);
@@ -20,6 +23,47 @@ pub enum Server {
     /// A program on this computer. There is a usual place.
     Sendmail(Option<PathBuf>),
     Smtp(Smtp),
+}
+
+impl Server {
+    /// Server in the preferences of the user, with the password that AMC keeps
+    /// in another file. The options of the project are not used: they could
+    /// send the password to another server, or start another program.
+    pub fn from_project(project: &Project, password: Option<String>) -> Result<Self> {
+        let options = project.options();
+        let text = |name| options.preferred(name).filter(|value| !value.is_empty());
+        if text("email_transport") != Some("SMTP") {
+            let program = text("email_sendmail_path").map(PathBuf::from);
+            // Another computer can have it elsewhere.
+            return Ok(Self::Sendmail(program.filter(|program| program.is_file())));
+        }
+        let port = text("email_smtp_port").map(|port| {
+            port.trim().parse().map_err(|_| Error::InvalidOption {
+                name: "email_smtp_port",
+                value: port.to_owned(),
+            })
+        });
+        let user = text("email_smtp_user").map(|user| {
+            let password = password.ok_or(Error::NoPassword)?;
+            Ok::<_, Error>((user.to_owned(), password))
+        });
+        Ok(Self::Smtp(Smtp {
+            host: text("email_smtp_host").unwrap_or("smtp").to_owned(),
+            port: port.transpose()?,
+            security: match text("email_smtp_ssl") {
+                None | Some("0") => Security::None,
+                Some("1" | "ssl") => Security::Tls,
+                Some("starttls") => Security::StartTls,
+                Some(value) => {
+                    return Err(Error::InvalidOption {
+                        name: "email_smtp_ssl",
+                        value: value.to_owned(),
+                    });
+                }
+            },
+            user: user.transpose()?,
+        }))
+    }
 }
 
 #[derive(Clone)]
@@ -33,6 +77,38 @@ pub struct Smtp {
 }
 
 /// The password is not shown.
+/// What can be shown of a [`Server`]: not the password.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(tag = "transport", rename_all = "lowercase")]
+pub enum ServerSummary {
+    Sendmail {
+        /// The usual one if it is absent.
+        program: Option<PathBuf>,
+    },
+    Smtp {
+        host: String,
+        port: u16,
+        security: Security,
+        user: Option<String>,
+    },
+}
+
+impl Server {
+    pub fn summary(&self) -> ServerSummary {
+        match self {
+            Self::Sendmail(program) => ServerSummary::Sendmail {
+                program: program.clone(),
+            },
+            Self::Smtp(smtp) => ServerSummary::Smtp {
+                host: smtp.host.clone(),
+                port: smtp.port(),
+                security: smtp.security,
+                user: smtp.user.as_ref().map(|(name, _)| name.clone()),
+            },
+        }
+    }
+}
+
 impl std::fmt::Debug for Smtp {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Smtp")
@@ -44,7 +120,8 @@ impl std::fmt::Debug for Smtp {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
 pub enum Security {
     None,
     Tls,
@@ -100,6 +177,14 @@ impl Transport {
 }
 
 impl Smtp {
+    fn port(&self) -> u16 {
+        self.port.unwrap_or(match self.security {
+            Security::None => 25,
+            Security::Tls => 465,
+            Security::StartTls => 587,
+        })
+    }
+
     fn transport(&self) -> Result<SmtpTransport> {
         let local = matches!(self.host.as_str(), "localhost" | "127.0.0.1" | "::1");
         if self.security == Security::None && self.user.is_some() && !local {
@@ -109,13 +194,13 @@ impl Smtp {
             let tls = TlsParameters::new(self.host.clone());
             tls.map_err(|error| Error::Mail(reason(error)))
         };
-        let (port, tls) = match self.security {
-            Security::None => (25, Tls::None),
-            Security::Tls => (465, Tls::Wrapper(tls()?)),
-            Security::StartTls => (587, Tls::Required(tls()?)),
+        let tls = match self.security {
+            Security::None => Tls::None,
+            Security::Tls => Tls::Wrapper(tls()?),
+            Security::StartTls => Tls::Required(tls()?),
         };
         let mut builder = SmtpTransport::builder_dangerous(&self.host)
-            .port(self.port.unwrap_or(port))
+            .port(self.port())
             .timeout(Some(TIMEOUT))
             .tls(tls);
         if let Some((name, password)) = &self.user {

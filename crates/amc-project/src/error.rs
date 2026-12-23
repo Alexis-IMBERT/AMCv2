@@ -18,6 +18,8 @@ pub enum Error {
         path: PathBuf,
         source: roxmltree::Error,
     },
+    #[error("AMC has no profile {0:?}")]
+    UnknownProfile(String),
     #[error("cannot use the {module} database: {source}")]
     Sql {
         module: Module,
@@ -35,6 +37,8 @@ pub enum Error {
         found: u32,
         supported: u32,
     },
+    #[error("{0} exists already")]
+    Exists(PathBuf),
     #[error("the {0} database was written by an older AMC: upgrade the project first")]
     TooOld(Module),
     #[error("the {module} database has version {version}, which cannot be upgraded")]

@@ -74,6 +74,24 @@ Règles :
 4. Les options inconnues d'`options.xml` sont conservées à l'écriture.
 5. Les données propres à AMCv2 vont dans un fichier séparé, qu'AMC ignore. AMC supprime à l'ouverture les options qu'il ne connaît pas, sauf celles préfixées par `ext_` ou `app_`.
 
+### Préférences générales d'AMC
+
+AMC garde des réglages communs à tous les projets dans `~/.AMC.d` (ou `$AMC_USERCONFDIR`), un fichier `cf.PROFIL.xml` par profil. AMCv2 les lit sans jamais les modifier : un réglage absent du projet vient du dernier profil utilisé par AMC, sinon de la valeur par défaut d'AMCv2.
+
+```sh
+amcv2 --profile lycee annotate PROJET     # un autre profil
+amcv2 --no-preferences annotate PROJET    # le projet seul
+```
+
+- `info` et `upgrade` ne montrent et ne traitent que le projet.
+- Comme dans AMC, un réglage propre au projet (place des scores, noms des fichiers, réglages d'export…) n'est pas lu dans les préférences, sauf sous son nom `defaut_…`.
+- Le serveur de courriel, son mot de passe (enregistré par AMC en clair), l'expéditeur et les destinataires en copie viennent seulement des préférences ou de la ligne de commande : un projet reçu d'une autre personne ne peut pas les choisir.
+- L'imprimante choisie dans AMC et ses options servent par défaut à `amcv2 print --printer`.
+
+Vérifié en déplaçant au hasard des réglages du projet vers les préférences, avec des valeurs contraires de l'autre côté : 440 notes identiques à celles d'AMC sur 130 tirages, et copies annotées comparées sur 26 tirages, sans écart dû aux préférences.
+
+Pas repris : le nombre de processus, les programmes pour ouvrir ou modifier les fichiers, les notifications et l'affichage. Un changement des préférences ne rend pas les copies annotées périmées pour `--existing update` : les refaire avec `--existing replace`.
+
 ### Limites connues
 
 - **Formules de barème.** AMC remplace les variables par leur valeur dans le texte, puis exécute le résultat comme du Perl. AMCv2 interprète un sous-ensemble sûr : nombres, chaînes, opérateurs arithmétiques, comparaisons, logique, ternaire, fonctions usuelles. Le remplacement textuel est reproduit : avec `X=-2`, `X**2` vaut `-4`, comme dans AMC. Il y a trois cas :
@@ -83,7 +101,7 @@ Règles :
 - **Écart volontaire.** Dans AMC, une formule `X*2` ou `X*1` dont la variable `X` n'a pas de valeur devient `undef*2`, ce qui détruit une variable interne de Perl et fausse toutes les notes calculées ensuite. AMCv2 ne reproduit pas ce défaut.
 - **Verdicts d'annotation.** Ils sont aussi évalués en Perl et suivront la même règle.
 - **Extensions Perl.** Elles ne pourront pas être exécutées. C'est la principale exception à « tout projet AMC fonctionne ».
-- **Projets antérieurs à SQLite.** Les tout premiers projets, au format XML, ne sont pas encore convertis.
+- **Projets antérieurs à SQLite.** `amcv2 upgrade` convertit les fichiers XML des premières versions (`mep/`, `cr/`, `bareme.xml`, `notes.xml`, `association.xml`) en bases, sans les modifier. D'ici là, les autres commandes demandent cette conversion. Aucun projet réel de cette époque n'était disponible : la comparaison porte sur 104 projets réécrits dans ce format, d'après le code qui les lit dans AMC. Bases et notes sont identiques à celles d'AMC, à deux choix près : les images des cases sont mises dans la base, et la date de saisie est celle des fichiers.
 - **LaTeX.** Il doit rester installé pour préparer un sujet, comme avec AMC. Il n'est pas nécessaire pour lire et noter des copies déjà préparées.
 
 ## 5. Lecture optique
@@ -359,7 +377,7 @@ Différences voulues avec AMC :
 - un scan illisible, une page absente, une formule non reconnue ou un fichier impossible à écrire est signalé et n'arrête pas les autres copies ;
 - `--existing update` tient compte des changements des réglages, des thèmes et de la liste des étudiants. Un fichier inchangé garde son état d'envoi par courriel. AMCv2 garde une empreinte (SHA-256) des fichiers de thèmes de chaque copie dans `data/amcv2-annotated.sqlite`, qu'AMC ignore : un fichier de thèmes supprimé est donc remarqué. Si cette base est abîmée, toutes les copies sont à refaire et elle est recréée. Pour les copies annotées par AMC, seule la date des fichiers encore présents est connue.
 
-Pas encore repris : les préférences générales d'AMC (hors projet). Le corrigé individuel doit déjà exister (`amcv2 prepare --individual-solution`) ; sinon, son absence est signalée.
+Le corrigé individuel doit déjà exister (`amcv2 prepare --individual-solution`) ; sinon, son absence est signalée.
 
 ### Copies anonymes et scores externes
 
@@ -379,17 +397,17 @@ Comparaison avec AMC sur les 13 mêmes projets, réglages tirés au hasard (46 t
 
 Différences voulues avec AMC :
 
-- une copie dont le sujet n'a pas de zone à cacher est signalée. Une copie dont un scan n'est pas repéré n'est pas écrite, car le nom pourrait rester visible (AMC l'écrit) ; `--unlocated` l'écrit quand même. Une page sans scan d'un sujet imprimé au nom de l'étudiant est laissée de côté ;
+- une copie dont le sujet n'a pas de zone à cacher est signalée. Une copie dont un scan n'est pas repéré n'est pas écrite, car le nom pourrait rester visible (AMC l'écrit) ; `--unlocated` l'écrit quand même. Son ancien PDF, s'il existe, n'est pas supprimé mais signalé (`unsafe_file`). Une page sans scan d'un sujet imprimé au nom de l'étudiant est laissée de côté ;
 - le nom du fichier n'a pas le suffixe `-v2` des étudiants qui ont plusieurs copies, qui donne un indice ;
 - les thèmes, qui dépendent des scores, ne sont pas écrits en haut des copies ;
-- une copie n'est refaite que si ses pages ont été lues à nouveau ou si le sujet a été préparé à nouveau : un PDF annoté par le correcteur n'est pas remplacé à chaque calcul des notes. S'il a été modifié depuis son écriture, il n'est jamais remplacé, mais signalé (`modified_file`) : son empreinte SHA-256 est gardée dans `data/amcv2-anonymous.sqlite`, qu'AMC ignore. `--existing replace` refait toutes les copies, par exemple après un changement d'en-tête ;
+- une copie n'est refaite que si ses pages ont été lues à nouveau ou si le sujet a été préparé à nouveau : un PDF annoté par le correcteur n'est pas remplacé à chaque calcul des notes. S'il a été modifié depuis son écriture, il n'est jamais remplacé, mais signalé (`modified_file`) : son empreinte SHA-256 est gardée dans `data/amcv2-anonymous.sqlite`, qu'AMC ignore. Un fichier déjà présent dont on ne sait rien est aussi gardé et signalé. `--existing replace` refait toutes les copies, par exemple après un changement d'en-tête ;
 - `external.csv` n'est jamais remplacé s'il contient un score : un autre fichier, `external-2.csv`, est écrit ;
 - un score négatif garde son signe (AMC l'enlève), et une valeur qui n'est pas un nombre, comme `12/20`, est signalée (AMC lit 1220). Si une copie est deux fois dans le fichier, le premier score est gardé et l'autre est signalé. La casse des identifiants est ignorée. Les fichiers enregistrés par un tableur sont lus : points-virgules, virgules décimales, Windows-1252.
 
 ### Envoi par courriel
 
 ```sh
-amcv2 mail PROJET                                    # aperçu : destinataires, textes, copies laissées de côté
+amcv2 mail PROJET                                    # aperçu : expéditeur, copies, serveur, destinataires, textes
 amcv2 mail PROJET --send --from "Zoé <zoe@example.org>" --smtp smtp.example.org --user zoe
 ```
 
@@ -407,7 +425,7 @@ Différences voulues avec AMC :
 - le mot de passe n'est jamais envoyé sans chiffrement, sauf à un serveur du même ordinateur ;
 - le nom d'une copie dans la base ne peut pas désigner un fichier d'un autre dossier. Les fichiers joints du projet, eux, peuvent venir de n'importe où : les vérifier dans l'aperçu d'un projet reçu de quelqu'un.
 
-Les réglages de courriel qu'AMC garde hors du projet (expéditeur, serveur, copie cachée) sont à donner dans la commande. Pour l'envoi des sujets, voir la partie suivante.
+L'expéditeur, le serveur et les adresses en copie viennent des préférences d'AMC, sauf s'ils sont donnés dans la commande. L'aperçu les montre tous, sans le mot de passe : les vérifier avant `--send`. Sans port dans les préférences, celui de la sécurité choisie est utilisé (465 pour TLS, 587 pour STARTTLS) ; AMC prend toujours 25. Pour l'envoi des sujets, voir la partie suivante.
 
 ### Impression du sujet
 

@@ -91,16 +91,21 @@ impl Settings {
                 path("doc_indiv_solution", "DOC-indiv-solution.pdf"),
             ),
         ];
+        // Same truth as in Perl.
+        let boolean = |name, default| {
+            let value = options.text(name);
+            value.map_or(default, |value| !matches!(value, "" | "0"))
+        };
         Ok(Self {
             source: project
                 .shortcuts()
                 .resolve(text("texsrc").ok_or(Error::NoSource)?),
             engine: Engine::new(text("moteur_latex_b").unwrap_or("pdflatex")),
             sheets: sheets(options)?,
-            package_options: String::new(),
-            solution: true,
-            catalog: true,
-            individual_solution: false,
+            package_options: text("add_package_options").unwrap_or_default().to_owned(),
+            solution: boolean("prepare_solution", true),
+            catalog: boolean("prepare_catalog", true),
+            individual_solution: boolean("prepare_indiv_solution", false),
             allow_commands: false,
             erase_captures: false,
             language: Language::default(),
@@ -499,7 +504,7 @@ fn store_options(
 ) -> Result<()> {
     let changed: Vec<_> = options
         .iter()
-        .filter(|(name, value)| project.options().text(name) != Some(value))
+        .filter(|(name, value)| project.options().own_text(name) != Some(value))
         .map(|(name, value)| (name.as_str(), value.as_str()))
         .collect();
     if changed.is_empty() {

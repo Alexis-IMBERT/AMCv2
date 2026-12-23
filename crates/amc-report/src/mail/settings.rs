@@ -1,6 +1,6 @@
 use std::{path::PathBuf, time::Duration};
 
-use amc_project::{Project, Value};
+use amc_project::Project;
 
 use crate::Language;
 
@@ -48,15 +48,19 @@ pub struct Mailing {
 }
 
 impl Mailing {
-    /// Choices that AMC stores in the project. The others have no value.
+    /// Choices that AMC stores in the project, or in the preferences of the
+    /// user.
     pub fn from_project(project: &Project, kind: MailKind, language: Language) -> Self {
         let options = project.options();
         let filled = |value: &&str| !value.is_empty();
-        let mail = options.group(match kind {
+        let group = match kind {
             MailKind::Annotated => "annotatedemail",
             MailKind::Subject => "subjectemail",
-        });
-        let text = |name| mail.and_then(|mail| mail.text(name)).filter(filled);
+        };
+        let texts = |name| options.group_texts(group, name).into_iter();
+        let text = |name| texts(name).next().filter(filled);
+        // A project from somebody else must not add a recipient.
+        let general = |name| options.preferred(name).unwrap_or_default().trim();
         let (subject, content) = match (kind, language) {
             (MailKind::Annotated, Language::English) => (
                 "Exam result",
@@ -75,29 +79,26 @@ impl Mailing {
                 "Veuillez trouver ci-joint votre sujet d'examen.\nCordialement.",
             ),
         };
-        let attachments = mail.into_iter().flat_map(|mail| mail.iter());
-        let attachments = attachments.filter_map(|(name, value)| match value {
-            Value::Text(path) if name == "email_attachment" && !path.is_empty() => {
-                Some(project.shortcuts().resolve(path))
-            }
-            _ => None,
-        });
+        let attachments = texts("email_attachment").filter(filled);
+        let attachments = attachments.map(|path| project.shortcuts().resolve(path));
         let title = ["nom_examen", "code_examen"];
         let title = title.into_iter().filter_map(|name| options.text(name));
         let title = title.filter(filled).map(str::to_owned).next();
+        let delay = general("email_delay").replace(',', ".").parse().ok();
+        let delay = delay.and_then(|delay| Duration::try_from_secs_f64(delay).ok());
         let directory = project.directory().file_name().unwrap_or_default();
         Self {
             kind,
-            sender: String::new(),
+            sender: general("email_sender").to_owned(),
             column: options.text("email_col").filter(filled).map(Into::into),
             title: title.unwrap_or_else(|| directory.to_string_lossy().into_owned()),
             subject: text("email_subject").unwrap_or(subject).into(),
             text: text("email_text").unwrap_or(content).into(),
             html: text("email_use_html").is_some_and(|value| value != "0"),
             attachments: attachments.collect(),
-            cc: String::new(),
-            bcc: String::new(),
-            delay: Duration::ZERO,
+            cc: general("email_cc").to_owned(),
+            bcc: general("email_bcc").to_owned(),
+            delay: delay.unwrap_or_default(),
             again: false,
             outdated: false,
         }

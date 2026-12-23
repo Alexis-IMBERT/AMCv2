@@ -106,7 +106,14 @@ impl Settings {
             first_copy: None,
             report_images: boolean("report_image", default.report_images),
             pdf_password: options.text("pdf_password").unwrap_or_default().into(),
-            pdf_density: default.pdf_density,
+            pdf_density: match text("vector_scan_density") {
+                None => default.pdf_density,
+                Some(value) => value
+                    .parse()
+                    .ok()
+                    .filter(|density| (1.0..=1200.0).contains(density))
+                    .ok_or_else(|| invalid("vector_scan_density", value))?,
+            },
         })
     }
 }

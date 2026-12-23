@@ -1,4 +1,4 @@
-use std::path::Path;
+use std::{path::Path, sync::Arc};
 
 use roxmltree::Node;
 use serde::Serialize;
@@ -17,8 +17,80 @@ pub enum Value {
 ///
 /// Every entry is kept, including those this version does not know. A key can
 /// appear several times: AMC writes lists that way.
+///
+/// The values that are missing can come from the preferences of the user: see
+/// [`Preferences`](crate::Preferences).
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
-pub struct Options(Vec<(String, Value)>);
+#[serde(transparent)]
+pub struct Options {
+    entries: Vec<(String, Value)>,
+    #[serde(skip)]
+    preferences: Option<Arc<Options>>,
+}
+
+/// Options whose empty value stands for that of the preferences.
+const FILLED: [&str; 3] = ["encodage_liste", "encodage_csv", "moteur_latex_b"];
+
+/// Options that belong to each project, with those that begin with `export_`:
+/// AMC does not read them in the preferences, except as `defaut_…`.
+const OWN: [&str; 56] = [
+    "add_corrected",
+    "after_export",
+    "allocate_ids",
+    "annotate_dont_overwrite",
+    "annote_position",
+    "annote_rtl",
+    "assoc_code",
+    "auto_capture_mode",
+    "build_dir",
+    "code_examen",
+    "cr",
+    "data",
+    "doc_catalog",
+    "doc_indiv_solution",
+    "doc_question",
+    "doc_setting",
+    "doc_solution",
+    "email_col",
+    "filter",
+    "filtered_source",
+    "format_export",
+    "job_prefix",
+    "liste_key",
+    "listeetudiants",
+    "maj_bareme",
+    "modele_regroupement",
+    "moteur_latex_b",
+    "multi_scan_mode",
+    "multiple_copies",
+    "name_field_type",
+    "nom_examen",
+    "nombre_copies",
+    "note_arrondi",
+    "note_grain",
+    "note_max",
+    "note_max_plafond",
+    "note_min",
+    "note_null",
+    "notes",
+    "pdf_password",
+    "pdf_password_key",
+    "pdf_password_use",
+    "pdfform",
+    "postcorrect_copy",
+    "postcorrect_set_multiple",
+    "postcorrect_student",
+    "regroupement_compose",
+    "regroupement_copies",
+    "regroupement_type",
+    "seuil",
+    "seuil_up",
+    "texsrc",
+    "uuid",
+    "verdict",
+    "verdict_q",
+    "verdict_qc",
+];
 
 impl Options {
     pub fn read(path: &Path) -> Result<Self> {
@@ -92,27 +164,80 @@ impl Options {
             };
             (child.tag_name().name().to_owned(), value)
         });
-        Self(entries.collect())
+        Self {
+            entries: entries.collect(),
+            preferences: None,
+        }
     }
 
+    pub(crate) fn set_preferences(&mut self, preferences: &Options) {
+        self.preferences = Some(Arc::new(preferences.clone()));
+    }
+
+    /// Content of the file, without the preferences.
     pub fn iter(&self) -> impl Iterator<Item = (&str, &Value)> {
-        self.0.iter().map(|(key, value)| (key.as_str(), value))
+        self.entries
+            .iter()
+            .map(|(key, value)| (key.as_str(), value))
     }
 
-    /// First text value of `key`. An option can be present but empty.
+    /// First text value of `key`, or that of the preferences. An option can be
+    /// present but empty.
     pub fn text(&self, key: &str) -> Option<&str> {
+        let own = self.own_text(key);
+        if own.is_some_and(|own| !own.is_empty() || !FILLED.contains(&key)) {
+            return own;
+        }
+        // The first name is for what each project can choose.
+        let preferences = self.preferences.as_ref();
+        let preferred = preferences.and_then(|preferences| {
+            let default = preferences.own_text(&format!("defaut_{key}"));
+            let own = OWN.contains(&key) || key.starts_with("export_");
+            default.or_else(|| preferences.own_text(key).filter(|_| !own))
+        });
+        preferred.or(own)
+    }
+
+    /// Text value of `key` in the preferences only, for what a project received
+    /// from somebody else must not choose.
+    pub fn preferred(&self, key: &str) -> Option<&str> {
+        self.preferences.as_ref()?.own_text(key)
+    }
+
+    /// Text values of `key` in a group: several for a list.
+    pub fn group_texts(&self, group: &str, key: &str) -> Vec<&str> {
+        let own = self.group(group).map(|group| group.own_texts(key));
+        let own = own.filter(|own| !own.is_empty());
+        let preferred = || {
+            let preferences = self.preferences.as_ref()?;
+            Some(preferences.own_texts(&format!("df_{group}_{key}")))
+        };
+        own.or_else(preferred).unwrap_or_default()
+    }
+
+    fn own_texts(&self, key: &str) -> Vec<&str> {
+        let texts = self.iter().filter_map(|(k, value)| match value {
+            Value::Text(text) if k == key => Some(text.as_str()),
+            _ => None,
+        });
+        texts.collect()
+    }
+
+    /// The same as [`text`](Self::text), without the preferences.
+    pub fn own_text(&self, key: &str) -> Option<&str> {
         self.iter().find_map(|(k, value)| match value {
             Value::Text(text) if k == key => Some(text.as_str()),
             _ => None,
         })
     }
 
-    /// First group of options named `key`.
+    /// First group of options named `key`, or that of the preferences.
     pub fn group(&self, key: &str) -> Option<&Options> {
-        self.iter().find_map(|(k, value)| match value {
+        let own = self.iter().find_map(|(k, value)| match value {
             Value::Group(group) if k == key => Some(group),
             _ => None,
-        })
+        });
+        own.or_else(|| self.preferences.as_ref()?.group(key))
     }
 }
 
@@ -127,6 +252,44 @@ fn is_name(text: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn uses_the_preferences() {
+        let mut options =
+            Options::parse("<p><a>1</a><b/><encodage_csv/><mail><text>x</text></mail><c>2</c></p>")
+                .unwrap();
+        let preferences = Options::parse(
+            "<p><defaut_a>3</defaut_a><b>4</b><defaut_encodage_csv>5</defaut_encodage_csv>
+             <c>6</c><d>7</d><defaut_e>8</defaut_e><e>9</e>
+             <annote_position>case</annote_position><export_sort>i</export_sort><print><n>2</n></print>
+             <df_mail_text>y</df_mail_text><df_mail_file>f</df_mail_file>
+             <df_mail_file>g</df_mail_file></p>",
+        )
+        .unwrap();
+        let before = serde_json::json!(options);
+        assert_eq!(options.text("d"), None);
+        options.set_preferences(&preferences);
+        for (key, value) in [
+            ("a", Some("1")),
+            ("b", Some("")),
+            ("encodage_csv", Some("5")),
+            ("c", Some("2")),
+            ("d", Some("7")),
+            ("e", Some("8")),
+            ("f", None),
+            // Only a project can choose them.
+            ("annote_position", None),
+            ("export_sort", None),
+        ] {
+            assert_eq!(options.text(key), value, "{key}");
+        }
+        assert_eq!(options.own_text("d"), None);
+        assert_eq!(options.preferred("c"), Some("6"));
+        assert_eq!(options.group_texts("mail", "text"), ["x"]);
+        assert_eq!(options.group_texts("mail", "file"), ["f", "g"]);
+        assert_eq!(options.group("print").unwrap().text("n"), Some("2"));
+        assert_eq!(serde_json::json!(options), before);
+    }
 
     #[test]
     fn keeps_unknown_and_repeated_options() {

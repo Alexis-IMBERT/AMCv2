@@ -3,15 +3,45 @@ use std::{
     process::ExitCode,
 };
 
-use amc_project::Project;
+use amc_project::{Preferences, Project};
 use clap::{Args, Parser, Subcommand, ValueEnum};
 
 /// Auto Multiple Choice projects from the command line. Results are JSON.
 #[derive(Parser)]
 #[command(name = "amcv2", version)]
 struct Cli {
+    #[command(flatten)]
+    user: User,
     #[command(subcommand)]
     command: Command,
+}
+
+/// The preferences of AMC are used for what the project does not choose.
+#[derive(Args)]
+struct User {
+    /// Profile of AMC with the preferences to use, the last one by default
+    #[arg(long, global = true)]
+    profile: Option<String>,
+    /// Do not use the preferences of AMC
+    #[arg(long, global = true, conflicts_with = "profile")]
+    no_preferences: bool,
+}
+
+impl User {
+    fn preferences(&self) -> amc_project::Result<Option<Preferences>> {
+        if self.no_preferences {
+            return Ok(None);
+        }
+        Preferences::of_user(self.profile.as_deref())
+    }
+
+    fn open(&self, project: &Path) -> amc_project::Result<Project> {
+        let project = Project::open(project)?;
+        Ok(match self.preferences()? {
+            Some(preferences) => project.with_preferences(preferences),
+            None => project,
+        })
+    }
 }
 
 #[derive(Subcommand)]
@@ -169,13 +199,13 @@ enum Command {
         /// Sheets, such as 12, or 12:3 for a photocopy. All by default
         #[arg(long = "sheet", value_parser = sheet)]
         sheets: Vec<(i64, i64)>,
-        /// Model of the identifiers: l is a letter, d a digit, e a digit other
+        /// Model of the identifiers, edddds by default: l is a letter, d a digit, e a digit other
         /// than 0, s and n a letter and a digit to check the others
-        #[arg(long, default_value = "edddds")]
-        model: String,
-        /// Text at the top of the pages
-        #[arg(long, default_value = "%(aID)")]
-        header: String,
+        #[arg(long)]
+        model: Option<String>,
+        /// Text at the top of the pages, where %(aID) is the identifier
+        #[arg(long)]
+        header: Option<String>,
         /// Write the text on the first page only
         #[arg(long)]
         first_page: bool,
@@ -307,9 +337,10 @@ struct MailOptions {
     #[arg(long)]
     subjects: bool,
     /// Send the emails
-    #[arg(long, requires = "from")]
+    #[arg(long)]
     send: bool,
-    /// Address of the sender, such as "Zoé <zoe@example.org>"
+    /// Address of the sender, such as "Zoé <zoe@example.org>". That of the
+    /// preferences by default
     #[arg(long)]
     from: Option<String>,
     /// Sheets to send, such as 12, or 12:3 for a photocopy. All by default
@@ -331,14 +362,14 @@ struct MailOptions {
     #[arg(long = "attach")]
     attachments: Vec<PathBuf>,
     /// Addresses that also receive each email
-    #[arg(long, default_value = "")]
-    cc: String,
+    #[arg(long)]
+    cc: Option<String>,
     /// The same, hidden from the students
-    #[arg(long, default_value = "")]
-    bcc: String,
+    #[arg(long)]
+    bcc: Option<String>,
     /// Seconds between two emails
-    #[arg(long, default_value_t = 0)]
-    delay: u32,
+    #[arg(long)]
+    delay: Option<u32>,
     /// Also send the sheets that were sent before
     #[arg(long)]
     again: bool,
@@ -346,7 +377,8 @@ struct MailOptions {
     /// They can have the name of another student
     #[arg(long)]
     outdated: bool,
-    /// SMTP server. By default, the program sendmail of this computer
+    /// SMTP server. By default, that of the preferences, or the program
+    /// sendmail of this computer
     #[arg(long)]
     smtp: Option<String>,
     #[arg(long, requires = "smtp")]
@@ -377,12 +409,35 @@ enum Security {
     Starttls,
 }
 
+/// Emails, and the server that sends them.
+#[derive(serde::Serialize)]
+struct Mailed {
+    /// Profile of AMC that was read.
+    preferences: Option<PathBuf>,
+    server: amc_report::ServerSummary,
+    #[serde(flatten)]
+    mails: amc_report::Mails,
+}
+
 impl MailOptions {
-    fn server(&self) -> Result<amc_report::Server, Box<dyn std::error::Error>> {
+    /// Without `--send`, the server is only shown: the password is not needed.
+    fn server(
+        &self,
+        user: &User,
+        project: &Project,
+    ) -> Result<amc_report::Server, Box<dyn std::error::Error>> {
         let Some(host) = &self.smtp else {
-            return Ok(amc_report::Server::Sendmail(self.sendmail.clone()));
+            if self.sendmail.is_some() {
+                return Ok(amc_report::Server::Sendmail(self.sendmail.clone()));
+            }
+            let password = user.preferences()?.and_then(|p| p.smtp_password());
+            let password = password.or_else(|| (!self.send).then(String::new));
+            return Ok(amc_report::Server::from_project(project, password)?);
         };
         let password = || -> Result<_, Box<dyn std::error::Error>> {
+            if !self.send {
+                return Ok(String::new());
+            }
             let Some(file) = &self.password_file else {
                 let password = std::env::var("AMCV2_SMTP_PASSWORD");
                 return Ok(password.map_err(|_| "no password for the SMTP server")?);
@@ -406,9 +461,15 @@ impl MailOptions {
         }))
     }
 
-    fn run(self) -> Result<amc_report::Mails, Box<dyn std::error::Error>> {
-        let server = self.send.then(|| self.server()).transpose()?;
-        let project = Project::open(&self.project)?;
+    fn run(self, user: &User) -> Result<Mailed, Box<dyn std::error::Error>> {
+        let project = user.open(&self.project)?;
+        let server = self.server(user, &project)?;
+        let preferences = user.preferences()?.map(|p| p.path().to_owned());
+        let mailed = |mails| Mailed {
+            preferences,
+            server: server.summary(),
+            mails,
+        };
         let mut settings = amc_report::Settings::from_project(&project)?;
         settings.students = self.students.settings(&project);
         let language = self.language.unwrap_or_else(Language::of_system).into();
@@ -417,7 +478,10 @@ impl MailOptions {
             false => amc_report::MailKind::Annotated,
         };
         let mut mailing = amc_report::Mailing::from_project(&project, kind, language);
-        mailing.sender = self.from.clone().unwrap_or_default();
+        mailing.sender = self.from.clone().unwrap_or(mailing.sender);
+        if self.send && mailing.sender.is_empty() {
+            return Err("give the address of the sender with --from".into());
+        }
         mailing.column = self.column.clone().or(mailing.column);
         mailing.subject = self.subject.clone().unwrap_or(mailing.subject);
         if let Some(text) = &self.text {
@@ -425,16 +489,18 @@ impl MailOptions {
         }
         mailing.html = self.html.unwrap_or(mailing.html);
         mailing.attachments.extend(self.attachments.iter().cloned());
-        mailing.cc = self.cc.clone();
-        mailing.bcc = self.bcc.clone();
-        mailing.delay = std::time::Duration::from_secs(self.delay.into());
+        mailing.cc = self.cc.clone().unwrap_or(mailing.cc);
+        mailing.bcc = self.bcc.clone().unwrap_or(mailing.bcc);
+        if let Some(delay) = self.delay {
+            mailing.delay = std::time::Duration::from_secs(delay.into());
+        }
         mailing.again = self.again;
         mailing.outdated = self.outdated;
         let sheets = (!self.sheets.is_empty()).then_some(self.sheets.as_slice());
         let mails = amc_report::mails(&project, &settings, &mailing, sheets)?;
-        let Some(server) = server.filter(|_| !mails.mails.is_empty()) else {
-            return Ok(mails);
-        };
+        if !self.send || mails.mails.is_empty() {
+            return Ok(mailed(mails));
+        }
         let progress = |mail: &amc_report::Mail| {
             let state = match &mail.state {
                 amc_report::MailState::Failed { reason } => reason,
@@ -443,7 +509,7 @@ impl MailOptions {
             eprintln!("{}: {state}", mail.to);
         };
         let sent = amc_report::send(&project, &mailing, &server, mails, progress)?;
-        Ok(sent)
+        Ok(mailed(sent))
     }
 }
 
@@ -459,8 +525,8 @@ struct PrintOptions {
     #[arg(long = "sheet", value_parser = sheet_range)]
     sheets: Vec<std::ops::RangeInclusive<i64>>,
     /// What to do with the pages where the students answer
-    #[arg(long, default_value = "standard")]
-    answer_sheet: AnswerSheet,
+    #[arg(long)]
+    answer_sheet: Option<AnswerSheet>,
     /// Replace the files of the folder that this project did not print. They
     /// can be the sheets of another exam
     #[arg(long, requires = "folder")]
@@ -481,8 +547,9 @@ struct PrintDestination {
     /// Write a PDF file for each sheet in this folder
     #[arg(long)]
     folder: Option<PathBuf>,
-    /// Print with this printer, that of the system by default. Both sides are
-    /// used, unless --option sides=one-sided is given
+    /// Print with this printer. By default, use that of the preferences with
+    /// its options, or that of the system. Both sides are used, unless --option
+    /// sides=one-sided is given
     #[arg(long, num_args = 0..=1)]
     printer: Option<Option<String>>,
     /// Print with a program, such as "lpr %f". %f is the file and %e the number
@@ -512,8 +579,8 @@ fn sheet_range(text: &str) -> Result<std::ops::RangeInclusive<i64>, std::num::Pa
 }
 
 impl PrintOptions {
-    fn run(self) -> Result<amc_report::Printed, Box<dyn std::error::Error>> {
-        let project = Project::open(&self.project)?;
+    fn run(self, user: &User) -> Result<amc_report::Printed, Box<dyn std::error::Error>> {
+        let project = user.open(&self.project)?;
         let destination = match self.destination {
             PrintDestination {
                 folder: Some(folder),
@@ -528,10 +595,17 @@ impl PrintOptions {
             } => amc_report::Destination::Command(command),
             PrintDestination { printer, .. } => {
                 let mut options = self.options;
+                let mut name = printer.flatten();
+                if name.is_none()
+                    && let Some((preferred, chosen)) = amc_report::preferred_printer(&project)
+                {
+                    let given: Vec<_> = options.iter().map(|(name, _)| name.clone()).collect();
+                    options.extend(chosen.into_iter().filter(|(name, _)| !given.contains(name)));
+                    name = Some(preferred);
+                }
                 if !options.iter().any(|(name, _)| name == "sides") {
                     options.push(("sides".into(), "two-sided-long-edge".into()));
                 }
-                let name = printer.flatten();
                 amc_report::Destination::Printer { name, options }
             }
         };
@@ -541,9 +615,10 @@ impl PrintOptions {
             printing.sheets = Some(self.sheets.into_iter().flatten().collect());
         }
         printing.answer_sheet = match self.answer_sheet {
-            AnswerSheet::Standard => amc_report::AnswerSheet::Standard,
-            AnswerSheet::First => amc_report::AnswerSheet::First,
-            AnswerSheet::Separate => amc_report::AnswerSheet::Separate,
+            None => printing.answer_sheet,
+            Some(AnswerSheet::Standard) => amc_report::AnswerSheet::Standard,
+            Some(AnswerSheet::First) => amc_report::AnswerSheet::First,
+            Some(AnswerSheet::Separate) => amc_report::AnswerSheet::Separate,
         };
         printing.prefix = self.prefix.unwrap_or(printing.prefix);
         printing.students = self.students.settings(&project);
@@ -634,7 +709,7 @@ impl LatexOptions {
             Language::En => amc_latex::Language::English,
             Language::Fr => amc_latex::Language::French,
         };
-        settings.package_options = self.package_options.unwrap_or_default();
+        settings.package_options = self.package_options.unwrap_or(settings.package_options);
         settings.allow_commands = self.allow_commands;
         Ok(settings)
     }
@@ -743,17 +818,17 @@ impl CaptureOptions {
     }
 }
 
-fn run(command: Command) -> Result<serde_json::Value, Box<dyn std::error::Error>> {
+fn run(user: &User, command: Command) -> Result<serde_json::Value, Box<dyn std::error::Error>> {
     Ok(match command {
         Command::Info { project } => serde_json::json!(Project::open(&project)?.summary()?),
         Command::Upgrade { project } => serde_json::json!(Project::open(&project)?.upgrade()?),
         Command::Mark { project } => {
-            let project = Project::open(&project)?;
+            let project = user.open(&project)?;
             let settings = amc_scoring::Settings::from_options(project.options())?;
             serde_json::json!(amc_scoring::mark(&project, &settings)?)
         }
         Command::Gather { project, replace } => {
-            let project = Project::open(&project)?;
+            let project = user.open(&project)?;
             let settings = amc_scoring::Settings::from_options(project.options())?;
             let gathered = amc_scoring::gather(&project, &settings, replace)?;
             // The marks stay as they are if nothing changed.
@@ -769,7 +844,7 @@ fn run(command: Command) -> Result<serde_json::Value, Box<dyn std::error::Error>
             scans,
             options,
         } => {
-            let project = Project::open(&project)?;
+            let project = user.open(&project)?;
             let settings = options.settings(&project)?;
             serde_json::json!(amc_omr::capture(&project, &settings, &scans)?)
         }
@@ -780,7 +855,7 @@ fn run(command: Command) -> Result<serde_json::Value, Box<dyn std::error::Error>
             pdf_density,
             options,
         } => {
-            let project = Project::open(&project)?;
+            let project = user.open(&project)?;
             let mut settings = options.settings(&project)?;
             settings.pdf_password = pdf_password.unwrap_or(settings.pdf_password);
             settings.pdf_density = pdf_density.map_or(settings.pdf_density, f64::from);
@@ -794,24 +869,24 @@ fn run(command: Command) -> Result<serde_json::Value, Box<dyn std::error::Error>
             erase_captures,
             options,
         } => {
-            let project = Project::open(&project)?;
+            let project = user.open(&project)?;
             let mut settings = options.settings(&project)?;
-            settings.solution = !no_solution;
-            settings.catalog = !no_catalog;
-            settings.individual_solution = individual_solution;
+            settings.solution &= !no_solution;
+            settings.catalog &= !no_catalog;
+            settings.individual_solution |= individual_solution;
             settings.erase_captures = erase_captures;
             let log = &mut |line: &str| eprintln!("{line}");
             serde_json::json!(amc_latex::prepare(&project, &settings, log)?)
         }
         Command::UpdateStrategy { project, options } => {
-            let project = Project::open(&project)?;
+            let project = user.open(&project)?;
             let settings = options.settings(&project)?;
             let log = &mut |line: &str| eprintln!("{line}");
             serde_json::json!(amc_latex::update_strategy(&project, &settings, log)?)
         }
-        Command::ReadLatex { project, files } => files.store(&Project::open(&project)?)?,
+        Command::ReadLatex { project, files } => files.store(&user.open(&project)?)?,
         Command::Students { project, options } => {
-            let settings = options.settings(&Project::open(&project)?);
+            let settings = options.settings(&user.open(&project)?);
             serde_json::json!(amc_association::Students::read(&settings)?)
         }
         Command::Associate {
@@ -819,7 +894,7 @@ fn run(command: Command) -> Result<serde_json::Value, Box<dyn std::error::Error>
             options,
             code,
         } => {
-            let project = Project::open(&project)?;
+            let project = user.open(&project)?;
             let mut settings = options.settings(&project);
             if let Some(code) = code {
                 settings.code = Some(amc_association::Code::parse(&code));
@@ -827,7 +902,7 @@ fn run(command: Command) -> Result<serde_json::Value, Box<dyn std::error::Error>
             serde_json::json!(amc_association::associate(&project, &settings)?)
         }
         Command::Associations { project, options } => {
-            let project = Project::open(&project)?;
+            let project = user.open(&project)?;
             let settings = options.settings(&project);
             serde_json::json!(amc_association::associations(&project, &settings)?)
         }
@@ -837,7 +912,7 @@ fn run(command: Command) -> Result<serde_json::Value, Box<dyn std::error::Error>
             target,
             options,
         } => {
-            let project = Project::open(&project)?;
+            let project = user.open(&project)?;
             let settings = options.settings(&project);
             amc_association::set_association(&project, &settings, sheet, &target.into())?;
             serde_json::json!({ "student": sheet.0, "copy": sheet.1 })
@@ -849,7 +924,7 @@ fn run(command: Command) -> Result<serde_json::Value, Box<dyn std::error::Error>
             language,
             options,
         } => {
-            let project = Project::open(&project)?;
+            let project = user.open(&project)?;
             let format = format
                 .or_else(|| Format::of_file(output.as_deref()?))
                 .or_else(|| Format::of_project(&project))
@@ -872,7 +947,7 @@ fn run(command: Command) -> Result<serde_json::Value, Box<dyn std::error::Error>
             language,
             options,
         } => {
-            let project = Project::open(&project)?;
+            let project = user.open(&project)?;
             let mut settings = amc_report::Settings::from_project(&project)?;
             settings.students = options.settings(&project);
             settings.language = language.unwrap_or_else(Language::of_system).into();
@@ -897,14 +972,15 @@ fn run(command: Command) -> Result<serde_json::Value, Box<dyn std::error::Error>
             existing,
             options,
         } => {
-            let project = Project::open(&project)?;
+            let project = user.open(&project)?;
             let mut settings = amc_report::Settings::from_project(&project)?;
             settings.students = options.settings(&project);
             let annotation = amc_report::Annotation::from_project(&project, settings.language)?;
+            let preferred = amc_report::Anonymity::from_project(&project);
             let anonymity = amc_report::Anonymity {
-                model,
-                header,
-                all_pages: !first_page,
+                model: model.unwrap_or(preferred.model),
+                header: header.unwrap_or(preferred.header),
+                all_pages: preferred.all_pages && !first_page,
                 unlocated,
                 existing: existing.into(),
             };
@@ -923,7 +999,7 @@ fn run(command: Command) -> Result<serde_json::Value, Box<dyn std::error::Error>
             replace,
             delete: _,
         } => {
-            let project = Project::open(&project)?;
+            let project = user.open(&project)?;
             let settings = amc_scoring::Settings::from_options(project.options())?;
             let (mut result, changed) = match scores {
                 Some(scores) => {
@@ -942,16 +1018,16 @@ fn run(command: Command) -> Result<serde_json::Value, Box<dyn std::error::Error>
             }
             result
         }
-        Command::Print(options) => serde_json::json!(options.run()?),
+        Command::Print(options) => serde_json::json!(options.run(user)?),
         Command::Printers => serde_json::json!(amc_report::printers()?),
-        Command::Mail(options) => serde_json::json!(options.run()?),
+        Command::Mail(options) => serde_json::json!(options.run(user)?),
         Command::Diagnose {
             project,
             scan,
             output,
             options,
         } => {
-            let project = Project::open(&project)?;
+            let project = user.open(&project)?;
             let settings = options.settings(&project)?;
             let image = amc_omr::diagnose(&project, &settings, &scan)??;
             image.save_with_format(&output, amc_omr::ImageFormat::Png)?;
@@ -972,7 +1048,8 @@ fn mark_again(
 }
 
 fn main() -> ExitCode {
-    match run(Cli::parse().command) {
+    let Cli { user, command } = Cli::parse();
+    match run(&user, command) {
         Ok(result) => {
             println!("{result:#}");
             ExitCode::SUCCESS

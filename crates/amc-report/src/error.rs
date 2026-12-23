@@ -35,6 +35,8 @@ pub enum Error {
     MissingAttachment(PathBuf),
     #[error("the program sendmail is not installed: use an SMTP server")]
     NoSendmail,
+    #[error("AMC did not store the password of the SMTP server: give the server and its user")]
+    NoPassword,
     #[error("the password would be sent without encryption: use TLS or STARTTLS")]
     VisiblePassword,
     #[error("cannot send the email: {0}")]

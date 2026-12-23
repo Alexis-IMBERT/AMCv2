@@ -5,8 +5,10 @@
 
 mod database;
 mod error;
+mod legacy;
 mod options;
 mod paths;
+mod preferences;
 mod project;
 mod schema;
 mod upgrade;
@@ -15,5 +17,6 @@ pub use database::{Module, Status};
 pub use error::{Error, Result};
 pub use options::{Options, Value};
 pub use paths::Shortcuts;
+pub use preferences::Preferences;
 pub use project::{ModuleSummary, Project, Summary};
 pub use upgrade::Upgraded;

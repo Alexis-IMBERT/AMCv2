@@ -105,6 +105,9 @@ pub enum ProblemKind {
     /// The scan is not located: what is hidden on an anonymous sheet may not be
     /// at the right place. The sheet is not written, unless this is asked for.
     UnlocatedPage { page: i64 },
+    /// A former file of a sheet that is not located is still there: the name may
+    /// be visible.
+    UnsafeFile { file: PathBuf },
     /// There is no scan, and the subject has the name of the student. The page
     /// is left out of an anonymous sheet.
     NamedPage { page: i64 },
