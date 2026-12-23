@@ -201,3 +201,75 @@ annotation-unreadable_scan = { $file } cannot be read: { $reason }
 annotation-unsupported_text = the text { $text } is not supported: { $reason }
 annotation-missing_solution = its solution was not made.
 annotation-not_written = the file could not be written: { $reason }
+
+tab-mail = Email
+mail-account = Sending
+mail-by-server = From { $sender }, with the server { $host }.
+mail-by-sendmail = From { $sender }, with the program sendmail of this computer.
+mail-change = Change
+mail-done = Done
+mail-sender = Your address
+mail-transport = Send with
+mail-smtp = an SMTP server
+mail-sendmail = the program sendmail
+mail-host = Server
+mail-security = Encryption
+mail-security-starttls = STARTTLS
+mail-security-tls = TLS
+mail-security-none = None
+mail-port = Port
+mail-user = User name
+mail-cc = Copy to
+mail-bcc = Hidden copy to
+mail-delay = Seconds between two emails
+mail-password = Password
+mail-password-hint = It is not stored. If it is empty, that of AMC is used if AMC has the same server.
+mail-no-sender = Give your address.
+mail-no-host = Give your SMTP server: your institution or your email provider tells its name.
+mail-no-port = The port is a number from 1 to 65535.
+mail-message = Message
+mail-column = Column of the addresses
+mail-column-auto = The one with the most addresses
+mail-subject = Subject
+mail-text = Text
+mail-codes = %(ID): name of the student, %s: mark, %m: highest mark, %S and %M: points before the change of scale, %n: name of the exam, %(column): a column of the list.
+mail-html = The text is in HTML
+mail-again = Also send the sheets that were sent before
+mail-prepare = Prepare the emails
+mail-preparing = Preparing…
+mail-prepare-hint = Nothing is sent at this step.
+mail-preview = To check before sending
+mail-result = Sending
+mail-nothing = There is no email to send.
+mail-changed = Your choices changed: prepare the emails again.
+mail-files = Attached files:
+    { $files }
+mail-test = Send me this one as a test
+mail-testing = Sending the test…
+mail-tested = The test was sent to { $sender } only.
+mail-send = { $count ->
+    [one] Send { $count } email
+   *[other] Send { $count } emails
+}
+mail-question = { $count ->
+    [one] { $count } student will receive their annotated sheet from { $sender }. An email cannot be taken back.
+   *[other] { $count } students will receive their annotated sheets from { $sender }. An email cannot be taken back.
+}
+mail-question-copies = A copy of each email will go to { $addresses }.
+mail-sending = { $done } of { $count }
+mail-stop = Stop
+mail-sent-count = { $count ->
+    [one] { $count } email accepted by the server.
+   *[other] { $count } emails accepted by the server.
+}
+mail-failed-count = { $count } refused.
+mail-stopped = You stopped the sending. Not sent yet: { $count }.
+mail-stopped-error = The sending stopped: { $error }. Not sent yet: { $count }.
+mail-state-sent = sent
+mail-state-failed = refused
+mail-reason-already_sent = Already sent: { $count }
+mail-reason-unknown_student = Sheets without a known student: { $count }
+mail-reason-no_address = Students without an address: { $count }
+mail-reason-invalid_address = Wrong addresses: { $count }
+mail-reason-not_annotated = Sheets that are not annotated yet: { $count }. Annotate them in the results.
+mail-reason-outdated = Sheets annotated before a change: { $count }. Annotate them again in the results.

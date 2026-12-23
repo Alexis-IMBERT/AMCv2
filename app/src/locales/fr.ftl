@@ -206,3 +206,78 @@ annotation-unreadable_scan = { $file } ne peut pas être lu : { $reason }
 annotation-unsupported_text = le texte { $text } n'est pas pris en charge : { $reason }
 annotation-missing_solution = son corrigé n'a pas été créé.
 annotation-not_written = le fichier n'a pas pu être écrit : { $reason }
+
+tab-mail = Courriel
+mail-account = Envoi
+mail-by-server = De { $sender }, par le serveur { $host }.
+mail-by-sendmail = De { $sender }, par le programme sendmail de cet ordinateur.
+mail-change = Changer
+mail-done = Terminer
+mail-sender = Votre adresse
+mail-transport = Envoyer avec
+mail-smtp = un serveur SMTP
+mail-sendmail = le programme sendmail
+mail-host = Serveur
+mail-security = Chiffrement
+mail-security-starttls = STARTTLS
+mail-security-tls = TLS
+mail-security-none = Aucun
+mail-port = Port
+mail-user = Nom d'utilisateur
+mail-cc = Copie à
+mail-bcc = Copie cachée à
+mail-delay = Secondes entre deux courriels
+mail-password = Mot de passe
+mail-password-hint = Il n'est pas enregistré. S'il est vide, celui d'AMC est utilisé si AMC a le même serveur.
+mail-no-sender = Indiquez votre adresse.
+mail-no-host = Indiquez votre serveur SMTP : votre établissement ou votre messagerie donne son nom.
+mail-no-port = Le port est un nombre de 1 à 65535.
+mail-message = Message
+mail-column = Colonne des adresses
+mail-column-auto = Celle qui a le plus d'adresses
+mail-subject = Objet
+mail-text = Texte
+mail-codes = %(ID) : nom de l'étudiant, %s : note, %m : note maximale, %S et %M : points avant la mise à l'échelle, %n : nom de l'examen, %(colonne) : une colonne de la liste.
+mail-html = Le texte est en HTML
+mail-again = Renvoyer aussi les copies déjà envoyées
+mail-prepare = Préparer les courriels
+mail-preparing = Préparation…
+mail-prepare-hint = Rien n'est envoyé à cette étape.
+mail-preview = À vérifier avant l'envoi
+mail-result = Envoi
+mail-nothing = Il n'y a aucun courriel à envoyer.
+mail-changed = Vos choix ont changé : préparez à nouveau les courriels.
+mail-files = Pièces jointes :
+    { $files }
+mail-test = M'envoyer celui-ci pour essai
+mail-testing = Envoi de l'essai…
+mail-tested = L'essai a été envoyé à { $sender } seulement.
+mail-send = { $count ->
+    [one] Envoyer { $count } courriel
+   *[other] Envoyer { $count } courriels
+}
+mail-question = { $count ->
+    [one] { $count } étudiant recevra sa copie annotée, de la part de { $sender }. Un courriel envoyé ne peut pas être repris.
+   *[other] { $count } étudiants recevront leur copie annotée, de la part de { $sender }. Un courriel envoyé ne peut pas être repris.
+}
+mail-question-copies = Une copie de chaque courriel ira à { $addresses }.
+mail-sending = { $done } sur { $count }
+mail-stop = Arrêter
+mail-sent-count = { $count ->
+    [one] { $count } courriel accepté par le serveur.
+   *[other] { $count } courriels acceptés par le serveur.
+}
+mail-failed-count = { $count ->
+    [one] { $count } refusé.
+   *[other] { $count } refusés.
+}
+mail-stopped = Vous avez arrêté l'envoi. Pas encore envoyés : { $count }.
+mail-stopped-error = L'envoi s'est arrêté : { $error }. Pas encore envoyés : { $count }.
+mail-state-sent = envoyé
+mail-state-failed = refusé
+mail-reason-already_sent = Déjà envoyées : { $count }
+mail-reason-unknown_student = Copies sans étudiant connu : { $count }
+mail-reason-no_address = Étudiants sans adresse : { $count }
+mail-reason-invalid_address = Adresses incorrectes : { $count }
+mail-reason-not_annotated = Copies pas encore annotées : { $count }. Annotez-les dans les résultats.
+mail-reason-outdated = Copies annotées avant un changement : { $count }. Annotez-les à nouveau dans les résultats.

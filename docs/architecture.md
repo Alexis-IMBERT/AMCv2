@@ -466,6 +466,8 @@ amcv2 mail PROJET --send --from "Zoé <zoe@example.org>" --smtp smtp.example.org
 
 Sans `--send`, rien n'est envoyé. L'objet, le texte, les fichiers joints et la colonne des adresses sont ceux du projet, sinon ceux d'AMC par défaut. L'envoi passe par un serveur SMTP (STARTTLS par défaut, TLS ou sans chiffrement) ou par le programme `sendmail`. Le mot de passe est lu dans la variable `AMCV2_SMTP_PASSWORD` ou dans un fichier. L'état de chaque envoi est écrit dans la base du projet, où AMC le lit aussi.
 
+Dans l'application, l'onglet « Courriel » montre d'abord les courriels ; seuls ceux qui ont été montrés sont envoyés, après une confirmation, et l'envoi peut être arrêté. Un essai part vers l'expéditeur seulement et ne change pas le projet. Le compte et le message restent dans l'application, pas dans `options.xml` : changer ce fichier rendrait les copies annotées périmées. Le mot de passe n'est jamais enregistré ; celui d'AMC ne sert que pour le serveur des préférences d'AMC.
+
 Comparaison avec `AMC-mailing` sur 200 projets tirés au hasard et un serveur local (386 courriels reçus, 75 refusés) : mêmes destinataires, en-têtes, textes, fichiers joints et états dans la base.
 
 Différences voulues avec AMC :

@@ -2,6 +2,7 @@
   import { onMount } from "svelte";
   import * as core from "./core";
   import { t } from "./i18n.svelte";
+  import MailView from "./Mail.svelte";
   import MarksView from "./Marks.svelte";
   import OverviewView from "./Overview.svelte";
   import PagesView from "./Pages.svelte";
@@ -16,7 +17,7 @@
     openProject,
   }: { project: string; close: () => void; openProject: (path: string) => void } = $props();
 
-  const tabs = ["overview", "subject", "pages", "marks", "students", "results"] as const;
+  const tabs = ["overview", "subject", "pages", "marks", "students", "results", "mail"] as const;
   let tab = $state<(typeof tabs)[number]>("overview");
   let overview = $state<core.Overview | null>(null);
   let error = $state("");
@@ -72,8 +73,10 @@
       <MarksView {project} />
     {:else if tab === "students"}
       <StudentsView {project} />
-    {:else}
+    {:else if tab === "results"}
       <ResultsView {project} />
+    {:else}
+      <MailView {project} />
     {/if}
   </main>
 </div>

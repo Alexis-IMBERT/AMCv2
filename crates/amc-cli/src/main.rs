@@ -582,6 +582,7 @@ impl MailOptions {
                 _ => "ok",
             };
             eprintln!("{}: {state}", mail.to);
+            std::ops::ControlFlow::Continue(())
         };
         let sent = amc_report::send(&project, &mailing, &server, mails, progress)?;
         Ok(mailed(sent))

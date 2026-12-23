@@ -4,11 +4,13 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod commands;
+mod mail;
 mod results;
 mod students;
 
 fn main() {
     tauri::Builder::default()
+        .manage(mail::Outbox::default())
         .plugin(tauri_plugin_dialog::init())
         .invoke_handler(tauri::generate_handler![
             commands::overview,
@@ -33,6 +35,11 @@ fn main() {
             students::associate,
             students::set_association,
             students::name_image,
+            mail::mail_defaults,
+            mail::prepare_mails,
+            mail::send_mails,
+            mail::send_test_mail,
+            mail::stop_mails,
             results::exports_absent,
             results::export,
             results::annotate,
