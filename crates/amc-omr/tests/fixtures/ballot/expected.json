@@ -1,0 +1,26 @@
+{
+ "options": {
+  "tolerance_marque_inf": "0.4",
+  "tolerance_marque_sup": "0.4",
+  "auto_capture_mode": "0",
+  "ignore_red": "1"
+ },
+ "pages": [
+  {
+   "scan": "1_red-and-black.jpg",
+   "student": 4,
+   "page": 1,
+   "copy": 0,
+   "transform": [0.88877,-0.003418,0.00415,0.893122,15.687189,54.186286,0.288675],
+   "boxes": [
+    [1,1,1020,0],
+    [1,2,1024,1023],
+    [1,3,1021,0],
+    [1,4,981,0],
+    [1,5,1024,1020],
+    [1,6,1024,0]
+   ]
+  }
+ ],
+ "failed": []
+}

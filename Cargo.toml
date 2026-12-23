@@ -10,15 +10,20 @@ license = "GPL-3.0-or-later"
 repository = "https://github.com/Alexis-IMBERT/AMCv2"
 
 [workspace.dependencies]
+amc-omr = { path = "crates/amc-omr" }
 amc-project = { path = "crates/amc-project" }
 amc-scoring = { path = "crates/amc-scoring" }
 clap = { version = "4.6", features = ["derive"] }
+fax = "0.2.7"
+image = { version = "0.25.10", default-features = false, features = ["bmp", "gif", "jpeg", "png", "pnm", "tiff", "webp"] }
+rayon = "1.12"
 roxmltree = "0.21"
 rusqlite = { version = "0.44", features = ["bundled"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tempfile = "3"
 thiserror = "2"
+tiff = "0.11"
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

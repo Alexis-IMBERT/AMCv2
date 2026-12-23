@@ -36,6 +36,24 @@ impl Shortcuts {
         let parts = rest.split('/').filter(|part| !part.is_empty());
         parts.fold(base.clone(), |path, part| path.join(part))
     }
+
+    /// Converts a path to the form AMC writes in its databases.
+    pub fn shorten(&self, path: &Path) -> String {
+        let bases = [
+            ("%PROJET", Some(&self.project)),
+            ("%HOME", self.home.as_ref()),
+        ];
+        let relative = bases
+            .into_iter()
+            .filter_map(|(name, base)| Some((name, path.strip_prefix(base?).ok()?)))
+            .find(|(_, rest)| rest.components().next().is_some());
+        let Some((name, rest)) = relative else {
+            return path.to_string_lossy().into_owned();
+        };
+        rest.components().fold(name.into(), |path: String, part| {
+            path + "/" + &part.as_os_str().to_string_lossy()
+        })
+    }
 }
 
 #[cfg(test)]
@@ -63,5 +81,20 @@ mod tests {
         ] {
             assert_eq!(shortcuts.resolve(path), expected, "{path}");
         }
+    }
+
+    #[test]
+    fn shortens_paths() {
+        let root = std::env::temp_dir().join("home");
+        let shortcuts = Shortcuts {
+            project: root.join("exams").join("exam"),
+            projects: root.join("exams"),
+            home: Some(root.clone()),
+        };
+        for path in ["%PROJET/scans/1.png", "%HOME/exams/other/a.png"] {
+            assert_eq!(shortcuts.shorten(&shortcuts.resolve(path)), path);
+        }
+        let elsewhere = std::env::temp_dir().join("a.png");
+        assert_eq!(shortcuts.shorten(&elsewhere), elsewhere.to_string_lossy());
     }
 }

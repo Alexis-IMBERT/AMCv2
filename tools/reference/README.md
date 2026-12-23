@@ -19,6 +19,16 @@ perl tools/reference/marks.pl /usr/lib/AMC/perl/AMC-note.pl PROJET/data --seuil 
 
 `marks/` contient des projets préparés et notés par la suite de tests d'AMC (GPL 2 ou ultérieure), sous le nom du test. `random-*.json` viennent de barèmes et de réponses tirés au hasard. Pour ces derniers, `AMC::ScoringEnv` a été modifié pour ne pas exécuter `undef*1` ni `undef*2`, qui faussent la suite du calcul (voir `docs/architecture.md`).
 
+## Lecture optique
+
+`scans.py` transforme une saisie automatique faite par AMC en cas de test pour `amc-omr`. Il garde la mise en page des pages lues, les pixels comptés et les scans.
+
+```sh
+python3 tools/reference/scans.py PROJET/data COPIE-DES-SCANS crates/amc-omr/tests/fixtures/NOM tolerance_marque_inf=0.4
+```
+
+Les cas présents viennent de la suite de tests d'AMC (GPL 2 ou ultérieure), sous le nom du test. Les fichiers de `tiff/` sont des dessins sans rapport avec AMC, encodés avec libtiff.
+
 ## Origine des données
 
 - `mult-copies/` et les fichiers `options/2011.xml` et `options/1.7.xml` viennent des tests d'AMC (`mult-copies-upgrade` et `upgrade`), sous GPL 2 ou ultérieure. Les références actuelles ont été produites avec la branche `master` d'AMC, version de développement postérieure à 1.7.0.

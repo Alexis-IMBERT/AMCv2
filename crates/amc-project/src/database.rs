@@ -106,3 +106,25 @@ pub(crate) fn version(module: Module, connection: &Connection) -> Result<u32> {
         .parse()
         .map_err(|_| Error::InvalidVersion { module, version })
 }
+
+/// Creates an empty database for the scans, in the current version.
+pub(crate) fn create_capture(path: &Path) -> Result<()> {
+    let sql = format!(
+        "BEGIN IMMEDIATE;
+         CREATE TABLE IF NOT EXISTS capture_variables (name TEXT UNIQUE, value TEXT);
+         CREATE TABLE IF NOT EXISTS capture_page (src TEXT, student INTEGER, page INTEGER, copy INTEGER DEFAULT 0, timestamp_auto INTEGER DEFAULT 0, timestamp_manual INTEGER DEFAULT 0, a REAL, b REAL, c REAL, d REAL, e REAL, f REAL, mse REAL, layout_image TEXT, annotated TEXT, timestamp_annotate INTEGER, overwritten INTEGER DEFAULT 0, created_at INTEGER NOT NULL DEFAULT (unixepoch(current_timestamp)), PRIMARY KEY (student,page,copy));
+         CREATE TABLE IF NOT EXISTS capture_zone (zoneid INTEGER PRIMARY KEY, student INTEGER, page INTEGER, copy INTEGER, type INTEGER, id_a INTEGER, id_b INTEGER, total INTEGER DEFAULT -1, black INTEGER DEFAULT -1, manual REAL DEFAULT -1, image TEXT, imagedata BLOB);
+         CREATE TABLE IF NOT EXISTS capture_position (zoneid INTEGER, corner INTEGER, x REAL, y REAL, type INTEGER, PRIMARY KEY (zoneid,corner,type));
+         CREATE TABLE IF NOT EXISTS capture_failed (filename TEXT UNIQUE, timestamp INTEGER);
+         CREATE UNIQUE INDEX IF NOT EXISTS capture_index_zone ON capture_zone (student,page,copy,type,id_a,id_b);
+         CREATE INDEX IF NOT EXISTS capture_index_zone_nopage ON capture_zone (student,copy,type,id_a,id_b);
+         INSERT OR IGNORE INTO capture_variables (name,value) VALUES ('version','{}');
+         COMMIT;",
+        Module::Capture.current_version()
+    );
+    let connection = Connection::open(path).map_err(Error::sql(Module::Capture))?;
+    connection
+        .busy_timeout(BUSY_TIMEOUT)
+        .and_then(|()| connection.execute_batch(&sql))
+        .map_err(Error::sql(Module::Capture))
+}
