@@ -9,6 +9,8 @@ use image::{
     metadata::Orientation,
 };
 use tiff::encoder::{Compression, DeflateLevel, TiffEncoder, colortype};
+use zune_core::{bytestream::ZCursor, colorspace::ColorSpace, options::DecoderOptions};
+use zune_jpeg::JpegDecoder;
 
 use crate::{Error, Result, Settings, bitmap::Bitmap, tiff_file};
 
@@ -55,9 +57,107 @@ fn decode_usual(file: &[u8]) -> image::ImageResult<DynamicImage> {
     Ok(image)
 }
 
+/// A scan to measure.
+pub(crate) struct Scan {
+    pub image: DynamicImage,
+    /// Gray levels of a color JPEG or PNG file, as OpenCV reads them: it has
+    /// other ways to compute them for the other formats.
+    gray: Option<GrayImage>,
+}
+
+pub(crate) fn read(path: &Path) -> std::result::Result<Scan, String> {
+    let file = std::fs::read(path).map_err(|error| error.to_string())?;
+    let image = decode(&file)?;
+    let gray = if !image.color().has_color() {
+        None
+    } else if file.starts_with(PNG) {
+        Some(png_gray(&image.to_rgb8(), png_gamma(&file)))
+    } else {
+        // Two decoders may not understand a damaged file in the same way.
+        let size = (image.width(), image.height());
+        luminance(&file).filter(|gray| gray.dimensions() == size)
+    };
+    Ok(Scan { image, gray })
+}
+
+const PNG: &[u8] = b"\x89PNG\r\n\x1a\n";
+
+/// Gamma of a PNG file, if it has one.
+fn png_gamma(file: &[u8]) -> Option<f64> {
+    let mut rest = file.get(PNG.len()..)?;
+    let mut gamma = None;
+    loop {
+        let (length, after) = rest.split_first_chunk::<4>()?;
+        let (kind, after) = after.split_first_chunk::<4>()?;
+        let length = usize::try_from(u32::from_be_bytes(*length)).ok()?;
+        match kind {
+            b"sRGB" => return Some(0.45455),
+            b"gAMA" => {
+                let value = u32::from_be_bytes(*after.first_chunk::<4>()?);
+                gamma = Some(f64::from(value) / 100_000.0).filter(|gamma| *gamma > 0.0);
+            }
+            b"IDAT" | b"IEND" => return gamma,
+            _ => {}
+        }
+        // The checksum follows the data.
+        rest = after.get(length.checked_add(4)?..)?;
+    }
+}
+
+/// Gray levels computed as libpng does, with the weights that OpenCV gives it.
+fn png_gray(color: &RgbImage, gamma: Option<f64>) -> GrayImage {
+    let weigh = |[r, g, b]: [u8; 3], round: u32| {
+        let sum = 9797 * u32::from(r) + 19234 * u32::from(g) + 3737 * u32::from(b);
+        ((sum + round) >> 15) as u8
+    };
+    // The gamma does not count if it is close to 1.
+    let tables = gamma
+        .filter(|gamma| (gamma - 1.0).abs() > 0.05)
+        .map(|gamma| {
+            let table = |power: f64| -> Vec<u8> {
+                let value = |i: u8| (255.0 * (f64::from(i) / 255.0).powf(power) + 0.5) as u8;
+                (0..=255).map(value).collect()
+            };
+            (table(1.0 / gamma), table(gamma))
+        });
+    let gray = |pixel: [u8; 3]| match &tables {
+        _ if pixel[0] == pixel[1] && pixel[1] == pixel[2] => pixel[0],
+        Some((linear, back)) => {
+            let linear = pixel.map(|value| linear[usize::from(value)]);
+            back[usize::from(weigh(linear, 1 << 14))]
+        }
+        None => weigh(pixel, 0),
+    };
+    let pixels = color.pixels().map(|pixel| gray(pixel.0)).collect();
+    GrayImage::from_raw(color.width(), color.height(), pixels).unwrap_or_default()
+}
+
+/// Gray levels that a color JPEG file contains. Those of its pixels are a
+/// little different, because their colors were rounded.
+fn luminance(file: &[u8]) -> Option<GrayImage> {
+    let options = DecoderOptions::default().jpeg_set_out_colorspace(ColorSpace::Luma);
+    let mut decoder = JpegDecoder::new_with_options(ZCursor::new(file), options);
+    decoder.decode_headers().ok()?;
+    if decoder.input_colorspace() != Some(ColorSpace::YCbCr) {
+        return None;
+    }
+    let pixels = decoder.decode().ok()?;
+    let (width, height) = decoder.dimensions()?;
+    let (width, height) = (width.try_into().ok()?, height.try_into().ok()?);
+    let mut image = DynamicImage::from(GrayImage::from_raw(width, height, pixels)?);
+    let usual = ImageReader::new(Cursor::new(file)).with_guessed_format();
+    let mut usual = usual.ok()?.into_decoder().ok()?;
+    image.apply_orientation(usual.orientation().ok()?);
+    Some(image.into_luma8())
+}
+
 /// Dark pixels of a scan.
-pub(crate) fn ink(image: &DynamicImage, settings: &Settings) -> Bitmap {
+pub(crate) fn ink(scan: &Scan, settings: &Settings) -> Bitmap {
     let threshold = |gray: &GrayImage| Bitmap::from_gray(gray, settings.dark_threshold);
+    if let (Some(gray), false) = (&scan.gray, settings.ignore_red) {
+        return threshold(gray);
+    }
+    let image = &scan.image;
     match image {
         DynamicImage::ImageLuma8(gray) => threshold(gray),
         DynamicImage::ImageRgb8(color) => threshold(&to_gray(color, settings.ignore_red)),
@@ -150,6 +250,40 @@ mod tests {
     use image::Rgb;
 
     use super::*;
+
+    #[test]
+    fn reads_the_gray_levels_of_a_color_jpeg_as_opencv() {
+        let scan = include_bytes!("../tests/fixtures/color.jpg");
+        let expected = include_bytes!("../tests/fixtures/color-gray.png");
+        let expected = decode(expected).unwrap().into_luma8();
+        assert_eq!(luminance(scan), Some(expected));
+        // Without this, some pixels are different.
+        let color = decode(scan).unwrap().into_rgb8();
+        assert_ne!(luminance(scan), Some(to_gray(&color, false)));
+        assert_eq!(luminance(b"another file"), None);
+    }
+
+    #[test]
+    fn reads_the_gray_levels_of_a_color_png_as_opencv() {
+        for (name, gamma) in [
+            ("plain", None),
+            ("gamma", Some(0.6)),
+            ("srgb", Some(0.45455)),
+        ] {
+            let fixture = |name: &str| {
+                let folder = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/png");
+                std::path::PathBuf::from(format!("{folder}/{name}.png"))
+            };
+            let scan = fixture(name);
+            assert_eq!(png_gamma(&std::fs::read(&scan).unwrap()), gamma);
+            let expected = open(&fixture(&format!("{name}-gray"))).unwrap();
+            let gray = read(&scan).unwrap().gray.unwrap();
+            assert!(gray == expected.into_luma8(), "{name}");
+        }
+        for length in 0..PNG.len() + 20 {
+            assert_eq!(png_gamma(&[PNG, &[255; 20]].concat()[..length]), None);
+        }
+    }
 
     #[test]
     fn rotates_files_in_place() {

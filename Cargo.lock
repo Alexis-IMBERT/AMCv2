@@ -122,6 +122,8 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.21",
  "tiff",
+ "zune-core",
+ "zune-jpeg",
 ]
 
 [[package]]

@@ -115,7 +115,9 @@ Critère d'acceptation, sur tous les scans des tests d'origine : mêmes pages id
 | Suite de tests d'AMC (sujets avec marques) | 212, soit 11 891 cases | aucun, au pixel près |
 | Les mêmes, déformés au hasard (rotation, bruit, taches, coins effacés, JPEG…) | 1 759 sur 1 928, les mêmes qu'AMC, soit 100 322 cases | aucun pour la page reconnue ; nombre de pixels noirs différent pour 1,4 % des cases, de 13 pixels au plus |
 
-Notées par AMC, les saisies faites par `amc-omr` donnent les mêmes notes que celles d'AMC. Les écarts restants viennent de la conversion des couleurs en gris, arrondie autrement selon le format du fichier. Aucun n'apparaît quand le rouge est ignoré. Une case proche du seuil peut donc changer d'état : c'est arrivé pour 20 cases sur 100 322, en testant les seuils 0,15 et 0,5.
+Notées par AMC, les saisies faites par `amc-omr` donnent les mêmes notes que celles d'AMC.
+
+Ces écarts venaient de la conversion des couleurs en gris, qui dépend du format dans OpenCV : luminance enregistrée pour un JPEG, calcul de libpng (avec le gamma du fichier) pour un PNG, poids habituels sinon. `amc-omr` fait maintenant de même. Sur de nouvelles déformations de scans en couleur, comparées à AMC : aucun écart sur 13 014 cases (JPEG, PNG et TIFF). Le profil de couleur d'un PNG (`iCCP`) n'est pas pris en compte.
 
 Vitesse sur 4 cœurs, pour environ 80 pages : 0,65 s contre 3,6 s à 150 ppp, 0,83 s contre 3,8 s à 250 ppp.
 
