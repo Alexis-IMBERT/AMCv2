@@ -154,7 +154,7 @@ Pendant la compilation, l'extension LaTeX `automultiplechoice` écrit deux fichi
 - Les options en tête de la source (`%%AMC:latex_engine=…`, `preprocess_command`) sont suivies.
 
 - Les documents qui ne sont pas demandés sont supprimés : ils ne correspondraient plus au nouveau sujet.
-- Comme l'interface d'AMC, `amcv2 prepare` écrit dans `options.xml` les options que la source choisit : formulaire PDF, moteur LaTeX, place des notes sur les copies corrigées. Le reste du fichier ne change pas.
+- Comme l'interface d'AMC, `amcv2 prepare` écrit dans `options.xml` les options que la source choisit : formulaire PDF, moteur LaTeX, place des notes sur les copies corrigées. Le reste du fichier ne change pas. Les autres options demandées par la source sont ignorées, alors qu'AMC les accepte toutes : elles pourraient déplacer les dossiers du projet.
 
 Les sources AMC-TXT ne sont pas encore lues.
 
@@ -173,6 +173,8 @@ Ce n'est pas un bac à sable. Un document compilé par `pdflatex` peut écrire d
 - les autres distributions, comme MiKTeX, n'ont pas été essayées.
 
 Essais faits avec TeX Live 2023 et Ghostscript 10.02 : `lualatex` a créé un fichier hors du projet. `latex`, `pdflatex` et `xelatex` ne l'ont fait qu'à travers un tel lien, ou avec `openout_any=a`. `dvipdfmx`, `xdvipdfmx` et `dvipdf` ne l'ont fait que dans le dossier temporaire, que Ghostscript laisse ouvert. Aucun n'a lancé de programme donné par le document.
+
+Les images tirées des scans précédents ne sont supprimées que dans le dossier du projet.
 
 Les documents ne peuvent remplacer ni la source, ni un autre document, ni un fichier de travail de LaTeX, ni un fichier hors du dossier du projet, liens symboliques compris.
 

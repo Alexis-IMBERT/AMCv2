@@ -26,6 +26,9 @@ const KEPT: &str = ".amcv2-";
 const PREVIOUS: &str = "previous-";
 /// Start of the names of the variables that are options of the project.
 const OPTION: &str = "project:";
+/// Options that the LaTeX package or the top of the source may give. The others
+/// could move the folders of the project, or make it unusable.
+const SOURCE_OPTIONS: [&str; 2] = ["moteur_latex_b", "pdfform"];
 
 /// Choices for the preparation of a project.
 #[derive(Debug, Clone)]
@@ -123,7 +126,8 @@ pub struct Prepared {
     pub variables: BTreeMap<String, String>,
     /// Options of the project that the source chooses.
     pub options: BTreeMap<String, String>,
-    /// Images made from the previous scans that could not be removed.
+    /// Images made from the previous scans that were not removed, as when
+    /// they are not in the project.
     pub not_removed: Vec<PathBuf>,
     /// Folders with the documents that an interrupted preparation was
     /// replacing.
@@ -391,10 +395,14 @@ pub fn prepare(
         }
     };
     // The new subject is already stored: this must not be an error.
-    let not_removed = if captured {
-        remove_reports(&project.report_directory())
-    } else {
+    let reports = project.report_directory();
+    let not_removed = if !captured {
         Vec::new()
+    } else if paths::is_inside(project, &reports) {
+        remove_reports(&reports)
+    } else {
+        // These files may belong to something else.
+        report_images(&reports)
     };
     Ok(Prepared {
         documents: files
@@ -427,6 +435,7 @@ fn project_options(variables: &BTreeMap<String, String>) -> BTreeMap<String, Str
     variables
         .iter()
         .filter_map(|(name, value)| Some((name.strip_prefix(OPTION)?, value.as_str())))
+        .filter(|(name, _)| SOURCE_OPTIONS.contains(name))
         .chain([("annote_position", position)])
         .map(|(name, value)| (name.to_owned(), value.to_owned()))
         .collect()
@@ -539,17 +548,25 @@ fn erase(db: &Transaction) -> Result<()> {
 /// Removes the images made from the previous scans, not the scans. Returns
 /// those that are still there.
 fn remove_reports(directory: &Path) -> Vec<PathBuf> {
-    let zooms = directory.join("zooms");
-    let mut left = Vec::new();
-    if fs::remove_dir_all(&zooms).is_err() && zooms.symlink_metadata().is_ok() {
-        left.push(zooms);
-    }
-    for path in entries(directory, &["name-", "page-"]) {
-        if remove(&path).is_err() {
-            left.push(path);
-        }
-    }
+    let mut left = report_images(directory);
+    left.retain(|path| {
+        let removed = if path.ends_with("zooms") {
+            fs::remove_dir_all(path).is_ok()
+        } else {
+            remove(path).is_ok()
+        };
+        !removed
+    });
     left
+}
+
+fn report_images(directory: &Path) -> Vec<PathBuf> {
+    let mut paths = entries(directory, &["name-", "page-"]);
+    let zooms = directory.join("zooms");
+    if zooms.symlink_metadata().is_ok() {
+        paths.push(zooms);
+    }
+    paths
 }
 
 /// Finds the previous documents left by a preparation that was stopped.
@@ -664,6 +681,32 @@ fn move_file(from: &Path, to: &Path) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn accepts_only_some_options_from_the_source() {
+        let names = [
+            "pdfform",
+            "moteur_latex_b",
+            "data",
+            "cr",
+            "texsrc",
+            "filter",
+        ];
+        let mut variables: BTreeMap<_, _> = names
+            .iter()
+            .map(|name| (format!("{OPTION}{name}"), "1".to_owned()))
+            .collect();
+        variables.insert("ensemble".to_owned(), "1".to_owned());
+        variables.insert("scorezones".to_owned(), "0".to_owned());
+        let options = project_options(&variables);
+        let options: Vec<_> = options.iter().map(|(n, v)| (&**n, &**v)).collect();
+        let expected = [
+            ("annote_position", "cases"),
+            ("moteur_latex_b", "1"),
+            ("pdfform", "1"),
+        ];
+        assert_eq!(options, expected);
+    }
 
     #[test]
     fn puts_files_back() {

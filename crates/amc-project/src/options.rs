@@ -34,8 +34,9 @@ impl Options {
         Ok(Self::from_node(document.root_element()))
     }
 
-    /// Changes some text values of a file, or adds them, and leaves the rest of
-    /// the file as it is.
+    /// Changes some text values of a file, or adds them, and leaves the other
+    /// keys and the comments as they are. A key that was repeated keeps only
+    /// the new value: do not use it for lists.
     ///
     /// Values that XML cannot contain are ignored.
     pub fn edit(

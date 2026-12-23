@@ -254,6 +254,25 @@ fn erases_scans_only_when_asked() {
 }
 
 #[test]
+fn keeps_images_out_of_the_project() {
+    let (exam, other) = (Exam::new(""), tempfile::tempdir().unwrap());
+    exam.prepare(&exam.settings()).unwrap();
+    let db = exam.project().writable(Module::Capture, &[]).unwrap();
+    let sql = "INSERT INTO capture_page (src,student,page) VALUES ('a',1,1)";
+    db.execute(sql, []).unwrap();
+    drop(db);
+    let images = ["page-1.jpg", "zooms"].map(|name| other.path().join(name));
+    fs::write(&images[0], "").unwrap();
+    fs::create_dir(&images[1]).unwrap();
+    exam.options(&format!("<cr>{}</cr>", other.path().display()));
+    let mut settings = exam.settings();
+    settings.erase_captures = true;
+    let prepared = exam.prepare(&settings).unwrap();
+    assert_eq!(prepared.not_removed, images);
+    assert!(images.iter().all(|path| path.exists()));
+}
+
+#[test]
 fn asks_before_running_other_programs() {
     let refused = |source: &str, options: &str| {
         let exam = Exam::new(source);
