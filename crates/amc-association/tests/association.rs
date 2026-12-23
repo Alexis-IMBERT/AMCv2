@@ -1,8 +1,8 @@
 use std::fs;
 
 use amc_association::{
-    Association, Code, Error, Problem, Settings, Students, Target, associate, associations,
-    set_association,
+    Association, Code, Error, Problem, Settings, Students, Target, associate, associations, choose,
+    codes, set_association,
 };
 use amc_project::{Module, Project};
 use rusqlite::Connection;
@@ -235,4 +235,60 @@ fn reads_lists() {
     assert_eq!(read_again.encoding, "windows-1252");
     let marked = format!("\u{feff}{list}");
     assert_eq!(read(marked.as_bytes()), students);
+}
+
+#[test]
+fn stores_the_choices_in_the_project() {
+    let (directory, mut project, settings) = project(["7", "42", "5"]);
+    assert_eq!(codes(&project).unwrap(), [Code::Named("code".into())]);
+    let sql = "INSERT INTO layout_association (student,id) VALUES (1,'5')";
+    execute(&project, Module::Layout, sql, []);
+    assert_eq!(codes(&project).unwrap().last(), Some(&Code::Printed));
+
+    let chosen = Settings {
+        code: Some(Code::Printed),
+        several_sheets: true,
+        ..settings
+    };
+    choose(&mut project, &chosen).unwrap();
+    assert_eq!(Settings::from_project(&project), chosen);
+    let again = Project::open(directory.path()).unwrap();
+    assert_eq!(Settings::from_project(&again), chosen);
+    let list = again.options().text("listeetudiants");
+    assert_eq!(list, Some("%PROJET/students.csv"));
+
+    // Another list may not have the column.
+    let other = directory.path().join("other.csv");
+    fs::write(&other, "number;name\n1;Ada\n").unwrap();
+    let chosen = Settings {
+        list: Some(other),
+        ..chosen
+    };
+    choose(&mut project, &chosen).unwrap();
+    assert_eq!(Settings::from_project(&project).key, None);
+
+    let missing = Settings {
+        list: Some(directory.path().join("missing.csv")),
+        ..chosen
+    };
+    let error = choose(&mut project, &missing).unwrap_err();
+    assert!(matches!(error, Error::Io { .. }), "{error}");
+}
+
+#[test]
+fn keeps_the_column_of_the_manual_associations() {
+    let (_directory, mut project, settings) = project(["7", "42", "5"]);
+    set_association(&project, &settings, (1, 0), &Target::Student("42".into())).unwrap();
+    let other = Settings {
+        key: Some("name".into()),
+        ..settings.clone()
+    };
+    let error = choose(&mut project, &other).unwrap_err();
+    assert!(
+        matches!(error, Error::OtherKey { manual: 1, .. }),
+        "{error}"
+    );
+    set_association(&project, &settings, (1, 0), &Target::Automatic).unwrap();
+    choose(&mut project, &other).unwrap();
+    assert_eq!(Settings::from_project(&project).key, other.key);
 }

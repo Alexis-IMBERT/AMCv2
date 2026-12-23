@@ -11,6 +11,8 @@ tab-overview = Overview
 tab-subject = Subject
 tab-pages = Scanned pages
 tab-marks = Marks
+tab-students = Students
+tab-results = Results
 
 outdated = This project was made with an older version of AMC. It must be upgraded before anything else. A backup is made first. Older versions of AMC may then no longer open it.
 upgrade = Upgrade the project
@@ -97,3 +99,62 @@ average = Average of { $count ->
     [one] 1 sheet
    *[other] { $count } sheets
 }: { $average }
+
+choose-list = Choose the list of students
+change-list = Change the list
+list-hint = A CSV file with one line per student. Its first line has the names of the columns.
+read-list = Read again
+key-column = Column that identifies the students
+code = Code on the sheets
+code-printed = Sheets printed with names
+to-choose = To choose
+several-sheets = A student can have several sheets
+associate = Associate automatically
+no-code = No code is known. If the students write a number on the sheet, compute the marks first. You can also choose each student by hand.
+associated = { $count ->
+    [one] 1 sheet associated
+   *[other] { $count } sheets associated
+}
+problem-not-in-list = Sheet { $sheet }: the list has no student with the code { $code }.
+problem-several-students = Sheet { $sheet }: { $students } students of the list have the code { $code }.
+problem-several-sheets = The code { $code } is on { $sheets } sheets. Choose their students by hand.
+only-to-check = Only without a sure student ({ $count })
+student-automatic = automatic
+student-by-hand = chosen by hand
+student-unknown = not in the list
+student-shared = student already on another sheet
+student-unlisted = identifier missing from the list
+student-none = no student
+next-to-check = Next sheet to check
+choose-sheet = Choose a sheet in the list.
+search = Search a student
+set-unknown = Not in the list
+set-automatic = Go back to automatic
+name-image = Name written on the sheet
+no-name-image = There is no image of the name for this sheet.
+
+export-marks = Export the marks
+export-absent = Add the students without a sheet
+export-ods = Spreadsheet (ODS)
+export-csv = CSV
+export-pdf = List in PDF
+writing = Writing…
+show-file = Show in the folder
+export-replaced = Some characters do not exist in the encoding of the file: they were replaced with “?”.
+export-open = LibreOffice still shows the former file: close it and open it again.
+annotated-sheets = Annotated sheets
+annotate-hint = Makes PDF files of the sheets with their scores, with the options of the project.
+annotate = Annotate the sheets
+annotating = Annotating…
+annotated = { $count ->
+    [one] 1 sheet ready
+   *[other] { $count } sheets ready
+}
+former-files = These former files now have another name. They were kept:
+    { $files }
+annotation-missing_page = page { $page } has neither a scan nor a subject.
+annotation-missing_source_page = page { $page } is missing from the subject or the solution.
+annotation-unreadable_scan = { $file } cannot be read: { $reason }
+annotation-unsupported_text = the text { $text } is not supported: { $reason }
+annotation-missing_solution = its solution was not made.
+annotation-not_written = the file could not be written: { $reason }

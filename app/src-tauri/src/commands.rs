@@ -14,7 +14,7 @@ use serde::Serialize;
 use tauri::ipc::{Channel, Response};
 
 /// The window shows the text of the errors.
-type Result<T> = std::result::Result<T, String>;
+pub type Result<T> = std::result::Result<T, String>;
 
 /// Resolution of the pages of the subject.
 const DENSITY: f64 = 150.0;
@@ -56,11 +56,11 @@ pub struct Marks {
     names_error: Option<String>,
 }
 
-fn text(error: impl std::fmt::Display) -> String {
+pub fn text(error: impl std::fmt::Display) -> String {
     error.to_string()
 }
 
-fn open(project: &Path) -> Result<Project> {
+pub fn open(project: &Path) -> Result<Project> {
     let project = Project::open(project).map_err(text)?;
     Ok(match Preferences::of_user(None).map_err(text)? {
         Some(preferences) => project.with_preferences(preferences),
@@ -145,7 +145,7 @@ fn subject_page(project: &Project, number: i64) -> Result<DynamicImage> {
     amc_omr::draw_pdf_page(subject, number, DENSITY)
 }
 
-fn jpeg(image: &DynamicImage) -> Result<Vec<u8>> {
+pub fn jpeg(image: &DynamicImage) -> Result<Vec<u8>> {
     let mut file = Cursor::new(Vec::new());
     let encoder = JpegEncoder::new_with_quality(&mut file, JPEG_QUALITY);
     image.to_rgb8().write_with_encoder(encoder).map_err(text)?;

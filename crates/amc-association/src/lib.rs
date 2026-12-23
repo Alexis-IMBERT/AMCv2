@@ -5,14 +5,16 @@
 //! by hand.
 
 mod associate;
+mod choose;
 pub mod csv;
 mod error;
 mod settings;
 mod students;
 
 pub use associate::{
-    Association, Problem, Report, Stored, Target, associate, associations, set_association,
+    Association, Problem, Report, Stored, Target, associate, associations, codes, set_association,
 };
+pub use choose::choose;
 pub use error::{Error, Result};
 pub use settings::{Code, Settings};
 pub use students::{Column, Student, Students, same_identifier};

@@ -273,3 +273,24 @@ fn rejects_other_folders() {
         Err(Error::NotAProject(_))
     ));
 }
+
+#[test]
+fn changes_options_in_the_file() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("options.xml");
+    std::fs::write(&path, "<project><!-- a --><b>1</b><c>2</c></project>").unwrap();
+    let mut project = Project::open(directory.path()).unwrap();
+    // Another program changes the file in the meantime.
+    std::fs::write(&path, "<project><!-- a --><b>1</b><c>3</c></project>").unwrap();
+    project.set_options(&[("b", "x & <y>"), ("d", "")]).unwrap();
+    assert_eq!(project.options().text("b"), Some("x & <y>"));
+    let written = Project::open(directory.path()).unwrap();
+    assert_eq!(written.options(), project.options());
+    assert_eq!(written.options().text("c"), Some("3"));
+    let content = std::fs::read_to_string(&path).unwrap();
+    assert!(content.contains("<!-- a -->"), "{content}");
+
+    assert!(project.set_options(&[("b", "two\nlines")]).is_err());
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), content);
+    assert_eq!(std::fs::read_dir(directory.path()).unwrap().count(), 1);
+}

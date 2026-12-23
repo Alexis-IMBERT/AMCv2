@@ -201,6 +201,7 @@ dependencies = [
  "amc-latex",
  "amc-omr",
  "amc-project",
+ "amc-report",
  "amc-scoring",
  "image",
  "serde",

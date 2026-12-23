@@ -11,6 +11,8 @@ tab-overview = Vue d'ensemble
 tab-subject = Sujet
 tab-pages = Pages lues
 tab-marks = Notes
+tab-students = Étudiants
+tab-results = Résultats
 
 outdated = Ce projet vient d'une ancienne version d'AMC. Il doit d'abord être mis à niveau. Une sauvegarde est faite avant. Les anciennes versions d'AMC pourraient ensuite ne plus l'ouvrir.
 upgrade = Mettre à niveau le projet
@@ -97,3 +99,62 @@ average = Moyenne de { $count ->
     [one] 1 copie
    *[other] { $count } copies
 } : { $average }
+
+choose-list = Choisir la liste des étudiants
+change-list = Changer de liste
+list-hint = Un fichier CSV avec une ligne par étudiant. Sa première ligne donne le nom des colonnes.
+read-list = Relire
+key-column = Colonne qui identifie les étudiants
+code = Code sur les copies
+code-printed = Copies imprimées avec un nom
+to-choose = À choisir
+several-sheets = Un étudiant peut avoir plusieurs copies
+associate = Associer automatiquement
+no-code = Aucun code n'est connu. Si les étudiants écrivent un numéro sur la copie, calculez d'abord les notes. Vous pouvez aussi choisir chaque étudiant à la main.
+associated = { $count ->
+    [one] 1 copie associée
+   *[other] { $count } copies associées
+}
+problem-not-in-list = Copie { $sheet } : aucun étudiant de la liste n'a le code { $code }.
+problem-several-students = Copie { $sheet } : { $students } étudiants de la liste ont le code { $code }.
+problem-several-sheets = Le code { $code } est sur { $sheets } copies. Choisissez leurs étudiants à la main.
+only-to-check = Seulement sans étudiant sûr ({ $count })
+student-automatic = automatique
+student-by-hand = choisi à la main
+student-unknown = pas dans la liste
+student-shared = étudiant déjà sur une autre copie
+student-unlisted = identifiant absent de la liste
+student-none = aucun étudiant
+next-to-check = Copie suivante à vérifier
+choose-sheet = Choisissez une copie dans la liste.
+search = Chercher un étudiant
+set-unknown = Pas dans la liste
+set-automatic = Revenir à l'automatique
+name-image = Nom écrit sur la copie
+no-name-image = Il n'y a pas d'image du nom pour cette copie.
+
+export-marks = Exporter les notes
+export-absent = Ajouter les étudiants sans copie
+export-ods = Tableur (ODS)
+export-csv = CSV
+export-pdf = Liste en PDF
+writing = Écriture…
+show-file = Montrer dans le dossier
+export-replaced = Des caractères n'existent pas dans l'encodage du fichier : ils ont été remplacés par « ? ».
+export-open = LibreOffice montre encore l'ancien fichier : fermez-le puis rouvrez-le.
+annotated-sheets = Copies annotées
+annotate-hint = Crée des fichiers PDF des copies avec leurs points, selon les options du projet.
+annotate = Annoter les copies
+annotating = Annotation en cours…
+annotated = { $count ->
+    [one] 1 copie prête
+   *[other] { $count } copies prêtes
+}
+former-files = Ces anciens fichiers ont maintenant un autre nom. Ils ont été gardés :
+    { $files }
+annotation-missing_page = la page { $page } n'a ni scan ni sujet.
+annotation-missing_source_page = la page { $page } manque dans le sujet ou le corrigé.
+annotation-unreadable_scan = { $file } ne peut pas être lu : { $reason }
+annotation-unsupported_text = le texte { $text } n'est pas pris en charge : { $reason }
+annotation-missing_solution = son corrigé n'a pas été créé.
+annotation-not_written = le fichier n'a pas pu être écrit : { $reason }

@@ -483,11 +483,13 @@ npm run check && npm test
 
 Sous Linux, il faut aussi `libwebkit2gtk-4.1-dev` et `librsvg2-dev`. Avant `cargo test --workspace`, les pages doivent avoir été compilées une fois (`npm run build`).
 
-Première version : ouvrir un projet, le mettre à niveau, créer ses documents, importer des scans, voir les pages lues, manquantes ou douteuses, corriger les cases sur le scan, calculer et lire les notes. Une page est à vérifier au-delà des seuils choisis dans AMC (`seuil_sens`, `seuil_eqm`).
+Première version : ouvrir un projet, le mettre à niveau, créer ses documents, importer des scans, voir les pages lues, manquantes ou douteuses, corriger les cases sur le scan, calculer et lire les notes, associer les copies aux étudiants, annoter les copies, exporter les notes. Une page est à vérifier au-delà des seuils choisis dans AMC (`seuil_sens`, `seuil_eqm`).
 
 Les notes affichées sont comparées à celles qu'un nouveau calcul donnerait, sans l'enregistrer : un avertissement signale celles qui ne sont plus à jour. Si le barème n'a jamais été lu, `mark` refuse de noter, et l'application le lit d'abord dans la source, avec LaTeX.
 
-L'application demande avant de lancer d'autres programmes que LaTeX, avant d'effacer des scans déjà lus et, au premier import, si des copies ont été photocopiées. Les chemins des documents viennent du projet : seuls des fichiers `.pdf`, `.tex` et `.txt` sont ouverts avec le programme habituel du système.
+La liste des étudiants, la colonne qui les identifie et le code des copies sont enregistrés dans `options.xml`, comme le fait AMC, sans toucher aux autres options. Si AMC a le projet ouvert au même moment, il peut ensuite réécrire ses propres valeurs. L'application refuse de changer de colonne tant que des copies sont associées à la main. Les exports et l'annotation suivent les options du projet, qui ne se changent pas encore dans l'application.
+
+L'application demande avant de lancer d'autres programmes que LaTeX, avant d'effacer des scans déjà lus et, au premier import, si des copies ont été photocopiées. Les chemins des documents viennent du projet : seuls des fichiers `.pdf`, `.tex`, `.txt`, `.csv` et `.ods` sont ouverts avec le programme habituel du système.
 
 La fenêtre n'a accès ni au réseau ni aux fichiers : elle passe par les commandes de `commands.rs` et par le sélecteur de dossier du système.
 

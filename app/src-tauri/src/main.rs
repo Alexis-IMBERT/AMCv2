@@ -4,6 +4,8 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod commands;
+mod results;
+mod students;
 
 fn main() {
     tauri::Builder::default()
@@ -23,6 +25,16 @@ fn main() {
             commands::subject,
             commands::prepare,
             commands::open_document,
+            students::students,
+            students::choose_students,
+            students::associate,
+            students::set_association,
+            students::name_image,
+            results::exports_absent,
+            results::export,
+            results::annotate,
+            results::open_result,
+            results::show_result,
         ])
         .run(tauri::generate_context!())
         .expect("the application cannot start");
