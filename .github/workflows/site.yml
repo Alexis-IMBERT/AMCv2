@@ -1,0 +1,46 @@
+name: Site
+
+on:
+  push:
+    branches: [main]
+    paths: [site/**, .github/workflows/site.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: site
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+      # Until GitHub Pages is enabled in the settings, there is nowhere to publish.
+      - name: Look for GitHub Pages
+        id: pages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if answer=$(gh api "repos/$GITHUB_REPOSITORY/pages" 2>&1); then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          elif [[ $answer == *"HTTP 404"* ]]; then
+            echo "::notice::Site not published: choose GitHub Actions in Settings > Pages, then run this workflow again."
+          else
+            echo "$answer"
+            exit 1
+          fi
+      - if: steps.pages.outputs.enabled
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: site
+      - if: steps.pages.outputs.enabled
+        id: deployment
+        uses: actions/deploy-pages@v5

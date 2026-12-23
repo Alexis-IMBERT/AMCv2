@@ -1,0 +1,299 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>AMCv2 : vos QCM papier, compatibles avec Auto Multiple Choice</title>
+    <meta
+      name="description"
+      content="AMCv2 ouvre les projets Auto Multiple Choice existants et corrige des défauts d'AMC. Application libre pour Linux, macOS et Windows, en cours de développement."
+    />
+    <link rel="canonical" href="https://alexis-imbert.github.io/AMCv2/" />
+    <link rel="alternate" hreflang="fr" href="https://alexis-imbert.github.io/AMCv2/" />
+    <link rel="alternate" hreflang="en" href="https://alexis-imbert.github.io/AMCv2/en/" />
+    <link rel="icon" href="images/icon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <header>
+      <nav>
+        <strong><img src="images/icon.svg" alt="" width="32" height="32" />AMCv2</strong>
+        <a href="#compatibilite">Compatibilité</a>
+        <a href="#problemes">Problèmes résolus</a>
+        <a href="#avancement">Avancement</a>
+        <a href="en/" lang="en" hreflang="en">English</a>
+      </nav>
+      <h1>Vos projets AMC s'ouvrent tels quels, avec moins de mauvaises surprises</h1>
+      <p>
+        AMCv2 réécrit Auto Multiple Choice (AMC), le logiciel libre de QCM papier : création des
+        sujets, lecture des copies scannées, notation. Il garde le format des projets d'AMC et corrige
+        plusieurs de ses défauts.
+      </p>
+      <p class="state">
+        <strong>En développement.</strong> Aucune version n'est encore publiée : pour l'essayer, il faut
+        le compiler.
+      </p>
+      <p class="actions">
+        <a href="https://github.com/Alexis-IMBERT/AMCv2">Suivre le projet sur GitHub</a>
+        <a href="#essayer">Le compiler</a>
+      </p>
+      <figure>
+        <img
+          src="images/pages-fr.webp"
+          width="1800"
+          height="1197"
+          alt="L'application AMCv2 montre une copie scannée. Les cases lues comme cochées sont en rouge, les autres en bleu."
+        />
+        <figcaption>
+          Les cases lues comme cochées sont en rouge. Un clic corrige une erreur de lecture. Copie tirée
+          de la suite de tests d'AMC.
+        </figcaption>
+      </figure>
+    </header>
+
+    <main>
+      <section id="compatibilite">
+        <h2>Compatible avec vos projets AMC</h2>
+        <ul>
+          <li>
+            <strong>Pas d'import.</strong> AMCv2 lit et écrit directement les fichiers d'un projet AMC.
+            Si ses bases sont au format actuel d'AMC, le projet reste utilisable dans AMC.
+          </li>
+          <li>
+            <strong>Anciens projets.</strong> Ils ne sont mis à niveau qu'à votre demande, après une
+            sauvegarde. Une ancienne version d'AMC pourrait ensuite ne plus les ouvrir.
+          </li>
+          <li>
+            <strong>Mêmes sources.</strong> Les sujets en LaTeX et en AMC-TXT sont acceptés sans
+            changement.
+          </li>
+          <li>
+            <strong>Mêmes réglages.</strong> Les préférences générales d'AMC sont lues, jamais modifiées.
+          </li>
+        </ul>
+        <p>
+          Chaque partie est comparée au vrai AMC, sur sa propre suite de tests et sur des données tirées
+          au hasard :
+        </p>
+        <div class="wide">
+          <table>
+            <thead>
+              <tr>
+                <th>Partie</th>
+                <th>Comparé à AMC</th>
+                <th>Résultat</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <th>Lecture des scans</th>
+                <td>11 891 cases de sa suite de tests</td>
+                <td>aucun écart, au pixel près</td>
+              </tr>
+              <tr>
+                <th>Notes</th>
+                <td>800 projets au hasard, de 25 copies et 10 questions</td>
+                <td>mêmes scores et mêmes notes, hors du défaut de formule décrit plus bas</td>
+              </tr>
+              <tr>
+                <th>Sources AMC-TXT</th>
+                <td>27 000 sources au hasard</td>
+                <td>même code LaTeX, ou refus aux mêmes lignes, hors écarts voulus</td>
+              </tr>
+              <tr>
+                <th>Sujets LaTeX</th>
+                <td>65 cas de sa suite de tests</td>
+                <td>55 identiques, 8 refusés par les deux, 2 différents et expliqués</td>
+              </tr>
+              <tr>
+                <th>Association des étudiants</th>
+                <td>5 840 projets au hasard</td>
+                <td>5 839 identiques ; l'autre a un identifiant vide dans sa liste</td>
+              </tr>
+              <tr>
+                <th>Export CSV</th>
+                <td>5 315 projets au hasard, listes correctes</td>
+                <td>identiques octet par octet, hors étudiants absents aux identifiants douteux</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p>
+          La méthode, les écarts et les cas exclus sont dans la
+          <a href="https://github.com/Alexis-IMBERT/AMCv2/blob/main/docs/architecture.md"
+            >documentation technique</a
+          >.
+        </p>
+      </section>
+
+      <section id="problemes" class="tint">
+        <h2>Des problèmes d'AMC déjà résolus</h2>
+        <div class="problems">
+          <div>
+            <h3>Lire les copies plus vite</h3>
+            <p>Environ 80 pages à 150 ppp, sur 4 cœurs :</p>
+            <dl class="bars">
+              <div>
+                <dt>AMC</dt>
+                <dd><div class="bar" style="--part: 100%"></div></dd>
+                <dd>3,6 s</dd>
+              </div>
+              <div>
+                <dt>AMCv2</dt>
+                <dd><div class="bar new" style="--part: 18%"></div></dd>
+                <dd>0,65 s</dd>
+              </div>
+            </dl>
+          </div>
+          <div>
+            <h3>Moins de programmes à installer</h3>
+            <p class="amc">
+              AMC s'appuie sur Perl, OpenCV, ImageMagick, poppler, Ghostscript et d'autres programmes.
+            </p>
+            <p>
+              AMCv2 s'en passe. LaTeX reste nécessaire pour créer un sujet, et Ghostscript pour importer
+              du PostScript.
+            </p>
+          </div>
+          <div>
+            <h3>Une formule ne fausse plus les notes suivantes</h3>
+            <p class="amc">
+              Dans AMC, <code>X*2</code> avec une variable <code>X</code> sans valeur dérègle toutes les
+              notes calculées ensuite.
+            </p>
+            <p>AMCv2 n'a pas ce défaut.</p>
+          </div>
+          <div>
+            <h3>Une compilation ratée ne détruit rien</h3>
+            <p class="amc">AMC supprime les anciens documents avant de compiler les nouveaux.</p>
+            <p>
+              AMCv2 ne les remplace qu'une fois tout compilé. Si des copies ont déjà été lues, il demande
+              votre accord et sauvegarde les bases.
+            </p>
+          </div>
+          <div>
+            <h3>Aucun étudiant oublié sans le dire</h3>
+            <p class="amc">
+              Un guillemet jamais fermé dans la liste, et l'association automatique d'AMC ignore les
+              étudiants suivants.
+            </p>
+            <p>AMCv2 refuse la liste et donne le numéro de la ligne.</p>
+          </div>
+          <div>
+            <h3>Pas de copie périmée envoyée</h3>
+            <p class="amc">AMC peut envoyer une copie annotée avant un changement de note ou d'étudiant.</p>
+            <p>
+              AMCv2 la retient, signale les étudiants sans adresse et n'envoie pas deux fois la même
+              copie, sauf si vous le demandez.
+            </p>
+          </div>
+          <div>
+            <h3>Un projet reçu ne lance pas n'importe quoi</h3>
+            <p class="amc">AMC lance sans demander les commandes écrites dans un projet.</p>
+            <p>
+              AMCv2 les refuse sans votre accord. Ce n'est pas un bac à sable : un projet inconnu demande
+              toujours de la prudence.
+            </p>
+          </div>
+          <div>
+            <h3>Prévu : regénérer un sujet déjà distribué</h3>
+            <p class="amc">
+              Avec AMC, un nouveau sujet remplace le précédent : les copies déjà distribuées ne peuvent
+              plus être corrigées automatiquement.
+            </p>
+            <p>
+              AMCv2 devra garder les deux. <strong>Cette fonction n'existe pas encore.</strong>
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <section id="avancement">
+        <h2>Où en est le projet</h2>
+        <div class="columns">
+          <div>
+            <h3>Dans l'application</h3>
+            <ul>
+              <li>ouvrir un projet et le mettre à niveau</li>
+              <li>créer le sujet et le corrigé</li>
+              <li>importer des scans, corriger les cases</li>
+              <li>calculer les notes</li>
+              <li>associer les étudiants</li>
+              <li>annoter les copies, exporter en ODS, CSV et PDF</li>
+            </ul>
+          </div>
+          <div>
+            <h3>En ligne de commande</h3>
+            <ul>
+              <li>tout ce qui précède</li>
+              <li>envoyer les copies par courriel</li>
+              <li>imprimer les sujets</li>
+              <li>écrire des copies anonymes, lire des scores externes</li>
+              <li>réunir les pages qui portent le même code</li>
+            </ul>
+          </div>
+          <div>
+            <h3>Pas encore</h3>
+            <ul>
+              <li>installateurs pour Linux, macOS et Windows</li>
+              <li>création de projet, réglages, courriel et impression dans l'application</li>
+              <li>sujets écrits en Typst, après la V1</li>
+            </ul>
+          </div>
+        </div>
+        <h3>Limites connues</h3>
+        <ul>
+          <li>
+            Les formules de barème sont limitées à un sous-ensemble de Perl. Les autres arrêtent le calcul
+            avec une erreur visible
+            (<a href="https://github.com/Alexis-IMBERT/AMCv2/issues/23">issue 23</a>).
+          </li>
+          <li>
+            Les extensions d'AMC écrites en Perl ne fonctionnent pas
+            (<a href="https://github.com/Alexis-IMBERT/AMCv2/issues/24">issue 24</a>).
+          </li>
+          <li>
+            Les sujets LaTeX dépendent encore du paquet d'AMC, dont AMCv2 contient une copie
+            (<a href="https://github.com/Alexis-IMBERT/AMCv2/issues/25">issue 25</a>).
+          </li>
+          <li>
+            Sous Windows, l'impression directe n'est pas prise en charge. MiKTeX n'a pas été essayé.
+          </li>
+          <li>
+            L'application est compilée et testée automatiquement sur les trois systèmes. Les essais
+            complets ont été faits sous Linux.
+          </li>
+        </ul>
+      </section>
+
+      <section id="essayer" class="tint">
+        <h2>Compiler AMCv2</h2>
+        <p>
+          Il faut Git, un compilateur C et <a href="https://rustup.rs">Rust</a>. Travaillez sur une copie
+          de votre projet.
+        </p>
+        <pre><code>git clone https://github.com/Alexis-IMBERT/AMCv2
+cd AMCv2
+cargo run --release -p amc-cli -- info /chemin/vers/un/projet-amc</code></pre>
+        <p>
+          <code>info</code> décrit le projet sans le modifier. Les autres commandes et l'application sont
+          décrites dans le
+          <a href="https://github.com/Alexis-IMBERT/AMCv2#essayer">README</a>. Un projet AMC s'ouvre mal ?
+          <a href="https://github.com/Alexis-IMBERT/AMCv2/issues">Signalez-le</a>, sans joindre de données
+          d'étudiants.
+        </p>
+      </section>
+    </main>
+
+    <footer>
+      <p>
+        AMCv2 est un logiciel libre, sous licence
+        <a href="https://github.com/Alexis-IMBERT/AMCv2/blob/main/LICENSE">GPL 3 ou ultérieure</a>.
+      </p>
+      <p>
+        <a href="https://gitlab.com/auto-multiple-choice/auto-multiple-choice">Auto Multiple Choice</a>
+        est l'œuvre d'Alexis Bienvenüe et de ses contributeurs. AMCv2 est un projet distinct.
+      </p>
+    </footer>
+  </body>
+</html>
