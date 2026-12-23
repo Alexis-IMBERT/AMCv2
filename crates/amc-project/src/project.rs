@@ -5,7 +5,7 @@ use serde::Serialize;
 
 use crate::{
     Error, Module, Options, Result, Shortcuts, Status,
-    database::{open, version},
+    database::{create_capture, open, version},
     upgrade::{self, Upgraded},
 };
 
@@ -76,6 +76,12 @@ impl Project {
         self.shortcuts.resolve(data.unwrap_or("data"))
     }
 
+    /// Folder of the images made from the scans.
+    pub fn report_directory(&self) -> PathBuf {
+        let reports = self.options.text("cr").filter(|cr| !cr.is_empty());
+        self.shortcuts.resolve(reports.unwrap_or("cr"))
+    }
+
     pub fn database_path(&self, module: Module) -> PathBuf {
         self.data_directory().join(format!("{module}.sqlite"))
     }
@@ -83,6 +89,23 @@ impl Project {
     /// Opens a database in read-only mode, whatever its version.
     pub fn database(&self, module: Module) -> Result<Connection> {
         open(module, &self.database_path(module), false)
+    }
+
+    /// Opens a database in read-only mode, in the supported version only.
+    pub fn current(&self, module: Module) -> Result<Connection> {
+        let connection = self.database(module)?;
+        check_version(module, &connection)?;
+        Ok(connection)
+    }
+
+    /// Creates the database of the scans if it does not exist: AMC only does
+    /// so when the first scans are read.
+    pub fn create_capture(&self) -> Result<()> {
+        let path = self.database_path(Module::Capture);
+        if path.is_file() {
+            return Ok(());
+        }
+        create_capture(&path)
     }
 
     /// Opens a database for writing, with others attached under their own name,
@@ -101,12 +124,7 @@ impl Project {
                 .map_err(Error::sql(*module))?;
         }
         for module in std::iter::once(&main).chain(attached) {
-            let found = version(*module, &connection)?;
-            match Status::new(*module, found) {
-                Status::Current => {}
-                Status::Older => return Err(Error::TooOld(*module)),
-                Status::Newer => return Err(Error::too_new(*module, found)),
-            }
+            check_version(*module, &connection)?;
         }
         Ok(connection)
     }
@@ -182,5 +200,14 @@ impl Project {
             .into_iter()
             .map(|module| upgrade::run(module, &self.database_path(module)))
             .collect()
+    }
+}
+
+fn check_version(module: Module, connection: &Connection) -> Result<()> {
+    let found = version(module, connection)?;
+    match Status::new(module, found) {
+        Status::Current => Ok(()),
+        Status::Older => Err(Error::TooOld(module)),
+        Status::Newer => Err(Error::too_new(module, found)),
     }
 }

@@ -1,0 +1,278 @@
+use std::{
+    fs,
+    path::{Path, PathBuf},
+    time::{SystemTime, UNIX_EPOCH},
+};
+
+use amc_project::{Module, Project};
+use rusqlite::{Connection, OptionalExtension, Transaction, params};
+
+use crate::{Error, Page, Result, geometry::Corners, measure::Darkness, read::PageReading};
+
+/// Zones of a page, as numbered by AMC.
+#[derive(Clone, Copy)]
+enum Zone {
+    Frame = 1,
+    Name = 2,
+    Digit = 3,
+    Box = 4,
+}
+
+/// What the corners of a zone are.
+#[derive(Clone, Copy)]
+enum Position {
+    Box = 1,
+    Measure = 2,
+}
+
+/// Database and images of the captured pages.
+pub(crate) struct Store<'a> {
+    project: &'a Project,
+    db: Connection,
+    images: PathBuf,
+}
+
+impl<'a> Store<'a> {
+    pub fn open(project: &'a Project) -> Result<Self> {
+        project.create_capture()?;
+        let images = project.report_directory();
+        fs::create_dir_all(&images).map_err(write_error(&images))?;
+        Ok(Self {
+            db: project.writable(Module::Capture, &[])?,
+            project,
+            images,
+        })
+    }
+
+    /// Whether the previous scans were photocopies, if there are any.
+    pub fn photocopied(&self) -> Result<Option<bool>> {
+        Ok(self.db.query_row(
+            "SELECT MAX(copy)>0 FROM capture_page WHERE timestamp_auto>0 OR timestamp_manual>0",
+            [],
+            |row| row.get(0),
+        )?)
+    }
+
+    pub fn last_copy(&self, student: i64) -> Result<Option<i64>> {
+        Ok(self.db.query_row(
+            "SELECT MAX(copy) FROM capture_page WHERE student=?",
+            [student],
+            |row| row.get(0),
+        )?)
+    }
+
+    pub fn write<T>(&mut self, action: impl FnOnce(&Writer) -> Result<T>) -> Result<T> {
+        let transaction = self
+            .db
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+        let now = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_secs();
+        let writer = Writer {
+            db: &transaction,
+            project: self.project,
+            images: &self.images,
+            now: i64::try_from(now).unwrap_or(i64::MAX),
+        };
+        let result = action(&writer)?;
+        transaction.commit()?;
+        Ok(result)
+    }
+}
+
+pub(crate) struct Writer<'a> {
+    db: &'a Transaction<'a>,
+    project: &'a Project,
+    images: &'a Path,
+    now: i64,
+}
+
+impl Writer<'_> {
+    /// Registers a scan that could not be read.
+    pub fn failed(&self, scan: &Path) -> Result<()> {
+        self.db.execute(
+            "INSERT OR REPLACE INTO capture_failed (filename,timestamp) VALUES (?,?)",
+            params![self.project.shortcuts().shorten(scan), self.now],
+        )?;
+        Ok(())
+    }
+
+    /// First free copy number of a page, from `first` if it is given.
+    pub fn free_copy(&self, page: Page, first: Option<i64>) -> Result<i64> {
+        let Page { student, page } = page;
+        let Some(mut copy) = first else {
+            let last: Option<i64> = self.db.query_row(
+                "SELECT MAX(copy) FROM capture_page WHERE student=? AND page=?",
+                [student, page],
+                |row| row.get(0),
+            )?;
+            return Ok(last.unwrap_or(0) + 1);
+        };
+        let mut used = self.db.prepare_cached(
+            "SELECT copy FROM capture_page WHERE student=? AND page=? AND copy>=? ORDER BY copy",
+        )?;
+        for value in used.query_map([student, page, copy], |row| row.get::<_, i64>(0))? {
+            if value? != copy {
+                break;
+            }
+            copy += 1;
+        }
+        Ok(copy)
+    }
+
+    /// Stores what was read on a scan. Returns whether it replaces a previous
+    /// scan of the same page. Boxes ticked by hand are kept.
+    pub fn page(&self, scan: &Path, copy: i64, reading: &PageReading) -> Result<bool> {
+        let located = &reading.located;
+        let Page { student, page } = located.page;
+        let suffix = if copy > 0 {
+            format!("-{copy}")
+        } else {
+            String::new()
+        };
+        let report = format!("page-{student}-{page}{suffix}.jpg");
+        if let Some(image) = &reading.report {
+            self.image(&report, image)?;
+        }
+
+        let source = self.project.shortcuts().shorten(scan);
+        self.db.execute(
+            "DELETE FROM capture_failed WHERE filename=?",
+            [source.as_str()],
+        )?;
+        let replaced = self
+            .db
+            .query_row(
+                "SELECT 1 FROM capture_page WHERE student=? AND page=? AND copy=?",
+                [student, page, copy],
+                |_| Ok(()),
+            )
+            .optional()?
+            .is_some();
+        if !replaced {
+            self.db.execute(
+                "INSERT INTO capture_page (student,page,copy) VALUES (?,?,?)",
+                [student, page, copy],
+            )?;
+        }
+        let t = &located.placement.to_scan;
+        self.db.execute(
+            "UPDATE capture_page SET src=?,timestamp_auto=?,a=?,b=?,c=?,d=?,e=?,f=?,mse=?,\
+             layout_image=?,overwritten=overwritten+? WHERE student=? AND page=? AND copy=?",
+            params![
+                source,
+                self.now,
+                t.a,
+                t.b,
+                t.c,
+                t.d,
+                t.e,
+                t.f,
+                located.error,
+                report,
+                // Photocopies always get a new number.
+                replaced && copy == 0,
+                student,
+                page,
+                copy
+            ],
+        )?;
+
+        let zone = |zone, a, b| self.zone(located.page, copy, zone, a, b);
+        self.corners(zone(Zone::Frame, 0, 0)?, Position::Box, &located.marks)?;
+        for digit in &reading.digits {
+            let id = zone(Zone::Digit, digit.number, digit.digit)?;
+            self.darkness(id, digit.darkness, None)?;
+            self.corners(id, Position::Box, &digit.corners)?;
+        }
+        for answer in &reading.boxes {
+            let id = zone(Zone::Box, answer.question, answer.answer)?;
+            self.corners(id, Position::Box, &answer.corners)?;
+            match &answer.measure {
+                Some(measure) => {
+                    self.darkness(id, measure.darkness, measure.zoom.as_deref())?;
+                    self.corners(id, Position::Measure, &measure.corners)?;
+                }
+                // Never ticked.
+                None => self.darkness(id, Darkness { total: 1, black: 0 }, None)?,
+            }
+        }
+        if let Some(name) = &reading.name_field {
+            let file = format!("name-{student}{suffix}.jpg");
+            let id = zone(Zone::Name, 0, 0)?;
+            self.corners(id, Position::Box, &name.corners)?;
+            if let Some(image) = &name.image {
+                self.image(&file, image)?;
+            }
+            self.db.execute(
+                "UPDATE capture_zone SET total=-1,black=-1,image=?,imagedata=NULL WHERE zoneid=?",
+                params![name.image.as_ref().map(|_| file), id],
+            )?;
+        }
+        Ok(replaced)
+    }
+
+    /// Tells AMC that the annotated sheets are out of date.
+    pub fn changed(&self) -> Result<()> {
+        self.db.execute(
+            "INSERT OR REPLACE INTO capture_variables (name,value) \
+             VALUES ('annotate_source_change',?)",
+            [self.now.to_string()],
+        )?;
+        Ok(())
+    }
+
+    fn image(&self, name: &str, content: &[u8]) -> Result<()> {
+        let path = self.images.join(name);
+        fs::write(&path, content).map_err(write_error(&path))
+    }
+
+    /// Identifier of a zone, which is created if needed.
+    fn zone(&self, page: Page, copy: i64, zone: Zone, a: i64, b: i64) -> Result<i64> {
+        let key = params![page.student, page.page, copy, zone as i64, a, b];
+        let id = self
+            .db
+            .prepare_cached(
+                "SELECT zoneid FROM capture_zone \
+                 WHERE student=? AND page=? AND copy=? AND type=? AND id_a=? AND id_b=?",
+            )?
+            .query_row(key, |row| row.get(0))
+            .optional()?;
+        if let Some(id) = id {
+            return Ok(id);
+        }
+        Ok(self
+            .db
+            .prepare_cached(
+                "INSERT INTO capture_zone (student,page,copy,type,id_a,id_b) VALUES (?,?,?,?,?,?)",
+            )?
+            .insert(key)?)
+    }
+
+    fn darkness(&self, zone: i64, darkness: Darkness, zoom: Option<&[u8]>) -> Result<()> {
+        self.db
+            .prepare_cached(
+                "UPDATE capture_zone SET total=?,black=?,image=NULL,imagedata=? WHERE zoneid=?",
+            )?
+            .execute(params![darkness.total, darkness.black, zoom, zone])?;
+        Ok(())
+    }
+
+    fn corners(&self, zone: i64, position: Position, corners: &Corners) -> Result<()> {
+        let mut statement = self.db.prepare_cached(
+            "INSERT OR REPLACE INTO capture_position (zoneid,corner,x,y,type) VALUES (?,?,?,?,?)",
+        )?;
+        for (corner, point) in (1..).zip(corners) {
+            statement.execute(params![zone, corner, point.x, point.y, position as i64])?;
+        }
+        Ok(())
+    }
+}
+
+fn write_error(path: &Path) -> impl FnOnce(std::io::Error) -> Error {
+    move |source| Error::Write {
+        path: path.to_owned(),
+        source: source.into(),
+    }
+}

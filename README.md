@@ -26,7 +26,11 @@ cargo test --workspace
 cargo run -- info /chemin/vers/un/projet-amc     # décrit un projet sans le modifier
 cargo run -- upgrade /chemin/vers/un/projet-amc  # met ses bases à niveau, après sauvegarde
 cargo run -- mark /chemin/vers/un/projet-amc     # calcule les notes, avec les réglages du projet
+cargo run -- capture /chemin/vers/un/projet-amc copies/*.png  # lit des scans, une page par fichier
+cargo run -- diagnose /chemin/vers/un/projet-amc page.png resultat.png  # dessine ce qui est reconnu
 ```
+
+`capture` retourne les fichiers scannés à l'envers, comme AMC : travailler sur des copies. Compiler avec `--release` pour lire beaucoup de scans.
 
 ## Contribuer
 

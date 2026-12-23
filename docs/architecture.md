@@ -87,9 +87,26 @@ Règles :
 
 ## 5. Lecture optique
 
-La détection utilise peu d'opérations d'OpenCV : flou, seuillage, morphologie, contours, transformation affine. Proposition : les réécrire en Rust pour éviter de distribuer OpenCV sur trois systèmes, et garder OpenCV en solution de repli.
+`amc-omr` lit des images d'une page (PNG, JPEG, TIFF…) et remplit la base `capture`. Les opérations d'OpenCV utilisées par AMC (flou, seuillage, morphologie, contours) sont réécrites en Rust : OpenCV n'est pas à distribuer. Les fax TIFF des groupes 3 et 4, courants sur les photocopieurs, et les palettes ont leur propre décodeur, car la bibliothèque `image` n'en lit qu'une partie.
 
-Critère d'acceptation, sur tous les scans des tests d'origine : mêmes pages identifiées, mêmes cases cochées, mêmes notes. Les écarts de comptage de pixels sont mesurés et rapportés.
+Critère d'acceptation, sur tous les scans des tests d'origine : mêmes pages identifiées, mêmes cases cochées, mêmes notes. Résultats, comparés à AMC compilé avec OpenCV 4.6 :
+
+| Scans | Pages lues | Écarts |
+|---|---|---|
+| Suite de tests d'AMC (sujets avec marques) | 212, soit 11 891 cases | aucun, au pixel près |
+| Les mêmes, déformés au hasard (rotation, bruit, taches, coins effacés, JPEG…) | 1 759 sur 1 928, les mêmes qu'AMC, soit 100 322 cases | aucun pour la page reconnue ; nombre de pixels noirs différent pour 1,4 % des cases, de 13 pixels au plus |
+
+Notées par AMC, les saisies faites par `amc-omr` donnent les mêmes notes que celles d'AMC. Les écarts restants viennent de la conversion des couleurs en gris, arrondie autrement selon le format du fichier. Aucun n'apparaît quand le rouge est ignoré. Une case proche du seuil peut donc changer d'état : c'est arrivé pour 20 cases sur 100 322, en testant les seuils 0,15 et 0,5.
+
+Vitesse sur 4 cœurs, pour environ 80 pages : 0,65 s contre 3,6 s à 150 ppp, 0,83 s contre 3,8 s à 250 ppp.
+
+Différences voulues avec AMC :
+
+- pour un scan à l'envers, les positions des marques et de l'identifiant sont enregistrées dans le sens du fichier retourné, comme celles des cases ; AMC garde les anciennes ;
+- les photocopies d'un sujet d'une page sont numérotées dans l'ordre des scans ; avec AMC, l'ordre dépend du processus qui finit le premier ;
+- si l'on ne sait pas si des copies ont été photocopiées, la lecture est refusée, car une copie pourrait en remplacer une autre.
+
+Il reste à importer les scans : extraire les pages des PDF et des images de plusieurs pages, les tourner et les copier dans le projet, puis lire les formulaires PDF.
 
 ## 6. Traductions
 
@@ -113,6 +130,6 @@ Ordre proposé, chaque point étant comparé à AMC :
 
 1. `amc-project` : ouvrir les projets des tests `upgrade` et `mult-copies-upgrade`.
 2. `amc-scoring` : tests `scoring`, `scoringenv`, puis notes complètes.
-3. `amc-omr` : tous les scans des tests, avec mesures de vitesse.
+3. `amc-omr` : tous les scans des tests, avec mesures de vitesse, puis l'import des PDF.
 4. `amc-latex` et `amc-txt`.
 5. `amc-report`.
