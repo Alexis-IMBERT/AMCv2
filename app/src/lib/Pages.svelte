@@ -2,6 +2,7 @@
   import { onMount } from "svelte";
   import * as core from "./core";
   import { t } from "./i18n.svelte";
+  import ImportScans from "./ImportScans.svelte";
   import Page from "./Page.svelte";
   import { entries, key, matches, sheetName, type Filter } from "./pages";
 
@@ -39,21 +40,21 @@
     document.getElementById(`page-${selected}`)?.scrollIntoView({ block: "nearest" });
   }
   const count = (filter: Filter) => all.filter((entry) => matches(entry, filter)).length;
-  onMount(async () => {
+  async function refresh() {
     await load();
-    choose(filter);
-  });
+    if (!current) choose(filter);
+  }
+  onMount(refresh);
 </script>
 
 {#if error}
   <p class="message error" role="alert">{error}</p>
 {:else if !reading}
   <p class="message muted">{t("loading")}</p>
-{:else if all.length === 0 && reading.unrecognized.length === 0}
-  <p class="message muted">{t("no-scan")}</p>
 {:else}
   <div class="pages">
     <aside>
+      <div class="import"><ImportScans {project} imported={refresh} /></div>
       <div class="filters">
         {#each filters as name (name)}
           <button aria-pressed={filter === name} onclick={() => choose(name)}>
@@ -101,7 +102,7 @@
         />
       {/key}
     {:else}
-      <p class="message muted">{t("choose-page")}</p>
+      <p class="message muted">{t(all.length > 0 ? "choose-page" : "no-scan")}</p>
     {/if}
   </div>
 {/if}
@@ -109,6 +110,9 @@
 <style>
   .message {
     padding: 1.5rem;
+  }
+  .import {
+    padding: 0.75rem 0.75rem 0;
   }
   .pages {
     display: grid;

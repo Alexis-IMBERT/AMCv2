@@ -19,6 +19,10 @@ fn main() {
             commands::marks,
             commands::compute_marks,
             commands::update_strategy,
+            commands::import_scans,
+            commands::subject,
+            commands::prepare,
+            commands::open_document,
         ])
         .run(tauri::generate_context!())
         .expect("the application cannot start");

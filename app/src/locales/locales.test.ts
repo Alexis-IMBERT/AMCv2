@@ -10,6 +10,6 @@ const files = readdirSync(folder).filter((name) => name.endsWith(".ftl"));
 test.each(files)("%s has the same messages as English", (name) => {
   expect(keys(name)).toEqual(keys("en.ftl"));
   // A message with a syntax error is ignored.
-  const written = read(name).match(/^[a-z][a-z-]* =/gm);
+  const written = read(name).match(/^[a-z][a-z_-]* =/gm);
   expect(written).toHaveLength(keys(name).length);
 });

@@ -8,6 +8,7 @@ loading = Chargement…
 retry = Réessayer
 
 tab-overview = Vue d'ensemble
+tab-subject = Sujet
 tab-pages = Pages lues
 tab-marks = Notes
 
@@ -24,6 +25,41 @@ filter-all = Toutes
 filter-check = À vérifier
 filter-corrected = Corrigées
 filter-missing = Manquantes
+import-scans = Importer des scans
+import-hint = Images, fichiers PDF ou formulaires PDF remplis. Ils sont copiés : les fichiers ne changent pas.
+importing = Lecture des scans…
+import-result = { $read ->
+    [one] 1 page lue
+   *[other] { $read } pages lues
+}, dont { $replaced } en remplacement ; { $unrecognized } non reconnues.
+photocopies-question = Des copies ont-elles été photocopiées, si bien que plusieurs étudiants ont le même numéro de copie ?
+photocopies-no = Non, chaque copie est différente
+photocopies-yes = Oui, certaines ont été photocopiées
+cancel = Annuler
+
+source = Fichier source
+open-source = Ouvrir la source
+sheets-count = { $count ->
+    [0] Le nombre de copies est écrit dans la source.
+    [one] 1 copie
+   *[other] { $count } copies
+}
+documents = Documents
+document-subject = Sujet
+document-solution = Corrigé
+document-individual_solution = Corrigé de chaque copie
+document-catalog = Catalogue des questions
+document-missing = pas encore créé
+open = Ouvrir
+prepare = Créer les documents
+preparing = LaTeX travaille…
+prepared = Les documents sont prêts.
+log = Messages de LaTeX
+commands-question = Cette source doit lancer d'autres programmes sur votre ordinateur. N'acceptez que si vous faites confiance à la personne qui l'a écrite.
+commands-yes = Lancer ces programmes
+captured-question = Des scans ont déjà été lus pour ce sujet. Un nouveau sujet les efface, avec les notes. Une sauvegarde des bases est faite avant.
+captured-yes = Effacer les scans et les notes
+
 no-page = Aucune page ici.
 no-scan = Aucun scan n'a encore été lu.
 sheet = Copie { $sheet }

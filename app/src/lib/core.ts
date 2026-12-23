@@ -1,5 +1,5 @@
 // Calls to the core. The types follow the Rust structures.
-import { invoke } from "@tauri-apps/api/core";
+import { Channel, invoke } from "@tauri-apps/api/core";
 
 export interface PageId {
   student: number;
@@ -73,6 +73,33 @@ export interface Marks {
   names_error: string | null;
 }
 
+export interface Imported {
+  read: number;
+  replaced: number;
+  unrecognized: number;
+  problems: string[];
+}
+
+export interface Subject {
+  source: string;
+  /** 0 if the source chooses it. */
+  sheets: number;
+  documents: { kind: string; exists: boolean }[];
+}
+
+/** Error that a choice of the user may solve. */
+export interface Failure {
+  code: "photocopies" | "commands" | "captured" | null;
+  message: string;
+}
+
+export function failure(reason: unknown): Failure {
+  if (typeof reason === "object" && reason && "message" in reason && "code" in reason) {
+    return reason as Failure;
+  }
+  return { code: null, message: String(reason) };
+}
+
 const id = ({ student, page, copy }: PageId) => ({ student, page, copy });
 
 export const overview = (project: string) => invoke<Overview>("overview", { project });
@@ -89,3 +116,18 @@ export const undoTicked = (project: string, page: PageId) =>
 export const marks = (project: string) => invoke<Marks>("marks", { project });
 export const updateStrategy = (project: string) => invoke<Marks>("update_strategy", { project });
 export const computeMarks = (project: string) => invoke<Marks>("compute_marks", { project });
+export const importScans = (project: string, files: string[], photocopied: boolean | null) =>
+  invoke<Imported>("import_scans", { project, files, photocopied });
+export const subject = (project: string) => invoke<Subject>("subject", { project });
+export function prepare(
+  project: string,
+  choices: { allowCommands: boolean; eraseCaptures: boolean },
+  line: (line: string) => void,
+) {
+  const log = new Channel<string>();
+  log.onmessage = line;
+  return invoke<Subject>("prepare", { project, ...choices, log });
+}
+/** Without an index, opens the source. */
+export const openDocument = (project: string, document: number | null) =>
+  invoke<void>("open_document", { project, document });

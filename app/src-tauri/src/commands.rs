@@ -11,7 +11,7 @@ use amc_omr::{Page, PageBoxes, ReadPages, SheetPage, Thresholds};
 use amc_project::{Preferences, Project, Status, Summary, Upgraded};
 use image::{DynamicImage, codecs::jpeg::JpegEncoder};
 use serde::Serialize;
-use tauri::ipc::Response;
+use tauri::ipc::{Channel, Response};
 
 /// The window shows the text of the errors.
 type Result<T> = std::result::Result<T, String>;
@@ -235,4 +235,173 @@ fn stored_marks(project: &Project) -> Result<Marks> {
         },
         names_error,
     })
+}
+
+/// Error that the window may solve by asking something.
+#[derive(Serialize)]
+pub struct Failure {
+    code: Option<&'static str>,
+    message: String,
+}
+
+impl From<String> for Failure {
+    fn from(message: String) -> Self {
+        Self {
+            code: None,
+            message,
+        }
+    }
+}
+
+impl From<amc_omr::Error> for Failure {
+    fn from(error: amc_omr::Error) -> Self {
+        let code = match error {
+            amc_omr::Error::PhotocopyUnknown => Some("photocopies"),
+            _ => None,
+        };
+        Self {
+            code,
+            message: error.to_string(),
+        }
+    }
+}
+
+impl From<amc_latex::Error> for Failure {
+    fn from(error: amc_latex::Error) -> Self {
+        let code = match error {
+            amc_latex::Error::CommandNotAllowed(_) => Some("commands"),
+            amc_latex::Error::AlreadyCaptured => Some("captured"),
+            _ => None,
+        };
+        Self {
+            code,
+            message: error.to_string(),
+        }
+    }
+}
+
+#[derive(Serialize)]
+pub struct Imported {
+    read: usize,
+    replaced: usize,
+    unrecognized: usize,
+    /// Files, or pages, that were left out, and why.
+    problems: Vec<String>,
+}
+
+/// Reads scans or forms. The files themselves do not change. `photocopied`
+/// tells whether several students have the same sheet, if it is not known yet.
+#[tauri::command(async)]
+pub fn import_scans(
+    project: PathBuf,
+    files: Vec<PathBuf>,
+    photocopied: Option<bool>,
+) -> std::result::Result<Imported, Failure> {
+    let project = open(&project)?;
+    let mut settings = amc_omr::Settings::from_options(project.options())?;
+    settings.photocopied = photocopied.or(settings.photocopied);
+    let import = amc_omr::import(&project, &settings, &files)?;
+    let mut imported = Imported {
+        read: 0,
+        replaced: 0,
+        unrecognized: 0,
+        problems: Vec::new(),
+    };
+    for reading in &import.readings {
+        match &reading.outcome {
+            amc_omr::Outcome::Read(read) => {
+                imported.read += 1;
+                imported.replaced += usize::from(read.replaced);
+            }
+            amc_omr::Outcome::Failed(_) => imported.unrecognized += 1,
+        }
+    }
+    for file in &import.files {
+        imported.read += file.form.len();
+        imported.replaced += file.form.iter().filter(|page| page.replaced).count();
+        let name = file.file.file_name().unwrap_or(file.file.as_os_str());
+        let name = name.to_string_lossy();
+        imported
+            .problems
+            .extend(file.problems.iter().map(|problem| {
+                let page = problem.page.map(|page| format!(" ({page})"));
+                format!("{name}{}: {}", page.unwrap_or_default(), problem.message)
+            }));
+    }
+    Ok(imported)
+}
+
+/// Source of the project and documents made from it.
+#[derive(Serialize)]
+pub struct Subject {
+    source: PathBuf,
+    sheets: u32,
+    documents: Vec<Document>,
+}
+
+#[derive(Serialize)]
+pub struct Document {
+    kind: amc_latex::Document,
+    exists: bool,
+}
+
+const DOCUMENTS: [amc_latex::Document; 4] = [
+    amc_latex::Document::Subject,
+    amc_latex::Document::Solution,
+    amc_latex::Document::IndividualSolution,
+    amc_latex::Document::Catalog,
+];
+
+#[tauri::command(async)]
+pub fn subject(project: PathBuf) -> Result<Subject> {
+    let settings = amc_latex::Settings::from_project(&open(&project)?).map_err(text)?;
+    let documents = DOCUMENTS.map(|kind| Document {
+        kind,
+        exists: settings.document(kind).is_some_and(Path::is_file),
+    });
+    Ok(Subject {
+        documents: documents.into(),
+        sheets: settings.sheets,
+        source: settings.source,
+    })
+}
+
+/// Makes the documents, reads the scoring strategy, and sends each line of
+/// LaTeX to the window.
+#[tauri::command(async)]
+pub fn prepare(
+    project: PathBuf,
+    allow_commands: bool,
+    erase_captures: bool,
+    log: Channel<String>,
+) -> std::result::Result<Subject, Failure> {
+    let opened = open(&project)?;
+    let mut settings = amc_latex::Settings::from_project(&opened)?;
+    settings.allow_commands = allow_commands;
+    settings.erase_captures = erase_captures;
+    let mut send = |line: &str| {
+        // The window may be closed.
+        let _ = log.send(line.to_owned());
+    };
+    amc_latex::prepare(&opened, &settings, &mut send)?;
+    amc_latex::update_strategy(&opened, &settings, &mut send)?;
+    Ok(subject(project)?)
+}
+
+/// Opens a document, or the source if none is given, with the usual program of
+/// the system. The project chooses these paths: programs must not be started.
+#[tauri::command(async)]
+pub fn open_document(project: PathBuf, document: Option<usize>) -> Result<()> {
+    let settings = amc_latex::Settings::from_project(&open(&project)?).map_err(text)?;
+    let kind = document.and_then(|index| DOCUMENTS.get(index));
+    let (path, extensions): (_, &[&str]) = match kind {
+        Some(kind) => (settings.document(*kind), &["pdf"]),
+        None => (Some(settings.source.as_path()), &["tex", "txt"]),
+    };
+    let path = path.ok_or("the project has no such document")?;
+    let extension = path.extension().unwrap_or_default().to_ascii_lowercase();
+    if !path.is_file() || !extensions.iter().any(|allowed| extension == *allowed) {
+        return Err(format!("{} cannot be opened", path.display()));
+    }
+    tauri_plugin_opener::open_path(path, None::<&str>).map_err(text)
 }
