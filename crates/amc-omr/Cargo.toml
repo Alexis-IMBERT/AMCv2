@@ -11,6 +11,7 @@ publish = false
 [dependencies]
 amc-project.workspace = true
 fax.workspace = true
+hayro.workspace = true
 image.workspace = true
 rayon.workspace = true
 rusqlite.workspace = true

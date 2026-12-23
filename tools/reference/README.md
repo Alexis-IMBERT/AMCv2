@@ -27,7 +27,7 @@ perl tools/reference/marks.pl /usr/lib/AMC/perl/AMC-note.pl PROJET/data --seuil 
 python3 tools/reference/scans.py PROJET/data COPIE-DES-SCANS crates/amc-omr/tests/fixtures/NOM tolerance_marque_inf=0.4
 ```
 
-Les cas présents viennent de la suite de tests d'AMC (GPL 2 ou ultérieure), sous le nom du test. Les fichiers de `tiff/` sont des dessins sans rapport avec AMC, encodés avec libtiff.
+Les cas présents viennent de la suite de tests d'AMC (GPL 2 ou ultérieure), sous le nom du test. Les fichiers de `tiff/` sont des dessins sans rapport avec AMC, encodés avec libtiff. `password.pdf` est une page vide, chiffrée avec qpdf.
 
 ## Origine des données
 

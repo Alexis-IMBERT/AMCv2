@@ -7,7 +7,9 @@ use std::{
 use amc_project::{Module, Project};
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
 
-use crate::{Error, Page, Result, geometry::Corners, measure::Darkness, read::PageReading};
+use crate::{
+    Error, Page, Result, Settings, geometry::Corners, measure::Darkness, read::PageReading,
+};
 
 /// Zones of a page, as numbered by AMC.
 #[derive(Clone, Copy)]
@@ -44,11 +46,26 @@ impl<'a> Store<'a> {
         })
     }
 
-    /// Whether the previous scans were photocopies, if there are any.
-    pub fn photocopied(&self) -> Result<Option<bool>> {
-        Ok(self.db.query_row(
+    /// Whether sheets were photocopied. If the settings do not tell, it is the
+    /// same as for the previous scans.
+    pub fn is_photocopied(&self, settings: &Settings) -> Result<bool> {
+        if let Some(photocopied) = settings.photocopied {
+            return Ok(photocopied);
+        }
+        let previous: Option<bool> = self.db.query_row(
             "SELECT MAX(copy)>0 FROM capture_page WHERE timestamp_auto>0 OR timestamp_manual>0",
             [],
+            |row| row.get(0),
+        )?;
+        previous.ok_or(Error::PhotocopyUnknown)
+    }
+
+    /// Whether the project refers to a scan, recognized or not.
+    pub fn uses(&self, scan: &Path) -> Result<bool> {
+        Ok(self.db.query_row(
+            "SELECT EXISTS(SELECT 1 FROM capture_page WHERE src=?1) \
+             OR EXISTS(SELECT 1 FROM capture_failed WHERE filename=?1)",
+            [self.project.shortcuts().shorten(scan)],
             |row| row.get(0),
         )?)
     }
@@ -211,6 +228,41 @@ impl Writer<'_> {
             )?;
         }
         Ok(replaced)
+    }
+
+    /// Registers a page read from a form. Returns whether it replaces a previous
+    /// one.
+    pub fn form_page(&self, page: Page, copy: i64) -> Result<bool> {
+        let key = params![page.student, page.page, copy, self.now];
+        let replaced = self.db.execute(
+            "UPDATE capture_page SET src=NULL,timestamp_auto=?4,\
+             a=NULL,b=NULL,c=NULL,d=NULL,e=NULL,f=NULL,mse=0,overwritten=overwritten+1 \
+             WHERE student=?1 AND page=?2 AND copy=?3",
+            key,
+        )? > 0;
+        if !replaced {
+            self.db.execute(
+                "INSERT INTO capture_page (student,page,copy,timestamp_auto,mse) \
+                 VALUES (?,?,?,?,0)",
+                key,
+            )?;
+        }
+        Ok(replaced)
+    }
+
+    pub fn form_box(&self, page: Page, copy: i64, id: (i64, i64), ticked: bool) -> Result<()> {
+        let zone = self.zone(page, copy, Zone::Box, id.0, id.1)?;
+        let black = if ticked { 100 } else { 0 };
+        self.darkness(zone, Darkness { total: 100, black }, None)
+    }
+
+    pub fn form_name(&self, page: Page, copy: i64, name: &str) -> Result<()> {
+        let zone = self.zone(page, copy, Zone::Name, 0, 0)?;
+        self.db.execute(
+            "UPDATE capture_zone SET total=-1,black=-1,image=?,imagedata=NULL WHERE zoneid=?",
+            params![format!("text:{name}"), zone],
+        )?;
+        Ok(())
     }
 
     /// Tells AMC that the annotated sheets are out of date.

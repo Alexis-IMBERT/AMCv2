@@ -60,7 +60,38 @@ pub(crate) struct Layout {
     pub reference: PageLayout,
 }
 
+/// Direction of a page.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Orientation {
+    Portrait,
+    Landscape,
+}
+
+impl Orientation {
+    /// `None` for a page that is nearly square.
+    pub fn new(height: f64, width: f64) -> Option<Self> {
+        if height > 1.1 * width {
+            Some(Self::Portrait)
+        } else if width > 1.1 * height {
+            Some(Self::Landscape)
+        } else {
+            None
+        }
+    }
+}
+
 impl Layout {
+    /// Direction of the pages of the subject, if it is the same for all.
+    pub fn orientation(project: &Project) -> Result<Option<Orientation>> {
+        let db = project.current(Module::Layout)?;
+        let mut statement = db.prepare("SELECT DISTINCT height,width FROM layout_page")?;
+        let pages = statement
+            .query_map([], |row| Ok(Orientation::new(row.get(0)?, row.get(1)?)))?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        let first = pages.first().copied().flatten();
+        Ok(first.filter(|first| pages.iter().all(|page| *page == Some(*first))))
+    }
+
     pub fn open(project: &Project) -> Result<Self> {
         let db = project.current(Module::Layout)?;
         let reference = db
