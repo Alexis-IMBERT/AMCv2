@@ -30,6 +30,8 @@ pub enum MistakeKind {
     MissingFile(PathBuf),
     /// A file includes itself.
     IncludeLoop(PathBuf),
+    /// Too many files include one another.
+    IncludeDepth(PathBuf),
     UnknownOption(String),
     /// A question has less than two answers.
     TooFewAnswers,
@@ -48,6 +50,9 @@ impl fmt::Display for MistakeKind {
             Self::Encoding => f.write_str("the file is not in UTF-8"),
             Self::MissingFile(path) => write!(f, "file not found: {}", path.display()),
             Self::IncludeLoop(path) => write!(f, "{} includes itself", path.display()),
+            Self::IncludeDepth(path) => {
+                write!(f, "too many nested files: {} is ignored", path.display())
+            }
             Self::UnknownOption(name) => write!(f, "unknown option: {name}"),
             Self::TooFewAnswers => f.write_str("the previous question has less than two choices"),
             Self::CorrectAnswers(count) => write!(

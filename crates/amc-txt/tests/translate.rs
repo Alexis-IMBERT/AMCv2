@@ -92,6 +92,25 @@ fn finds_mistakes() {
 }
 
 #[test]
+fn limits_nested_files() {
+    let folder = tempfile::tempdir().unwrap();
+    let path = |number: usize| folder.path().join(format!("{number}.txt"));
+    let chain = |length: usize| {
+        for number in 1..length {
+            let next = format!("IncludeFile: {}.txt\n", number + 1);
+            std::fs::write(path(number), next).unwrap();
+        }
+        std::fs::write(path(length), "* a\n+ b\n- c\n").unwrap();
+        translate(&path(1), Language::English)
+    };
+    assert!(chain(50).is_ok());
+    let Err(Error::Mistakes(mistakes)) = chain(5000) else {
+        panic!("5000 nested files were accepted");
+    };
+    assert_eq!(mistakes[0].kind, MistakeKind::IncludeDepth(path(51)));
+}
+
+#[test]
 fn includes_other_files() {
     let (_folder, result) = files(&[
         (

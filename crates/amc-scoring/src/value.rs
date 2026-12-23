@@ -2,9 +2,11 @@
 
 use std::fmt;
 
-/// Result of a formula.
+use rusqlite::types::{FromSql, FromSqlResult, ValueRef};
+
+/// Result of a formula, or value read from a database.
 #[derive(Debug, Clone, PartialEq, Default)]
-pub(crate) enum Value {
+pub enum Value {
     #[default]
     Undef,
     /// Result of a false comparison: 0 as a number, but empty as a text.
@@ -71,6 +73,20 @@ impl Value {
 
     pub fn is_defined(&self) -> bool {
         *self != Self::Undef
+    }
+}
+
+impl FromSql for Value {
+    fn column_result(column: ValueRef<'_>) -> FromSqlResult<Self> {
+        Ok(match column {
+            ValueRef::Null => Self::Undef,
+            // Strategies such as `2` are stored as integers.
+            ValueRef::Integer(number) => Self::Integer(number.into()),
+            ValueRef::Real(number) => Self::Number(number),
+            ValueRef::Text(bytes) | ValueRef::Blob(bytes) => {
+                Self::Text(String::from_utf8_lossy(bytes).into_owned())
+            }
+        })
     }
 }
 

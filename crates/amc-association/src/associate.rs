@@ -1,0 +1,371 @@
+use std::{
+    collections::HashMap,
+    time::{SystemTime, UNIX_EPOCH},
+};
+
+use amc_project::{Module, Project};
+use rusqlite::{
+    Connection, OptionalExtension, TransactionBehavior, params,
+    types::{FromSql, FromSqlResult, ValueRef},
+};
+use serde::Serialize;
+
+use crate::{Code, Error, Result, Settings, Students};
+
+/// Manual association of a sheet whose student is not in the list.
+const UNKNOWN: &str = "NONE";
+
+/// Result of [`associate`].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Report {
+    /// Sheets associated automatically.
+    pub associated: usize,
+    /// Codes that could not be used.
+    pub problems: Vec<Problem>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(tag = "problem", rename_all = "snake_case")]
+pub enum Problem {
+    /// The list has no student with this code.
+    NotInList {
+        student: i64,
+        copy: i64,
+        code: String,
+    },
+    /// The same code was read on several sheets.
+    SeveralSheets { code: String, sheets: i64 },
+}
+
+/// The student who filled a sheet.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Association {
+    pub student: i64,
+    pub copy: i64,
+    pub automatic: Option<String>,
+    /// Replaces the automatic association. `NONE` if the student is unknown.
+    pub manual: Option<String>,
+    /// Name of the student, if the list has one with this identifier.
+    pub name: Option<String>,
+    /// Whether other sheets are associated with the same student.
+    pub shared: bool,
+}
+
+/// Choice made by hand for a sheet.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Target {
+    /// Student with this identifier.
+    Student(String),
+    /// The student is not in the list.
+    Unknown,
+    /// No choice: the automatic association is used.
+    Automatic,
+}
+
+/// Associates the sheets with the students from the codes that were read.
+///
+/// The marks must be computed before: this is when the codes are read.
+pub fn associate(project: &Project, settings: &Settings) -> Result<Report> {
+    let students = Students::read(settings)?;
+    if students.students.is_empty() {
+        return Err(Error::EmptyList);
+    }
+    let key = students.key(settings)?;
+    let code = settings.code.as_ref().ok_or(Error::NoCode)?;
+    let mut identifiers = HashMap::new();
+    for identifier in students.students.iter().filter_map(|s| s.value(key)) {
+        if !identifier.is_empty() {
+            identifiers.insert(identifier.trim_start_matches('0'), identifier);
+        }
+    }
+
+    project.create(Module::Association)?;
+    let modules = [Module::Scoring, Module::Capture, Module::Layout];
+    let mut connection = project.writable(Module::Association, &modules)?;
+    let db = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    outdate_annotations(&db)?;
+    use_key(&db, key)?;
+    db.execute("UPDATE association_association SET auto=NULL", [])?;
+    set_variable(&db, "code", code.name())?;
+
+    let mut report = Report {
+        associated: 0,
+        problems: Vec::new(),
+    };
+    for read in codes(&db, code, settings.several_sheets)? {
+        if read.sheets > 1 {
+            report.problems.push(Problem::SeveralSheets {
+                code: read.code,
+                sheets: read.sheets,
+            });
+            continue;
+        }
+        let (student, copy) = (read.student, read.copy);
+        match identifiers.get(read.code.trim_start_matches('0')) {
+            Some(identifier) => {
+                db.execute(
+                    "INSERT INTO association_association (student,copy,auto) VALUES (?,?,?) \
+                     ON CONFLICT (student,copy) DO UPDATE SET auto=excluded.auto",
+                    params![student, copy, identifier],
+                )?;
+                report.associated += 1;
+            }
+            None => report.problems.push(Problem::NotInList {
+                student,
+                copy,
+                code: read.code,
+            }),
+        }
+    }
+    db.commit()?;
+    Ok(report)
+}
+
+/// Associates a sheet by hand.
+///
+/// The student loses the other sheets, unless several are allowed.
+pub fn set_association(
+    project: &Project,
+    settings: &Settings,
+    (student, copy): (i64, i64),
+    target: &Target,
+) -> Result<()> {
+    let students = Students::read(settings)?;
+    let key = students.key(settings)?;
+    let identifier = match target {
+        Target::Student(identifier) => match students.find(key, identifier) {
+            Some(student) => student.value(key),
+            None => return Err(Error::NoSuchStudent(identifier.clone())),
+        },
+        Target::Unknown => Some(UNKNOWN),
+        Target::Automatic => None,
+    };
+
+    project.create(Module::Association)?;
+    let mut connection = project.writable(Module::Association, &[Module::Capture])?;
+    let db = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    let scanned: bool = db.query_row(
+        "SELECT EXISTS (SELECT 1 FROM capture_page WHERE student=? AND copy=?)",
+        [student, copy],
+        |row| row.get(0),
+    )?;
+    if !scanned {
+        return Err(Error::UnknownSheet { student, copy });
+    }
+    use_key(&db, key)?;
+    let mut changed = vec![(student, copy)];
+    if let (Target::Student(_), false) = (target, settings.several_sheets) {
+        let mut others = db.prepare(
+            "SELECT student,copy FROM association_association WHERE COALESCE(manual,auto)=?",
+        )?;
+        let others = others.query_map([identifier], |row| Ok((row.get(0)?, row.get(1)?)))?;
+        changed.extend(others.collect::<rusqlite::Result<Vec<_>>>()?);
+        db.execute(
+            "UPDATE association_association \
+             SET manual=CASE WHEN manual IS NULL OR auto=?1 THEN ?2 END \
+             WHERE COALESCE(manual,auto)=?1",
+            params![identifier, UNKNOWN],
+        )?;
+    }
+    db.execute(
+        "INSERT INTO association_association (student,copy,manual) VALUES (?,?,?) \
+         ON CONFLICT (student,copy) DO UPDATE SET manual=excluded.manual",
+        params![student, copy, identifier],
+    )?;
+    for (student, copy) in changed {
+        // The annotated sheet contains the name of the student.
+        db.execute(
+            "UPDATE capture_page SET timestamp_annotate=0 WHERE student=? AND copy=?",
+            [student, copy],
+        )?;
+    }
+    db.commit()?;
+    Ok(())
+}
+
+/// Student of each scanned sheet.
+pub fn associations(project: &Project, settings: &Settings) -> Result<Vec<Association>> {
+    let students = Students::read(settings)?;
+    let key = students.key(settings)?;
+    let stored = Stored::read(project)?;
+    let capture = project.current(Module::Capture)?;
+    let mut statement =
+        capture.prepare("SELECT DISTINCT student,copy FROM capture_page ORDER BY student,copy")?;
+    let sheets = statement.query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?;
+    let mut associations = Vec::new();
+    for sheet in sheets {
+        let sheet = sheet?;
+        let (automatic, manual) = stored.sheets.get(&sheet).cloned().unwrap_or_default();
+        associations.push(Association {
+            student: sheet.0,
+            copy: sheet.1,
+            automatic,
+            manual,
+            name: None,
+            shared: false,
+        });
+    }
+    let mut counts: HashMap<String, usize> = HashMap::new();
+    for identifier in associations.iter().filter_map(Association::identifier) {
+        *counts.entry(identifier.to_owned()).or_default() += 1;
+    }
+    for sheet in &mut associations {
+        let Some(identifier) = sheet.identifier() else {
+            continue;
+        };
+        let shared = counts.get(identifier).is_some_and(|count| *count > 1);
+        let student = students.find(key, identifier);
+        sheet.name = student.map(|student| student.name.clone());
+        sheet.shared = shared;
+    }
+    Ok(associations)
+}
+
+/// Content of the database. Reading it does not create it.
+#[derive(Debug, Default)]
+pub struct Stored {
+    /// Column of the list that contains the identifiers.
+    pub key: Option<String>,
+    /// Automatic and manual identifier of each sheet.
+    pub sheets: HashMap<(i64, i64), (Option<String>, Option<String>)>,
+}
+
+impl Stored {
+    pub fn read(project: &Project) -> Result<Self> {
+        let db = match project.current(Module::Association) {
+            Err(amc_project::Error::Missing(_)) => return Ok(Self::default()),
+            db => db?,
+        };
+        let mut statement =
+            db.prepare("SELECT student,copy,auto,manual FROM association_association")?;
+        let rows = statement.query_map([], |row| {
+            let automatic: Option<Text> = row.get(2)?;
+            let manual: Option<Text> = row.get(3)?;
+            let identifiers = (automatic.map(|text| text.0), manual.map(|text| text.0));
+            Ok(((row.get(0)?, row.get(1)?), identifiers))
+        })?;
+        Ok(Self {
+            key: stored_key(&db)?,
+            sheets: rows.collect::<rusqlite::Result<_>>()?,
+        })
+    }
+
+    /// Identifier of a sheet as AMC writes it: `NONE` if the student is
+    /// known to be missing from the list.
+    pub fn identifier(&self, sheet: (i64, i64)) -> Option<&str> {
+        let (automatic, manual) = self.sheets.get(&sheet)?;
+        manual.as_deref().or(automatic.as_deref())
+    }
+}
+
+impl Association {
+    /// Identifier of the student in the list.
+    pub fn identifier(&self) -> Option<&str> {
+        let identifier = self.manual.as_deref().or(self.automatic.as_deref());
+        identifier.filter(|identifier| !matches!(*identifier, "" | UNKNOWN))
+    }
+}
+
+struct Read {
+    student: i64,
+    copy: i64,
+    code: String,
+    sheets: i64,
+}
+
+/// Codes read on the sheets, or student for whom they were printed.
+fn codes(db: &Connection, code: &Code, several_sheets: bool) -> Result<Vec<Read>> {
+    let sql = match code {
+        Code::Printed => {
+            "SELECT m.student,m.copy,l.id,COUNT(*) FROM scoring_mark AS m \
+             JOIN layout_association AS l ON m.student=l.student AND m.copy=0 \
+             WHERE ?1 IS NOT NULL GROUP BY l.id"
+        }
+        Code::Named(_) if several_sheets => {
+            "SELECT student,copy,value,1 FROM scoring_code WHERE code=?1 \
+             ORDER BY student,copy"
+        }
+        Code::Named(_) => {
+            "SELECT student,copy,value,COUNT(*) FROM scoring_code WHERE code=?1 GROUP BY value"
+        }
+    };
+    let mut statement = db.prepare(sql)?;
+    let rows = statement.query_map([code.name()], |row| {
+        let code: Option<Text> = row.get(2)?;
+        Ok(Read {
+            student: row.get(0)?,
+            copy: row.get(1)?,
+            code: code.map(|text| text.0).unwrap_or_default(),
+            sheets: row.get(3)?,
+        })
+    })?;
+    Ok(rows.collect::<rusqlite::Result<_>>()?)
+}
+
+/// Prepares the database for identifiers of this column. Those of another one
+/// are erased, unless some were chosen by hand.
+fn use_key(db: &Connection, key: &str) -> Result<()> {
+    let stored = stored_key(db)?;
+    if stored.as_deref() == Some(key) {
+        return Ok(());
+    }
+    let manual = db.query_row(
+        "SELECT COUNT(manual) FROM association_association",
+        [],
+        |row| row.get(0),
+    )?;
+    if manual > 0 {
+        return Err(Error::OtherKey {
+            stored: stored.unwrap_or_default(),
+            wanted: key.to_owned(),
+            manual,
+        });
+    }
+    db.execute("DELETE FROM association_association", [])?;
+    set_variable(db, "key_in_list", key)
+}
+
+fn stored_key(db: &Connection) -> Result<Option<String>> {
+    let key: Option<Option<Text>> = db
+        .query_row(
+            "SELECT value FROM association_variables WHERE name='key_in_list'",
+            [],
+            |row| row.get(0),
+        )
+        .optional()?;
+    Ok(key.flatten().map(|text| text.0))
+}
+
+fn set_variable(db: &Connection, name: &str, value: &str) -> Result<()> {
+    db.execute(
+        "INSERT OR REPLACE INTO association_variables (name,value) VALUES (?,?)",
+        [name, value],
+    )?;
+    Ok(())
+}
+
+/// Tells AMC that the annotated sheets are out of date.
+fn outdate_annotations(db: &Connection) -> Result<()> {
+    let now = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default();
+    db.execute(
+        "INSERT OR REPLACE INTO capture_variables (name,value) \
+         VALUES ('annotate_source_change',?)",
+        [now.as_secs().to_string()],
+    )?;
+    Ok(())
+}
+
+/// Text of a column that can also contain integers.
+struct Text(String);
+
+impl FromSql for Text {
+    fn column_result(value: ValueRef<'_>) -> FromSqlResult<Self> {
+        Ok(Self(match value {
+            ValueRef::Integer(number) => number.to_string(),
+            ValueRef::Real(number) => number.to_string(),
+            _ => String::from_utf8_lossy(value.as_bytes()?).into_owned(),
+        }))
+    }
+}

@@ -13,9 +13,11 @@ name = "amcv2"
 path = "src/main.rs"
 
 [dependencies]
+amc-association.workspace = true
 amc-latex.workspace = true
 amc-omr.workspace = true
 amc-project.workspace = true
+amc-report.workspace = true
 amc-scoring.workspace = true
 clap.workspace = true
 serde_json.workspace = true

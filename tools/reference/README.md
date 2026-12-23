@@ -45,6 +45,16 @@ Les sujets `exam` et `odd` ont été écrits pour ces tests.
 perl tools/reference/text.pl crates/amc-txt/tests/fixtures/*.txt
 ```
 
+## Association et export
+
+`students.sh` associe les copies du projet `exam` de `amc-report`, puis exporte ses notes avec plusieurs réglages. Il a besoin d'AMC installé et de la langue `fr_FR.UTF-8`.
+
+```sh
+tools/reference/students.sh
+```
+
+Les étudiants et les notes sont inventés.
+
 ## Origine des données
 
 - `mult-copies/` et les fichiers `options/2011.xml` et `options/1.7.xml` viennent des tests d'AMC (`mult-copies-upgrade` et `upgrade`), sous GPL 2 ou ultérieure. Les références actuelles ont été produites avec la branche `master` d'AMC, version de développement postérieure à 1.7.0.

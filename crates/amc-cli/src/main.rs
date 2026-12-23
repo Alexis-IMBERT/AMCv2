@@ -76,6 +76,52 @@ enum Command {
         #[command(flatten)]
         files: LatexFiles,
     },
+    /// Show the list of students and the columns that can identify them
+    Students {
+        project: PathBuf,
+        #[command(flatten)]
+        options: StudentOptions,
+    },
+    /// Associate the sheets with the students, from the codes on the sheets
+    ///
+    /// Compute the marks first. What was chosen by hand does not change.
+    Associate {
+        project: PathBuf,
+        #[command(flatten)]
+        options: StudentOptions,
+        /// Name of the code, or "<preassoc>" for sheets printed with names
+        #[arg(long)]
+        code: Option<String>,
+    },
+    /// Show the student of each scanned sheet
+    Associations {
+        project: PathBuf,
+        #[command(flatten)]
+        options: StudentOptions,
+    },
+    /// Choose the student of a sheet by hand
+    SetAssociation {
+        project: PathBuf,
+        /// Number of the sheet, such as 12, or 12:3 for a photocopy
+        #[arg(value_parser = sheet)]
+        sheet: (i64, i64),
+        #[command(flatten)]
+        target: Target,
+        #[command(flatten)]
+        options: StudentOptions,
+    },
+    /// Write the marks to a CSV file, with the options of the project
+    Export {
+        project: PathBuf,
+        /// File to write, in the "exports" folder of the project by default
+        #[arg(short, long)]
+        output: Option<PathBuf>,
+        /// Language of the titles, that of the system by default
+        #[arg(long)]
+        language: Option<Language>,
+        #[command(flatten)]
+        options: StudentOptions,
+    },
     /// Draw how a scan is understood, to find out why it is not recognized
     Diagnose {
         project: PathBuf,
@@ -85,6 +131,59 @@ enum Command {
         #[command(flatten)]
         options: CaptureOptions,
     },
+}
+
+/// Settings that replace those of the project.
+#[derive(Args)]
+struct StudentOptions {
+    /// List of students: a CSV file
+    #[arg(long)]
+    list: Option<PathBuf>,
+    /// Column of the list that identifies the students
+    #[arg(long)]
+    key: Option<String>,
+    /// Whether a student can have several sheets
+    #[arg(long)]
+    several_sheets: Option<bool>,
+}
+
+impl StudentOptions {
+    fn settings(self, project: &Project) -> amc_association::Settings {
+        let mut settings = amc_association::Settings::from_project(project);
+        settings.list = self.list.or(settings.list);
+        settings.key = self.key.or(settings.key);
+        settings.several_sheets = self.several_sheets.unwrap_or(settings.several_sheets);
+        settings
+    }
+}
+
+#[derive(Args)]
+#[group(required = true, multiple = false)]
+struct Target {
+    /// Identifier of the student in the list
+    #[arg(long)]
+    student: Option<String>,
+    /// The student is not in the list
+    #[arg(long)]
+    unknown: bool,
+    /// Go back to the automatic association
+    #[arg(long)]
+    automatic: bool,
+}
+
+impl From<Target> for amc_association::Target {
+    fn from(target: Target) -> Self {
+        match target.student {
+            Some(identifier) => Self::Student(identifier),
+            None if target.unknown => Self::Unknown,
+            None => Self::Automatic,
+        }
+    }
+}
+
+fn sheet(text: &str) -> Result<(i64, i64), std::num::ParseIntError> {
+    let (student, copy) = text.split_once(':').unwrap_or((text, "0"));
+    Ok((student.parse()?, copy.parse()?))
 }
 
 #[derive(Args)]
@@ -301,6 +400,57 @@ fn run(command: Command) -> Result<serde_json::Value, Box<dyn std::error::Error>
             serde_json::json!(amc_latex::update_strategy(&project, &settings, log)?)
         }
         Command::ReadLatex { project, files } => files.store(&Project::open(&project)?)?,
+        Command::Students { project, options } => {
+            let settings = options.settings(&Project::open(&project)?);
+            serde_json::json!(amc_association::Students::read(&settings)?)
+        }
+        Command::Associate {
+            project,
+            options,
+            code,
+        } => {
+            let project = Project::open(&project)?;
+            let mut settings = options.settings(&project);
+            if let Some(code) = code {
+                settings.code = Some(amc_association::Code::parse(&code));
+            }
+            serde_json::json!(amc_association::associate(&project, &settings)?)
+        }
+        Command::Associations { project, options } => {
+            let project = Project::open(&project)?;
+            let settings = options.settings(&project);
+            serde_json::json!(amc_association::associations(&project, &settings)?)
+        }
+        Command::SetAssociation {
+            project,
+            sheet,
+            target,
+            options,
+        } => {
+            let project = Project::open(&project)?;
+            let settings = options.settings(&project);
+            amc_association::set_association(&project, &settings, sheet, &target.into())?;
+            serde_json::json!({ "student": sheet.0, "copy": sheet.1 })
+        }
+        Command::Export {
+            project,
+            output,
+            language,
+            options,
+        } => {
+            let project = Project::open(&project)?;
+            let mut settings = amc_report::Settings::from_project(&project)?;
+            settings.students = options.settings(&project);
+            settings.language = match language.unwrap_or_else(Language::of_system) {
+                Language::En => amc_report::Language::English,
+                Language::Fr => amc_report::Language::French,
+            };
+            serde_json::json!(amc_report::export_csv(
+                &project,
+                &settings,
+                output.as_deref()
+            )?)
+        }
         Command::Diagnose {
             project,
             scan,

@@ -8,7 +8,7 @@ use std::{
 use amc_project::{Module, Project};
 use rusqlite::{
     Connection, OptionalExtension, Transaction, TransactionBehavior, params,
-    types::{Value as Sql, ValueRef},
+    types::{FromSql, Value as Sql, ValueRef},
 };
 use serde::Serialize;
 
@@ -280,13 +280,13 @@ impl Marking<'_> {
             )?;
             let rows = statement.query_map(params![student, sheet.student, sheet.copy], |row| {
                 let kind: Option<i64> = row.get(1)?;
-                let external = value(row.get_ref(6)?)?;
+                let external = row.get::<_, Value>(6)?;
                 Ok(Question {
                     id: row.get(0)?,
                     title: text(row.get_ref(4)?)?,
                     multiple: kind == Some(QUESTION_MULTIPLE),
                     simple: kind == Some(QUESTION_SIMPLE),
-                    indicative: value(row.get_ref(2)?)?.is_true(),
+                    indicative: row.get::<_, Value>(2)?.is_true(),
                     default_strategy: text(row.get_ref(5)?)?,
                     strategy: text(row.get_ref(3)?)?,
                     answers: Vec::new(),
@@ -348,7 +348,7 @@ impl Marking<'_> {
                 ZONE_BOX,
                 BOX_ROLE_ANSWER,
             ],
-            |row| value(row.get_ref(0)?),
+            |row| row.get::<_, Value>(0),
         )?;
         let mut result = String::new();
         for character in characters {
@@ -473,18 +473,6 @@ fn to_sql(value: &Value) -> Sql {
     }
 }
 
-/// Reads a column as Perl does. Strategies such as `2` are stored as integers.
-fn value(column: ValueRef) -> rusqlite::Result<Value> {
-    Ok(match column {
-        ValueRef::Null => Value::Undef,
-        ValueRef::Integer(number) => Value::Integer(number.into()),
-        ValueRef::Real(number) => Value::Number(number),
-        ValueRef::Text(bytes) | ValueRef::Blob(bytes) => {
-            Value::Text(String::from_utf8_lossy(bytes).into_owned())
-        }
-    })
-}
-
 fn text(column: ValueRef) -> rusqlite::Result<String> {
-    Ok(value(column)?.to_string())
+    Ok(Value::column_result(column)?.to_string())
 }

@@ -12,6 +12,9 @@ use crate::{
     values::{Values, is_true},
 };
 
+/// Files that can include one another. More is a mistake of the source.
+const MAXIMUM_DEPTH: usize = 50;
+
 const OPTIONS: [&str; 46] = [
     "Title",
     "Presentation",
@@ -348,6 +351,10 @@ impl Reader {
         let path = folder.unwrap_or(Path::new("")).join(name);
         if !path.is_file() {
             self.mistake(MistakeKind::MissingFile(path));
+            return Ok(());
+        }
+        if self.files.len() >= MAXIMUM_DEPTH {
+            self.mistake(MistakeKind::IncludeDepth(path));
             return Ok(());
         }
         let same = |file: &PathBuf| {
