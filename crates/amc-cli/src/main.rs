@@ -160,6 +160,49 @@ enum Command {
         #[command(flatten)]
         options: StudentOptions,
     },
+    /// Write the sheets without the name of the student, in the folder anonymous
+    ///
+    /// This is for the questions without boxes: fill external.csv with their
+    /// scores, then read it with the command external.
+    Anonymize {
+        project: PathBuf,
+        /// Sheets, such as 12, or 12:3 for a photocopy. All by default
+        #[arg(long = "sheet", value_parser = sheet)]
+        sheets: Vec<(i64, i64)>,
+        /// Model of the identifiers: l is a letter, d a digit, e a digit other
+        /// than 0, s and n a letter and a digit to check the others
+        #[arg(long, default_value = "edddds")]
+        model: String,
+        /// Text at the top of the pages
+        #[arg(long, default_value = "%(aID)")]
+        header: String,
+        /// Write the text on the first page only
+        #[arg(long)]
+        first_page: bool,
+        /// Also write the sheets with a scan that is not located, where the
+        /// name may be visible
+        #[arg(long)]
+        unlocated: bool,
+        /// What to do with the files that are already there. Those in which
+        /// somebody wrote are only replaced with "replace"
+        #[arg(long, default_value = "update")]
+        existing: Existing,
+        #[command(flatten)]
+        options: StudentOptions,
+    },
+    /// Read the scores of the questions without boxes, then compute the marks
+    External {
+        project: PathBuf,
+        /// CSV file with a column aID and a column for each question
+        #[arg(required_unless_present = "delete")]
+        scores: Option<PathBuf>,
+        /// Replace the scores that were read before
+        #[arg(long, conflicts_with = "delete")]
+        replace: bool,
+        /// Delete all these scores instead
+        #[arg(long, conflicts_with = "scores")]
+        delete: bool,
+    },
     /// Print the sheets of the subject one by one
     ///
     /// Files made for given students can then be sent with mail --subjects.
@@ -715,7 +758,7 @@ fn run(command: Command) -> Result<serde_json::Value, Box<dyn std::error::Error>
             let gathered = amc_scoring::gather(&project, &settings, replace)?;
             // The marks stay as they are if nothing changed.
             let marks = if gathered.changed() {
-                Some(amc_scoring::mark(&project, &settings)?)
+                Some(mark_again(&project, &settings)?)
             } else {
                 None
             };
@@ -844,6 +887,61 @@ fn run(command: Command) -> Result<serde_json::Value, Box<dyn std::error::Error>
                 sheets
             )?)
         }
+        Command::Anonymize {
+            project,
+            sheets,
+            model,
+            header,
+            first_page,
+            unlocated,
+            existing,
+            options,
+        } => {
+            let project = Project::open(&project)?;
+            let mut settings = amc_report::Settings::from_project(&project)?;
+            settings.students = options.settings(&project);
+            let annotation = amc_report::Annotation::from_project(&project, settings.language)?;
+            let anonymity = amc_report::Anonymity {
+                model,
+                header,
+                all_pages: !first_page,
+                unlocated,
+                existing: existing.into(),
+            };
+            let sheets = (!sheets.is_empty()).then_some(sheets.as_slice());
+            serde_json::json!(amc_report::anonymize(
+                &project,
+                &settings,
+                &annotation,
+                &anonymity,
+                sheets
+            )?)
+        }
+        Command::External {
+            project,
+            scores,
+            replace,
+            delete: _,
+        } => {
+            let project = Project::open(&project)?;
+            let settings = amc_scoring::Settings::from_options(project.options())?;
+            let (mut result, changed) = match scores {
+                Some(scores) => {
+                    let external = amc_report::read_external(&project, &scores, replace)?;
+                    let changed = external.scores > 0;
+                    (serde_json::json!({ "external": external }), changed)
+                }
+                None => {
+                    let deleted = amc_report::forget_external(&project)?;
+                    (serde_json::json!({ "deleted": deleted }), deleted > 0)
+                }
+            };
+            if changed {
+                let marks = mark_again(&project, &settings)?;
+                result["marks"] = serde_json::json!(marks);
+            }
+            result
+        }
         Command::Print(options) => serde_json::json!(options.run()?),
         Command::Printers => serde_json::json!(amc_report::printers()?),
         Command::Mail(options) => serde_json::json!(options.run()?),
@@ -859,6 +957,17 @@ fn run(command: Command) -> Result<serde_json::Value, Box<dyn std::error::Error>
             image.save_with_format(&output, amc_omr::ImageFormat::Png)?;
             serde_json::json!({ "image": output })
         }
+    })
+}
+
+/// Computes the marks after a change that is already stored. Doing the same
+/// change again would not compute them.
+fn mark_again(
+    project: &Project,
+    settings: &amc_scoring::Settings,
+) -> Result<amc_scoring::Report, String> {
+    amc_scoring::mark(project, settings).map_err(|error| {
+        format!("the change is stored, but not the marks: use the command mark ({error})")
     })
 }
 

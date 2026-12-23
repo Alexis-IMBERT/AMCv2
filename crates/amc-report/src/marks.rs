@@ -57,14 +57,10 @@ impl Marks {
         let key = settings.students.key.clone().or(stored.key.clone());
         let key = key.unwrap_or_default();
         let fake = variable(&scoring, "fake")?.is_true();
-        let corrected = (!with_corrected)
-            .then(|| -> Result<_> {
-                Ok((
-                    variable(&scoring, "postcorrect_student")?.number(),
-                    variable(&scoring, "postcorrect_copy")?.number(),
-                ))
-            })
-            .transpose()?;
+        let corrected = match with_corrected {
+            true => None,
+            false => corrected(&scoring)?,
+        };
 
         let mut creations = creations(project)?;
         let mut rows = Vec::new();
@@ -78,7 +74,7 @@ impl Marks {
         while let Some(mark) = marks.next()? {
             marked = true;
             let sheet: (i64, i64) = (mark.get(0)?, mark.get(1)?);
-            if corrected == Some((sheet.0 as f64, sheet.1 as f64)) {
+            if corrected == Some(sheet) {
                 continue;
             }
             let identifier = stored.identifier(sheet);
@@ -140,6 +136,21 @@ impl Marks {
 }
 
 impl Row {
+    /// Sheet without a mark.
+    pub fn unmarked(sheet: (i64, i64)) -> Self {
+        Self {
+            sheet: Some(sheet),
+            key: None,
+            name: "?".into(),
+            student: None,
+            version: None,
+            mark: Value::Undef,
+            total: Value::Undef,
+            maximum: Value::Undef,
+            creation: Value::Undef,
+        }
+    }
+
     /// Value of a column chosen by the user.
     pub fn column(&self, name: &str) -> String {
         let number = |number: Option<i64>| number.map(|n| n.to_string()).unwrap_or_default();
@@ -175,15 +186,10 @@ impl Row {
     #[cfg(test)]
     pub fn test(sheet: (i64, i64)) -> Self {
         Self {
-            sheet: Some(sheet),
-            key: None,
-            name: "?".into(),
-            student: None,
-            version: None,
             mark: Value::Number(12.34),
             total: Value::Number(6.17),
             maximum: Value::Integer(10),
-            creation: Value::Undef,
+            ..Self::unmarked(sheet)
         }
     }
 
@@ -216,6 +222,15 @@ impl Thresholds {
             },
         })
     }
+}
+
+/// The sheet with the correct answers, if the teacher filled one.
+pub fn corrected(scoring: &Connection) -> Result<Option<(i64, i64)>> {
+    let student = variable(scoring, "postcorrect_student")?;
+    let copy = variable(scoring, "postcorrect_copy")?;
+    // Without such a sheet, the variable is empty or missing.
+    let sheet = (student.number() as i64, copy.number() as i64);
+    Ok((sheet.0 > 0).then_some(sheet))
 }
 
 fn creations(project: &Project) -> Result<HashMap<(i64, i64), Value>> {

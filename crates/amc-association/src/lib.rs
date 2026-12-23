@@ -5,7 +5,7 @@
 //! by hand.
 
 mod associate;
-mod csv;
+pub mod csv;
 mod error;
 mod settings;
 mod students;

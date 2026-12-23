@@ -80,6 +80,24 @@ impl Matrix {
         }
     }
 
+    /// Image of a point.
+    pub fn apply(&self, (x, y): (f64, f64)) -> (f64, f64) {
+        (
+            self.a * x + self.b * y + self.e,
+            self.c * x + self.d * y + self.f,
+        )
+    }
+
+    /// Point with a given image.
+    pub fn invert(&self, (x, y): (f64, f64)) -> (f64, f64) {
+        let (x, y) = (x - self.e, y - self.f);
+        let determinant = self.determinant();
+        (
+            (self.d * x - self.b * y) / determinant,
+            (self.a * y - self.c * x) / determinant,
+        )
+    }
+
     fn determinant(&self) -> f64 {
         self.a * self.d - self.b * self.c
     }
@@ -142,5 +160,7 @@ mod tests {
         let x = inside(&turned, Side::Left);
         assert!((0.24 * x + 0.01 * 1000.0 - 20.0 - 10.0).abs() < 1e-9);
         assert_eq!(Matrix::new([0.0; 6]), None);
+        let (x, y) = turned.invert(turned.apply((300.0, 500.0)));
+        assert!((x - 300.0).abs() < 1e-9 && (y - 500.0).abs() < 1e-9);
     }
 }

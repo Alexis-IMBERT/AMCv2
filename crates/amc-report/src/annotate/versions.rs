@@ -107,7 +107,7 @@ fn read(path: &Path) -> rusqlite::Result<Stored> {
 
 /// Whether the content is wrong, unlike when another program uses the file. The
 /// table is missing in an empty file, which has no error code of its own.
-fn is_damaged(error: &rusqlite::Error) -> bool {
+pub(super) fn is_damaged(error: &rusqlite::Error) -> bool {
     match error.sqlite_error_code() {
         Some(code) => matches!(
             code,

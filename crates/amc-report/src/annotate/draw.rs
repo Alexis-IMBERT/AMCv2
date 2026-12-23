@@ -2,7 +2,9 @@
 
 use std::{io::Cursor, path::Path, sync::Arc};
 
-use image::{DynamicImage, ImageFormat, codecs::jpeg::JpegEncoder, imageops::FilterType};
+use image::{
+    DynamicImage, GenericImage, ImageFormat, Rgba, codecs::jpeg::JpegEncoder, imageops::FilterType,
+};
 use krilla::{
     Document, SerializeSettings,
     configure::{ConfigurationBuilder, PdfVersion},
@@ -82,7 +84,9 @@ pub enum Missing {
 }
 
 impl Artist<'_> {
-    pub fn document(&self, title: String, description: String) -> Document {
+    /// `about` is the title and the description. By default, the file says
+    /// nothing about itself.
+    pub fn document(&self, about: Option<(String, String)>) -> Document {
         let sources = [&self.subject, &self.solution];
         let recent = sources.into_iter().flatten().any(|source| source.recent);
         let version = if recent {
@@ -97,6 +101,9 @@ impl Artist<'_> {
             enable_tagging: false,
             ..Default::default()
         });
+        let Some((title, description)) = about else {
+            return document;
+        };
         let creator = concat!("AMCv2 ", env!("CARGO_PKG_VERSION"));
         let mut metadata = Metadata::new().title(title).creator(creator.into());
         if !description.is_empty() {
@@ -106,12 +113,21 @@ impl Artist<'_> {
         document
     }
 
-    /// Reads a scan and makes it smaller.
-    pub fn scan(&self, path: &Path) -> Result<Scan, String> {
-        let image = amc_omr::open_scan(path)?;
+    /// Reads a scan and makes it smaller. What is hidden is not in the result.
+    pub fn scan(
+        &self,
+        path: &Path,
+        hidden: &[Area],
+        position: Option<Matrix>,
+    ) -> Result<Scan, String> {
+        let mut image = amc_omr::open_scan(path)?;
         let (width, height) = (image.width(), image.height());
         if width == 0 || height == 0 {
             return Err("the image is empty".into());
+        }
+        for area in hidden {
+            let position = position.unwrap_or_else(|| self.position(width.into(), height.into()));
+            hide(&mut image, area, position);
         }
         let ratio = |largest: Option<u32>, side: u32| {
             largest.map_or(1.0, |largest| f64::from(largest) / f64::from(side))
@@ -133,7 +149,8 @@ impl Artist<'_> {
         }
         .map_err(|error| error.to_string())?;
         // A scan in black and white is often smaller as it is.
-        let smaller = std::fs::read(path).ok().filter(|original| {
+        let original = std::fs::read(path).ok().filter(|_| hidden.is_empty());
+        let smaller = original.filter(|original| {
             original.len() <= file.len()
                 && image::guess_format(original).is_ok_and(|format| format == ImageFormat::Png)
         });
@@ -147,6 +164,11 @@ impl Artist<'_> {
             width: width.into(),
             height: height.into(),
         })
+    }
+
+    /// Position of the subject on a scan that is not located.
+    fn position(&self, width: f64, height: f64) -> Matrix {
+        Matrix::scale(width / self.paper.width, height / self.paper.height)
     }
 
     /// Adds a page to a document. `header` is for a page without its own.
@@ -193,10 +215,7 @@ impl Artist<'_> {
             let position = match &page.background {
                 Background::Scan(_, Some(position)) => *position,
                 // The page was filled by hand: the scan is not located.
-                _ => Matrix::scale(
-                    scan.width / self.paper.width,
-                    scan.height / self.paper.height,
-                ),
+                _ => self.position(scan.width, scan.height),
             };
             matrix = position.scaled(factor);
         }
@@ -349,6 +368,46 @@ impl Artist<'_> {
             return Err(Missing::Font);
         }
         Ok(block)
+    }
+}
+
+/// Replaces a part of a scan with a crossed white rectangle.
+fn hide(image: &mut DynamicImage, area: &Area, position: Matrix) {
+    let line = 1.5 * position.unit();
+    let (width, height) = (area.width(), area.height());
+    let corners = [
+        (area.left - line, area.top - line),
+        (area.right + line, area.top - line),
+        (area.left - line, area.bottom + line),
+        (area.right + line, area.bottom + line),
+    ]
+    .map(|corner| position.apply(corner));
+    // Pixels between the smallest and the largest coordinates.
+    let range = |coordinates: [f64; 4], size: u32| {
+        let first = coordinates.into_iter().fold(f64::INFINITY, f64::min);
+        let last = coordinates.into_iter().fold(0.0, f64::max);
+        first.floor() as u32..(last.ceil() as u32).min(size)
+    };
+    let columns = range(corners.map(|corner| corner.0), image.width());
+    let rows = range(corners.map(|corner| corner.1), image.height());
+    for row in rows {
+        for column in columns.clone() {
+            let (x, y) = position.invert((f64::from(column) + 0.5, f64::from(row) + 0.5));
+            let (x, y) = (x - area.left, y - area.top);
+            let outside = (-x).max(x - width).max(-y).max(y - height);
+            if outside > line {
+                continue;
+            }
+            let diagonal = |y: f64| (x * height - y * width).abs() / width.hypot(height);
+            let level = if outside > -line {
+                0
+            } else if diagonal(y).min(diagonal(height - y)) < line {
+                128
+            } else {
+                255
+            };
+            image.put_pixel(column, row, Rgba([level, level, level, 255]));
+        }
     }
 }
 

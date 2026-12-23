@@ -138,6 +138,7 @@ dependencies = [
  "krilla",
  "lettre",
  "lopdf",
+ "md-5",
  "parley",
  "rayon",
  "regex",

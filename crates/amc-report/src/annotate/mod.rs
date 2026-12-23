@@ -1,8 +1,10 @@
 //! Sheets of the students with their scores, in PDF files.
 
+mod anonymous;
 mod color;
 mod draw;
 pub(crate) mod files;
+mod fingerprints;
 mod geometry;
 mod plan;
 mod settings;
@@ -16,6 +18,7 @@ use amc_project::Project;
 use rayon::prelude::*;
 use serde::Serialize;
 
+pub use anonymous::{Anonymity, Anonymized, anonymize};
 pub use color::Color;
 pub use settings::{Annotation, Existing, Font, Position, ScanFormat, Shape, Symbol, Symbols};
 
@@ -67,6 +70,9 @@ pub enum State {
     Unchanged,
     /// There is no page to write.
     Empty,
+    /// Not written, because the name could be visible on an anonymous sheet:
+    /// see [`ProblemKind::UnlocatedPage`].
+    Withheld,
     /// See [`ProblemKind::NotWritten`].
     Failed,
 }
@@ -93,6 +99,18 @@ pub enum ProblemKind {
     UnsupportedText { text: String, reason: String },
     /// The individual solution was not made.
     MissingSolution,
+    /// The subject has no area for the name: nothing is hidden on an anonymous
+    /// sheet.
+    NothingHidden,
+    /// The scan is not located: what is hidden on an anonymous sheet may not be
+    /// at the right place. The sheet is not written, unless this is asked for.
+    UnlocatedPage { page: i64 },
+    /// There is no scan, and the subject has the name of the student. The page
+    /// is left out of an anonymous sheet.
+    NamedPage { page: i64 },
+    /// The pages or the subject changed, but somebody wrote in the anonymous
+    /// sheet, which is left as it is.
+    ModifiedFile,
     /// The file could not be written. The others are.
     NotWritten { reason: String },
 }
@@ -124,15 +142,9 @@ pub fn annotate(
         return Err(Error::NoSheets);
     }
 
-    let source = |option, default| {
-        let path = project.options().text(option);
-        let path = path.filter(|path| !path.is_empty()).unwrap_or(default);
-        let path = project.shortcuts().resolve(path);
-        Source::open(&path).map_err(|reason| Error::Read { path, reason })
-    };
-    let subject = source("doc_question", "DOC-sujet.pdf")?;
+    let subject = subject(project)?;
     let solution = if annotation.solution {
-        source("doc_indiv_solution", "DOC-indiv-solution.pdf")?
+        source(project, "doc_indiv_solution", "DOC-indiv-solution.pdf")?
     } else {
         None
     };
@@ -149,7 +161,7 @@ pub fn annotate(
     };
 
     let directory = files::directory(project);
-    let mut files = files::Files::open(project, &directory, reader.topics.version.clone())?;
+    let files = files::Files::annotated(project, &directory, reader.topics.version.clone())?;
     let mut result = Annotated {
         sheets: Vec::new(),
         problems: Vec::new(),
@@ -193,7 +205,7 @@ pub fn annotate(
             if annotation.solution && !drawn.solution {
                 problems.push(ProblemKind::MissingSolution);
             }
-            let pages = reader.pages(row, &mut problems)?;
+            let pages = reader.pages(row, None, &mut problems)?;
             result
                 .problems
                 .extend(problems.into_iter().map(|kind| Problem {
@@ -220,7 +232,7 @@ pub fn annotate(
     if annotation.single_file {
         let file = result.sheets.first().map(|sheet| sheet.file.clone());
         if let Some(file) = file {
-            let mut document = artist.document(title, String::new());
+            let mut document = artist.document(Some((title, String::new())));
             let mut writer = Writer::new();
             let mut empty = true;
             for work in &works {
@@ -240,6 +252,19 @@ pub fn annotate(
         return Ok(result);
     }
 
+    let about = |row: &Row| Some((title.clone(), description(row)));
+    write_files(&artist, files, &works, about, &mut result)?;
+    Ok(result)
+}
+
+/// Writes the file of each sheet, and registers it.
+fn write_files(
+    artist: &Artist,
+    mut files: files::Files,
+    works: &[Work],
+    about: impl Fn(&Row) -> Option<(String, String)> + Sync,
+    result: &mut Annotated,
+) -> Result<()> {
     let targets: std::collections::HashMap<_, _> = result
         .sheets
         .iter()
@@ -250,8 +275,8 @@ pub fn annotate(
         .par_iter()
         .map_init(Writer::new, |writer, work| {
             let mut write = || -> Result<_> {
-                let mut document = artist.document(title.clone(), description(work.row));
-                let (pages, problems) = draw_sheet(&artist, work, &mut document, writer)?;
+                let mut document = artist.document(about(work.row));
+                let (pages, problems) = draw_sheet(artist, work, &mut document, writer)?;
                 if pages > 0 {
                     output::write(&targets[&work.sheet], &finish(document)?)?;
                 }
@@ -295,7 +320,7 @@ pub fn annotate(
         return Err(error);
     }
     result.former_files = files.store(&result.sheets)?;
-    Ok(result)
+    Ok(())
 }
 
 /// Adds the pages of a sheet to a document. Returns their number.
@@ -317,7 +342,7 @@ fn draw_sheet(
             });
         };
         let scan = match &page.background {
-            Background::Scan(file, _) => match artist.scan(file) {
+            Background::Scan(file, position) => match artist.scan(file, &page.hidden, *position) {
                 Ok(scan) => Some(scan),
                 Err(reason) => {
                     problem(ProblemKind::UnreadableScan {
@@ -338,6 +363,18 @@ fn draw_sheet(
         }
     }
     Ok((count, problems))
+}
+
+fn subject(project: &Project) -> Result<Option<Source>> {
+    source(project, "doc_question", "DOC-sujet.pdf")
+}
+
+/// Opens a PDF file of the project, if it was made.
+fn source(project: &Project, option: &str, default: &str) -> Result<Option<Source>> {
+    let path = project.options().text(option);
+    let path = path.filter(|path| !path.is_empty()).unwrap_or(default);
+    let path = project.shortcuts().resolve(path);
+    Source::open(&path).map_err(|reason| Error::Read { path, reason })
 }
 
 fn finish(document: krilla::Document) -> Result<Vec<u8>> {
