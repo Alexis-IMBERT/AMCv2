@@ -5,14 +5,19 @@
 //! crate checks these files and stores them in the databases of the project.
 
 mod check;
+mod compile;
 mod defects;
 mod error;
 mod files;
+mod paths;
 mod positions;
+mod prepare;
 mod strategy;
 
 pub use check::{Mistake, check};
+pub use compile::{Document, Engine};
 pub use defects::{Defect, Page, defects};
 pub use error::{Error, Result};
 pub use positions::{Layout, store_characters, store_corrected_pages, store_layout};
+pub use prepare::{Prepared, Settings, prepare, update_strategy};
 pub use strategy::{Strategy, store_strategy};

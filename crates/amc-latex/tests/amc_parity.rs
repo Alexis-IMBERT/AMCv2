@@ -1,88 +1,21 @@
 //! Compares the databases with those that AMC fills from the same files.
 //! See `tools/reference`.
 
-use std::path::{Path, PathBuf};
+mod common;
 
 use amc_latex::{
     Defect, Error, Mistake, Page, check, store_characters, store_corrected_pages, store_layout,
     store_strategy,
 };
-use amc_project::{Module, Project};
-use rusqlite::types::ValueRef;
-use serde_json::{Value as Json, json};
+use amc_project::Project;
+use common::{case, compare, rows};
 use tempfile::TempDir;
-
-fn case(name: &str) -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("tests/fixtures")
-        .join(name)
-}
 
 fn project() -> (TempDir, Project) {
     let directory = tempfile::tempdir().unwrap();
     std::fs::write(directory.path().join("options.xml"), "<project/>").unwrap();
     let project = Project::open(directory.path()).unwrap();
     (directory, project)
-}
-
-fn rows(project: &Project, table: &str) -> Vec<Vec<Json>> {
-    let module = Module::ALL
-        .into_iter()
-        .find(|module| table.starts_with(module.name()))
-        .unwrap();
-    let db = project.current(module).unwrap();
-    let mut statement = db.prepare(&format!("SELECT * FROM {table}")).unwrap();
-    let columns = statement.column_count();
-    let rows = statement.query_map([], |row| {
-        (0..columns)
-            .map(|column| {
-                Ok(match row.get_ref(column)? {
-                    ValueRef::Integer(value) => json!(value),
-                    ValueRef::Real(value) => json!(value),
-                    ValueRef::Text(value) => json!(String::from_utf8_lossy(value)),
-                    _ => Json::Null,
-                })
-            })
-            .collect()
-    });
-    rows.unwrap().collect::<Result<_, _>>().unwrap()
-}
-
-/// AMC writes numbers with 15 digits.
-fn same(a: &Json, b: &Json) -> bool {
-    match (a.as_f64(), b.as_f64()) {
-        (Some(a), Some(b)) => (a - b).abs() <= 1e-9 * a.abs().max(1.0),
-        _ => a == b,
-    }
-}
-
-fn compare(project: &Project, case: &Path) {
-    let expected = std::fs::read_to_string(case.join("expected.json")).unwrap();
-    let expected: serde_json::Map<String, Json> = serde_json::from_str(&expected).unwrap();
-    assert!(expected.len() > 10);
-    for (table, expected) in expected {
-        let mut expected: Vec<Vec<Json>> = serde_json::from_value(expected).unwrap();
-        let mut found = rows(project, &table);
-        for rows in [&mut expected, &mut found] {
-            // The date of the preparation.
-            rows.retain(|row| row[0] != "extracted");
-            // The order has no meaning.
-            rows.sort_by_key(|row| {
-                row.iter()
-                    .filter(|value| !value.is_f64())
-                    .map(Json::to_string)
-                    .collect::<Vec<_>>()
-            });
-        }
-        assert_eq!(expected.len(), found.len(), "{table}");
-        for (expected, found) in expected.iter().zip(&found) {
-            let equal = expected.iter().zip(found).all(|(a, b)| same(a, b));
-            assert!(
-                equal && expected.len() == found.len(),
-                "{table}: {expected:?}, not {found:?}"
-            );
-        }
-    }
 }
 
 #[test]
@@ -176,6 +109,28 @@ fn mistakes(messages: &[&str]) -> Vec<Mistake> {
         .collect();
     std::fs::write(&path, content).unwrap();
     check(&path).unwrap()
+}
+
+#[test]
+fn reads_percent_signs() {
+    let (directory, project) = project();
+    let path = directory.path().join("strategy.amc");
+    let messages = r"\message{BDS=b=1\%}
+        \message{ETU=1}
+        \message{B=min=5\%}
+        \message{Q=1}
+        \message{B=b=10\%2}
+        \message{REP=1:B}
+        \message{B=m=3\%2}
+        \message{FQ}";
+    std::fs::write(&path, messages).unwrap();
+    store_strategy(&project, &path).unwrap();
+    let strategy = |table| rows(&project, table)[0].last().unwrap().clone();
+    assert_eq!(strategy("scoring_question"), "b=10%2");
+    assert_eq!(strategy("scoring_answer"), ",m=3%2");
+    assert_eq!(strategy("scoring_main"), "min=5%");
+    // As in AMC.
+    assert_eq!(strategy("scoring_default"), r"b=1\%");
 }
 
 #[test]

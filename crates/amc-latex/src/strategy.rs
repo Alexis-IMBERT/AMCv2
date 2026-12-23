@@ -7,7 +7,8 @@ use rusqlite::{OptionalExtension, Transaction, params};
 use serde::Serialize;
 
 use crate::{
-    Result,
+    Error, Result,
+    check::find_mistakes,
     files::{self, Message, annotations_outdated, now, update},
 };
 
@@ -26,24 +27,34 @@ struct Question {
 }
 
 /// Replaces the questions and the strategies of a project with those of a
-/// `.amc` file, written by LaTeX for this purpose.
+/// `.amc` file, written by LaTeX for this purpose. They must have no mistake.
 pub fn store_strategy(project: &Project, path: &Path) -> Result<Strategy> {
     let messages = files::messages(&files::read(path)?)?;
+    let mistakes = find_mistakes(&messages);
+    if !mistakes.is_empty() {
+        return Err(Error::Mistakes(mistakes));
+    }
     update(project, Module::Scoring, &[Module::Capture], |db| {
-        db.execute_batch(
-            "DELETE FROM scoring_variables WHERE name!='version';
-             UPDATE scoring_default SET strategy='';
-             DELETE FROM scoring_title;
-             DELETE FROM scoring_main;
-             DELETE FROM scoring_question;
-             DELETE FROM scoring_answer;
-             DELETE FROM scoring_alias;",
-        )?;
+        clear(db)?;
         let result = store(db, &messages)?;
         variable(db, "extracted", &now().to_string())?;
         annotations_outdated(db)?;
         Ok(result)
     })
+}
+
+/// Erases the questions and the strategies.
+pub(crate) fn clear(db: &Transaction) -> Result<()> {
+    db.execute_batch(
+        "DELETE FROM scoring_variables WHERE name!='version';
+         UPDATE scoring_default SET strategy='';
+         DELETE FROM scoring_title;
+         DELETE FROM scoring_main;
+         DELETE FROM scoring_question;
+         DELETE FROM scoring_answer;
+         DELETE FROM scoring_alias;",
+    )?;
+    Ok(())
 }
 
 fn variable(db: &Transaction, name: &str, value: &str) -> Result<()> {

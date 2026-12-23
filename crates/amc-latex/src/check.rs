@@ -89,7 +89,7 @@ pub fn check(path: &Path) -> Result<Vec<Mistake>> {
     Ok(find_mistakes(&files::messages(&files::read(path)?)?))
 }
 
-fn find_mistakes(messages: &[Message]) -> Vec<Mistake> {
+pub(crate) fn find_mistakes(messages: &[Message]) -> Vec<Mistake> {
     let mut mistakes = Vec::new();
     let mut names: HashMap<i64, &str> = HashMap::new();
     let mut sheet = Sheet::default();

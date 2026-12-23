@@ -161,19 +161,26 @@ fn page(row: &rusqlite::Row, column: usize) -> rusqlite::Result<Page> {
 
 /// Compares all the pages with the last one.
 fn different_positions(db: &Connection) -> Result<Option<Defect>> {
-    let digits = "SELECT a.student,a.page,b.student,b.page \
-         FROM (SELECT * FROM (SELECT * FROM layout_digit ORDER BY student DESC,page DESC) \
-               GROUP BY numberid,digitid) AS a, layout_digit AS b \
-         ON a.digitid=b.digitid AND a.numberid=b.numberid \
+    let last = "ROW_NUMBER() OVER (PARTITION BY %KEY ORDER BY student DESC,page DESC) AS rank";
+    let digits = format!(
+        "SELECT a.student,a.page,b.student,b.page \
+         FROM (SELECT *,{} FROM layout_digit) AS a, layout_digit AS b \
+         ON a.rank=1 AND a.digitid=b.digitid AND a.numberid=b.numberid \
             AND (abs(a.xmin-b.xmin)>?1 OR abs(a.xmax-b.xmax)>?1 \
-                 OR abs(a.ymin-b.ymin)>?1 OR abs(a.ymax-b.ymax)>?1) LIMIT 1";
-    let marks = "SELECT a.student,a.page,b.student,b.page \
-         FROM (SELECT * FROM (SELECT * FROM layout_mark ORDER BY student DESC,page DESC) \
-               GROUP BY corner) AS a, layout_mark AS b \
-         ON a.corner=b.corner AND (abs(a.x-b.x)>?1 OR abs(a.y-b.y)>?1) LIMIT 1";
+                 OR abs(a.ymin-b.ymin)>?1 OR abs(a.ymax-b.ymax)>?1) \
+         ORDER BY b.student,b.page LIMIT 1",
+        last.replace("%KEY", "numberid,digitid")
+    );
+    let marks = format!(
+        "SELECT a.student,a.page,b.student,b.page \
+         FROM (SELECT *,{} FROM layout_mark) AS a, layout_mark AS b \
+         ON a.rank=1 AND a.corner=b.corner AND (abs(a.x-b.x)>?1 OR abs(a.y-b.y)>?1) \
+         ORDER BY b.student,b.page LIMIT 1",
+        last.replace("%KEY", "corner")
+    );
     for sql in [digits, marks] {
         let defect = db
-            .query_row(sql, [TOLERANCE], |row| {
+            .query_row(&sql, [TOLERANCE], |row| {
                 Ok(Defect::DifferentPositions {
                     first: page(row, 0)?,
                     second: page(row, 2)?,
