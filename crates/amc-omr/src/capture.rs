@@ -63,7 +63,11 @@ pub fn capture(project: &Project, settings: &Settings, scans: &[PathBuf]) -> Res
         plan = if layout.needs_grouping()? {
             group(&scans, &layout, settings, &mut store)?
         } else {
-            let first = settings.first_copy;
+            let first = match settings.first_copy {
+                // Until the codes are read, each scan is alone.
+                None if layout.has_page_codes()? => Some(store.highest_copy()? + 1),
+                first => first,
+            };
             let copies = (0..scans.len()).map(|i| first.map(|first| first + i as i64));
             Plan {
                 copies: copies.collect(),

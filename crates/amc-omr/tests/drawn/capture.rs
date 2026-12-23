@@ -231,6 +231,36 @@ fn groups_the_pages_of_photocopies() {
     );
 }
 
+/// The pages are together only once their codes are read.
+#[test]
+fn separates_the_pages_that_have_a_code() {
+    let exam = Exam::new();
+    let layout = Connection::open(exam.path("data/layout.sqlite")).unwrap();
+    let sql = "INSERT INTO layout_variables VALUES ('build:multi','id')";
+    layout.execute(sql, []).unwrap();
+    let settings = photocopies(Grouping::Strict);
+    let scans = exam.scans(&[(1, 1), (1, 2), (1, 1), (2, 1)]);
+    let readings = exam.capture(&settings, &scans).unwrap();
+    let expected = [(1, 1, 1), (1, 2, 2), (1, 1, 3), (2, 1, 4)];
+    assert_eq!(numbers(&readings), expected);
+
+    // The image of a page that has another number now is kept.
+    let capture = Connection::open(exam.path("data/capture.sqlite")).unwrap();
+    let image = "SELECT layout_image FROM capture_page WHERE student=2 ORDER BY copy";
+    let moved = "UPDATE capture_page SET copy=1 WHERE student=2";
+    capture.execute(moved, []).unwrap();
+    let settings = Settings {
+        first_copy: Some(4),
+        ..settings
+    };
+    let scan = exam.scan("later.png", (2, 1), 2);
+    exam.capture(&settings, &[scan]).unwrap();
+    let mut statement = capture.prepare(image).unwrap();
+    let images = statement.query_map([], |row| row.get(0)).unwrap();
+    let images: Vec<String> = images.collect::<Result<_, _>>().unwrap();
+    assert_eq!(images, ["page-2-1-4.jpg", "page-2-1-4_2.jpg"]);
+}
+
 #[test]
 fn numbers_photocopies_after_their_file() {
     let exam = Exam::new();

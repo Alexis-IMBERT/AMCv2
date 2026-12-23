@@ -22,6 +22,15 @@ enum Command {
     Upgrade { project: PathBuf },
     /// Compute the marks, with the options of the project
     Mark { project: PathBuf },
+    /// Bring together the pages that have the same code, then compute the marks
+    ///
+    /// This is for subjects with a code on each page (`\\AMCcodeGrid[multi]`).
+    Gather {
+        project: PathBuf,
+        /// If a page was scanned again with the same code, delete the former one
+        #[arg(long)]
+        replace: bool,
+    },
     /// Read scans, one page per file, with the options of the project
     ///
     /// Files that are upside down are turned: work on copies.
@@ -699,6 +708,18 @@ fn run(command: Command) -> Result<serde_json::Value, Box<dyn std::error::Error>
             let project = Project::open(&project)?;
             let settings = amc_scoring::Settings::from_options(project.options())?;
             serde_json::json!(amc_scoring::mark(&project, &settings)?)
+        }
+        Command::Gather { project, replace } => {
+            let project = Project::open(&project)?;
+            let settings = amc_scoring::Settings::from_options(project.options())?;
+            let gathered = amc_scoring::gather(&project, &settings, replace)?;
+            // The marks stay as they are if nothing changed.
+            let marks = if gathered.changed() {
+                Some(amc_scoring::mark(&project, &settings)?)
+            } else {
+                None
+            };
+            serde_json::json!({ "gathered": gathered, "marks": marks })
         }
         Command::Capture {
             project,

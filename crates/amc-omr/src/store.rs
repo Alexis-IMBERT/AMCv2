@@ -78,6 +78,11 @@ impl<'a> Store<'a> {
         )?)
     }
 
+    pub fn highest_copy(&self) -> Result<i64> {
+        let sql = "SELECT IFNULL(MAX(copy),0) FROM capture_page";
+        Ok(self.db.query_row(sql, [], |row| row.get(0))?)
+    }
+
     pub fn write<T>(&mut self, action: impl FnOnce(&Writer) -> Result<T>) -> Result<T> {
         let transaction = self
             .db
@@ -148,7 +153,13 @@ impl Writer<'_> {
         } else {
             String::new()
         };
-        let report = format!("page-{student}-{page}{suffix}.jpg");
+        // A page that has another number now can still use this image.
+        let report = self.free_name(
+            &format!("page-{student}-{page}{suffix}"),
+            "SELECT EXISTS(SELECT 1 FROM capture_page WHERE layout_image=?1 \
+             AND NOT (student=?2 AND page=?3 AND copy=?4))",
+            [student, page, copy],
+        )?;
         if let Some(image) = &reading.report {
             self.image(&report, image)?;
         }
@@ -216,7 +227,12 @@ impl Writer<'_> {
             }
         }
         if let Some(name) = &reading.name_field {
-            let file = format!("name-{student}{suffix}.jpg");
+            let file = self.free_name(
+                &format!("name-{student}{suffix}"),
+                "SELECT EXISTS(SELECT 1 FROM capture_zone WHERE type=2 AND image=?1 \
+                 AND NOT (student=?2 AND page=?3 AND copy=?4))",
+                [student, page, copy],
+            )?;
             let id = zone(Zone::Name, 0, 0)?;
             self.corners(id, Position::Box, &name.corners)?;
             if let Some(image) = &name.image {
@@ -273,6 +289,21 @@ impl Writer<'_> {
             [self.now.to_string()],
         )?;
         Ok(())
+    }
+
+    /// Name of an image that no other page uses.
+    fn free_name(&self, stem: &str, is_used: &str, page: [i64; 3]) -> Result<String> {
+        let mut statement = self.db.prepare_cached(is_used)?;
+        let mut name = format!("{stem}.jpg");
+        for number in 2.. {
+            let [student, page, copy] = page;
+            let key = params![name, student, page, copy];
+            if !statement.query_row(key, |row| row.get(0))? {
+                break;
+            }
+            name = format!("{stem}_{number}.jpg");
+        }
+        Ok(name)
     }
 
     fn image(&self, name: &str, content: &[u8]) -> Result<()> {

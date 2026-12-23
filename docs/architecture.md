@@ -107,6 +107,25 @@ Différences voulues avec AMC :
 - les photocopies d'un sujet d'une page sont numérotées dans l'ordre des scans ; avec AMC, l'ordre dépend du processus qui finit le premier ;
 - si l'on ne sait pas si des copies ont été photocopiées, la lecture est refusée, car une copie pourrait en remplacer une autre.
 
+### Pages réunies par code
+
+```sh
+amcv2 gather PROJET            # réunit les pages qui portent le même code, puis calcule les notes
+amcv2 gather PROJET --replace  # une page scannée à nouveau remplace l'ancienne
+```
+
+Certains sujets (`\AMCcodeGrid[multi]`) ont un code à remplir sur chaque page : les pages photocopiées peuvent alors être scannées dans le désordre. `capture` donne un numéro de copie différent à chaque scan, puis `gather` donne le même numéro aux pages d'un même code, comme `AMC-gathermulticode`. La commande peut être relancée après chaque série de scans : si rien ne bouge, les notes restent telles quelles.
+
+Comparaison avec AMC sur 80 tirages au hasard à partir de son test `multicode` (copies renumérotées, pages retirées, page scannée deux fois) : avec `--replace`, les pages, les cases, les codes et les notes sont identiques. Les scans du test, lus par `capture` puis réunis en deux fois, donnent aussi les notes d'AMC.
+
+Différences voulues avec AMC :
+
+- aucune page n'est supprimée sans `--replace`. Si une page a été scannée deux fois avec le même code, par exemple parce que deux étudiants ont écrit le même, rien ne dit quelles pages vont ensemble : elles sont signalées et les pages de ce code ne bougent pas. AMC garde la dernière et supprime l'autre ;
+- une page dont un chiffre du code est vide est signalée et ne bouge pas. AMC réunit aussi les codes incomplets identiques ;
+- si une copie contient des pages de plusieurs codes, ou une page sans code lisible, elles sont séparées ; AMC peut mélanger ou effacer des pages ;
+- l'association faite à la main sur une page suit cette page ;
+- les fichiers annotés des copies modifiées ne sont plus enregistrés, donc plus envoyés, mais ils sont signalés au lieu d'être supprimés.
+
 ### Import des scans et des formulaires
 
 `amcv2 import` accepte des images, des TIFF de plusieurs pages, des PDF (avec mot de passe si besoin) et du PostScript. Chaque page devient une image dans le dossier `scans` du projet, tournée si elle est couchée, puis elle est lue. Les fichiers donnés ne changent pas.

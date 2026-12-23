@@ -16,6 +16,11 @@ pub enum Error {
         question: String,
         source: Unsupported,
     },
+    /// The pages of a student cannot be recognized.
+    #[error("the subject has no code to write on each page (option \"multi\" of \\AMCcodeGrid)")]
+    NoPageCode,
+    #[error("the codes of the pages are not in the scoring strategy: read it again")]
+    UnknownPageCode,
     #[error("invalid value for option {name}: {value:?}")]
     InvalidOption { name: &'static str, value: String },
 }

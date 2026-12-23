@@ -9,11 +9,13 @@ mod engine;
 mod environment;
 mod error;
 mod expression;
+mod gather;
 mod marking;
 mod settings;
 mod value;
 
 pub use error::{Error, Result, Unsupported, Warning};
+pub use gather::{Duplicate, Gathered, Move, SheetPage, gather};
 pub use marking::{Report, mark};
 pub use settings::{Rounding, Settings};
 pub use value::Value;
