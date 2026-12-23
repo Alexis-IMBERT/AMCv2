@@ -1,10 +1,12 @@
-//! Sends the annotated sheets to the students, like `AMC-mailing`.
+//! Sends the annotated sheets or the subjects to the students, like `AMC-mailing`.
 
 mod server;
 mod settings;
 
 use std::{
     collections::HashMap,
+    fs::File,
+    io::Read,
     path::{Path, PathBuf},
     thread::sleep,
     time::{SystemTime, UNIX_EPOCH},
@@ -12,6 +14,7 @@ use std::{
 
 use amc_association::Students;
 use amc_project::{Module, Project};
+use amc_scoring::Value;
 use lettre::{
     Message,
     address::Envelope,
@@ -24,12 +27,13 @@ use rusqlite::{Connection, params};
 use serde::Serialize;
 
 pub use server::{Security, Server, Smtp};
-pub use settings::Mailing;
+pub use settings::{MailKind, Mailing};
 
 use crate::{
     Error, Result, Settings,
     annotate::{files, texts},
     marks::{Marks, Row, variable},
+    print::PRINTED,
     questions::code_values,
 };
 use server::Transport;
@@ -37,6 +41,8 @@ use server::Transport;
 /// Value of `mail_status` in the database.
 const SENT: i64 = 1;
 const FAILED: i64 = 100;
+
+const CHANGED: &str = "the files of the project changed during the sending";
 
 /// Digits of the marks in the texts.
 const DIGITS: Option<usize> = Some(4);
@@ -103,6 +109,8 @@ pub enum NotSentReason {
         address: String,
     },
     NotAnnotated,
+    /// Print the subject to files first.
+    NotPrinted,
     /// The marks, the associations, the list, the subject or the options changed
     /// since then: the file can have the name of another student.
     Outdated,
@@ -120,41 +128,32 @@ pub fn mails(
     if let Some(missing) = mailing.attachments.iter().find(|file| !file.is_file()) {
         return Err(Error::MissingAttachment(missing.clone()));
     }
-    let settings = Settings {
-        absent: false,
-        ..settings.clone()
+    let scoring = match mailing.kind {
+        MailKind::Annotated => Some(project.current(Module::Scoring)?),
+        MailKind::Subject => None,
     };
-    let marks = Marks::read(project, &settings, false)?;
-    let scoring = project.current(Module::Scoring)?;
-    let highest = variable(&scoring, "mark_max")?;
-    let annotated = annotated(project)?;
-    let list = settings.students.list.as_deref().map_or(0, files::seconds);
-    let changed = files::source_change(project)?.max(list);
-    let directory = files::directory(project);
+    let (rows, highest) = match &scoring {
+        Some(scoring) => {
+            let settings = Settings {
+                absent: false,
+                ..settings.clone()
+            };
+            let marks = Marks::read(project, &settings, false)?;
+            (marks.rows, variable(scoring, "mark_max")?)
+        }
+        None => (receivers(project, settings, &list)?, Value::Undef),
+    };
+    let files = Files::read(project, settings, mailing)?;
 
     let mut mails = Vec::new();
     let mut not_sent = Vec::new();
-    for row in &marks.rows {
+    for row in &rows {
         let Some(sheet) = row.sheet else { continue };
         if sheets.is_some_and(|sheets| !sheets.contains(&sheet)) {
             continue;
         }
-        let ready = recipient(row, &column).and_then(|to| {
-            let known = annotated.get(&sheet);
-            let known = known.filter(|known| is_name(&known.file));
-            let known = known.ok_or(NotSentReason::NotAnnotated)?;
-            let file = directory.join(&known.file);
-            if known.status == SENT && !mailing.again {
-                Err(NotSentReason::AlreadySent)
-            } else if !file.is_file() {
-                Err(NotSentReason::NotAnnotated)
-            } else if known.time <= changed && !mailing.outdated {
-                Err(NotSentReason::Outdated)
-            } else {
-                Ok((to, file, known.time))
-            }
-        });
-        let (to, file, time) = match ready {
+        let ready = recipient(row, &column).and_then(|to| Ok((to, files.find(sheet, mailing)?)));
+        let (to, (file, time)) = match ready {
             Ok(ready) => ready,
             Err(reason) => {
                 not_sent.push(NotSent {
@@ -165,7 +164,10 @@ pub fn mails(
                 continue;
             }
         };
-        let codes = code_values(&scoring, sheet)?;
+        let codes = match &scoring {
+            Some(scoring) => code_values(scoring, sheet)?,
+            None => HashMap::new(),
+        };
         let write = |model| {
             let code = |name: &str| codes.get(name).cloned().unwrap_or_default();
             texts::header_text(model, row, &highest, &mailing.title, code, DIGITS)
@@ -211,7 +213,14 @@ pub fn send(
         if index > 0 {
             sleep(mailing.delay);
         }
-        let result = message(&headers, mailing, mail, &attachments).and_then(|message| {
+        let message = message(&headers, mailing, mail, &attachments);
+        // The file was read just before: it can be that of another student if
+        // the sheets were annotated again since the emails were prepared.
+        if !is_current(&db, mailing.kind, mail)? {
+            mails.stopped = Some(CHANGED.into());
+            break;
+        }
+        let result = message.and_then(|message| {
             let sent = transport.send(&message);
             sent.map_err(Error::Mail)
         });
@@ -221,10 +230,10 @@ pub fn send(
                 reason: error.to_string(),
             },
         };
-        let stored = store(&db, mail)?;
+        let stored = store(&db, mailing.kind, mail)?;
         progress(mail);
         if !stored {
-            mails.stopped = Some("the sheets were annotated again during the sending".into());
+            mails.stopped = Some(CHANGED.into());
             break;
         }
         if matches!(mail.state, MailState::Failed { .. })
@@ -276,30 +285,118 @@ fn addresses(text: &str) -> Option<Mailboxes> {
     addresses.iter().next().is_some().then_some(addresses)
 }
 
-struct Annotated {
+/// Students that the subject names, as rows without marks.
+fn receivers(project: &Project, settings: &Settings, list: &Students) -> Result<Vec<Row>> {
+    let key = list.key(&settings.students)?;
+    let layout = project.current(Module::Layout)?;
+    let mut statement = layout
+        .prepare("SELECT student,id FROM layout_association WHERE id<>'' ORDER BY student")?;
+    let rows = statement.query_map([], |row| {
+        let identifier: String = row.get(1)?;
+        let student = list.find(key, &identifier).cloned();
+        Ok(Row {
+            sheet: Some((row.get(0)?, 0)),
+            name: student.as_ref().map_or("?".into(), |s| s.name.clone()),
+            key: Some(identifier),
+            student,
+            version: None,
+            mark: Value::Undef,
+            total: Value::Undef,
+            maximum: Value::Undef,
+            creation: Value::Undef,
+        })
+    })?;
+    let rows = rows.collect::<rusqlite::Result<Vec<_>>>()?;
+    if rows.is_empty() {
+        return Err(Error::NoReceivers);
+    }
+    Ok(rows)
+}
+
+fn report_type(kind: MailKind) -> i64 {
+    match kind {
+        MailKind::Annotated => files::ANNOTATED,
+        MailKind::Subject => PRINTED,
+    }
+}
+
+struct Registered {
     file: String,
     time: i64,
     status: i64,
 }
 
-fn annotated(project: &Project) -> Result<HashMap<(i64, i64), Annotated>> {
-    let db = match project.current(Module::Report) {
-        Err(amc_project::Error::Missing(_)) => return Ok(HashMap::new()),
-        db => db?,
-    };
-    let mut statement = db.prepare(
-        "SELECT student,copy,file,IFNULL(timestamp,0),IFNULL(mail_status,0) \
-         FROM report_student WHERE type=?",
-    )?;
-    let rows = statement.query_map([files::ANNOTATED], |row| {
-        let annotated = Annotated {
-            file: row.get(2)?,
-            time: row.get(3)?,
-            status: row.get(4)?,
+/// Files that can be sent.
+struct Files {
+    registered: HashMap<(i64, i64), Registered>,
+    /// Folder of the annotated sheets.
+    directory: PathBuf,
+    /// Older files are out of date.
+    changed: i64,
+}
+
+impl Files {
+    fn read(project: &Project, settings: &Settings, mailing: &Mailing) -> Result<Self> {
+        let list = settings.students.list.as_deref().map_or(0, files::seconds);
+        let mut files = Self {
+            registered: HashMap::new(),
+            directory: files::directory(project),
+            changed: match mailing.kind {
+                MailKind::Annotated => files::source_change(project)?.max(list),
+                // The printed sheets are forgotten when the subject changes.
+                MailKind::Subject => i64::MIN,
+            },
         };
-        Ok(((row.get(0)?, row.get(1)?), annotated))
-    })?;
-    Ok(rows.collect::<rusqlite::Result<_>>()?)
+        let db = match project.current(Module::Report) {
+            Err(amc_project::Error::Missing(_)) => return Ok(files),
+            db => db?,
+        };
+        let mut statement = db.prepare(
+            "SELECT student,copy,file,IFNULL(timestamp,0),IFNULL(mail_status,0) \
+             FROM report_student WHERE type=?",
+        )?;
+        let rows = statement.query_map([report_type(mailing.kind)], |row| {
+            let registered = Registered {
+                file: row.get(2)?,
+                time: row.get(3)?,
+                status: row.get(4)?,
+            };
+            Ok(((row.get(0)?, row.get(1)?), registered))
+        })?;
+        files.registered = rows.collect::<rusqlite::Result<_>>()?;
+        Ok(files)
+    }
+
+    fn find(&self, sheet: (i64, i64), mailing: &Mailing) -> Result<(PathBuf, i64), NotSentReason> {
+        let missing = || match mailing.kind {
+            MailKind::Annotated => NotSentReason::NotAnnotated,
+            MailKind::Subject => NotSentReason::NotPrinted,
+        };
+        let registered = self.registered.get(&sheet).ok_or_else(missing)?;
+        let file = self.directory.join(&registered.file);
+        let possible = match mailing.kind {
+            MailKind::Annotated => is_name(&registered.file) && file.is_file(),
+            // They can be in any folder.
+            MailKind::Subject => Path::new(&registered.file).is_absolute() && is_pdf(&file),
+        };
+        if registered.status == SENT && !mailing.again {
+            Err(NotSentReason::AlreadySent)
+        } else if !possible {
+            Err(missing())
+        } else if registered.time <= self.changed && !mailing.outdated {
+            Err(NotSentReason::Outdated)
+        } else {
+            Ok((file, registered.time))
+        }
+    }
+}
+
+/// Whether the content of a file is a PDF document: a project of someone else
+/// must not send any file.
+fn is_pdf(file: &Path) -> bool {
+    let mut start = [0; 5];
+    let read = File::open(file).and_then(|mut file| file.read_exact(&mut start));
+    read.is_ok() && start == *b"%PDF-"
 }
 
 /// Whether this is the name of a file, and not a path to another folder: a
@@ -365,7 +462,11 @@ fn message(
         SinglePart::plain(mail.text.clone())
     };
     let (_, sheet) = read(&mail.file)?;
-    let sheet = Attachment::new("corrected.pdf".into()).body(sheet, content_type("pdf"));
+    let name = match mailing.kind {
+        MailKind::Annotated => "corrected.pdf",
+        MailKind::Subject => "subject.pdf",
+    };
+    let sheet = Attachment::new(name.into()).body(sheet, content_type("pdf"));
     let mut parts = MultiPart::mixed().singlepart(text).singlepart(sheet);
     for (name, bytes) in attachments {
         let extension = name.rsplit_once('.').map_or("", |(_, extension)| extension);
@@ -407,8 +508,18 @@ fn read(file: &Path) -> Result<(String, Vec<u8>)> {
     Ok((name.into_owned(), bytes))
 }
 
+/// Whether the file of an email is still registered for the same sheet.
+fn is_current(db: &Connection, kind: MailKind, mail: &Mail) -> Result<bool> {
+    Ok(db.query_row(
+        "SELECT EXISTS (SELECT 1 FROM report_student \
+         WHERE type=? AND student=? AND copy=? AND IFNULL(timestamp,0)=?)",
+        params![report_type(kind), mail.student, mail.copy, mail.time],
+        |row| row.get(0),
+    )?)
+}
+
 /// Returns whether the file is still the one that was sent.
-fn store(db: &Connection, mail: &Mail) -> Result<bool> {
+fn store(db: &Connection, kind: MailKind, mail: &Mail) -> Result<bool> {
     let (status, reason) = match &mail.state {
         MailState::Failed { reason } => (FAILED, reason.as_str()),
         _ => (SENT, ""),
@@ -422,7 +533,7 @@ fn store(db: &Connection, mail: &Mail) -> Result<bool> {
             status,
             reason,
             time,
-            files::ANNOTATED,
+            report_type(kind),
             mail.student,
             mail.copy,
             mail.time

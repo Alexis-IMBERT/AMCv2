@@ -333,14 +333,38 @@ Comparaison avec `AMC-mailing` sur 200 projets tirés au hasard et un serveur lo
 Différences voulues avec AMC :
 
 - une copie déjà envoyée est laissée de côté, sauf avec `--again` ; AMC la renvoie si elle reste sélectionnée ;
-- une copie annotée avant le dernier changement des notes, des associations, de la liste ou des options n'est pas envoyée, sauf avec `--outdated` : elle peut porter le nom d'un autre étudiant. AMC ne note pas la date des associations faites à la main ; AMCv2 regarde donc aussi celle du fichier `association.sqlite`. Après une copie du projet, qui change ces dates, il peut falloir annoter à nouveau ;
+- une copie annotée avant le dernier changement des notes, des associations, de la liste ou des options n'est pas envoyée, sauf avec `--outdated` : elle peut porter le nom d'un autre étudiant. AMC ne note pas la date des associations faites à la main ; AMCv2 regarde donc aussi celle du fichier `association.sqlite`. Après une copie du projet, qui change ces dates, il peut falloir annoter à nouveau. Une date égale compte aussi comme périmée : dans un script, attendre une seconde entre le dernier changement et `annotate` ;
 - les copies sans adresse, sans étudiant ou sans fichier sont signalées ; AMC les passe sans le dire ;
-- le serveur et le mot de passe sont vérifiés avant le premier courriel, et l'envoi s'arrête si le serveur ne répond plus ;
+- le serveur et le mot de passe sont vérifiés avant le premier courriel, et l'envoi s'arrête si le serveur ne répond plus ou si les copies sont annotées à nouveau entre-temps ;
 - un fichier joint absent arrête la commande avant l'envoi ; `AMC-mailing` l'ignore ;
 - le mot de passe n'est jamais envoyé sans chiffrement, sauf à un serveur du même ordinateur ;
 - le nom d'une copie dans la base ne peut pas désigner un fichier d'un autre dossier. Les fichiers joints du projet, eux, peuvent venir de n'importe où : les vérifier dans l'aperçu d'un projet reçu de quelqu'un.
 
-Les réglages de courriel qu'AMC garde hors du projet (expéditeur, serveur, copie cachée) sont à donner dans la commande. L'envoi des sujets viendra avec l'impression.
+Les réglages de courriel qu'AMC garde hors du projet (expéditeur, serveur, copie cachée) sont à donner dans la commande. Pour l'envoi des sujets, voir la partie suivante.
+
+### Impression du sujet
+
+```sh
+amcv2 print PROJET --folder sujets                    # un fichier PDF par copie
+amcv2 print PROJET --printer --sheet 1-30             # imprimante du système, recto verso
+amcv2 print PROJET --command "lpr %f"                 # autre programme
+amcv2 printers                                        # imprimantes et options
+amcv2 mail PROJET --subjects                          # envoi des sujets nominatifs, après --folder
+```
+
+Les pages de chaque copie sont extraites du sujet par AMCv2 (bibliothèque `lopdf`), sans `qpdf`, `pdftk` ni `gs`. Les formulaires PDF, les calques et la demande de ne pas changer l'échelle sont conservés. `--answer-sheet first` imprime la feuille de réponses en premier et `--answer-sheet separate` à part. Les fichiers sont enregistrés dans le projet, où AMC les retrouve. L'imprimante passe par les commandes de CUPS (`lp`), donc sous Linux et macOS. Sous Windows, il faut pour l'instant écrire des fichiers ou donner un programme.
+
+Comparaison avec `AMC-imprime`, avec `qpdf` puis `pdftk`, sur 5 sujets (simple, nominatif, formulaire PDF, feuille séparée à la fin puis au milieu) et les 3 ordres : pages identiques au pixel près à 60 points par pouce, même texte, mêmes noms et mêmes enregistrements, aux différences voulues près. Les courriels des sujets nominatifs sont aussi les mêmes, hors octets du PDF.
+
+Différences voulues avec AMC :
+
+- l'impression s'arrête à la première erreur et le dit ; AMC continue ;
+- une copie demandée qui n'existe pas est une erreur ;
+- avec des noms choisis par le sujet, deux copies n'ont jamais le même fichier, et les parties d'une copie imprimée séparément non plus : AMC écrase la première ;
+- une partie de copie n'est pas enregistrée, pour ne pas l'envoyer à l'étudiant à la place du sujet entier ;
+- le mot de passe du projet ne sert que pour les fichiers : une imprimante ne pourrait pas les ouvrir. Le chiffrement est toujours AES-256 ;
+- dans le courriel d'un sujet, `%(nom)` vient de l'étudiant pour qui le sujet a été fait ; AMC ne le connaît pas avant l'association des copies ;
+- seul un fichier PDF peut être envoyé. Son chemin peut être n'importe où : le vérifier dans l'aperçu d'un projet reçu de quelqu'un.
 
 ## 8. Traductions
 
@@ -367,4 +391,4 @@ Ordre proposé, chaque point étant comparé à AMC :
 3. `amc-omr` : tous les scans des tests, avec mesures de vitesse, puis l'import des PDF et des formulaires. Fait.
 4. `amc-latex` et `amc-txt`. Fait.
 5. `amc-association`. Fait.
-6. `amc-report` : exports CSV, ODS et PDF, copies annotées et leur envoi par courriel faits ; restent l'impression et l'envoi des sujets.
+6. `amc-report` : exports CSV, ODS et PDF, copies annotées et leur envoi par courriel faits ; impression du sujet et envoi des sujets nominatifs faits.

@@ -151,6 +151,12 @@ enum Command {
         #[command(flatten)]
         options: StudentOptions,
     },
+    /// Print the sheets of the subject one by one
+    ///
+    /// Files made for given students can then be sent with mail --subjects.
+    Print(Box<PrintOptions>),
+    /// Show the printers of this computer and their options
+    Printers,
     /// Send the annotated sheets to the students by email
     ///
     /// Without --send, only show the emails. The sheets that were sent before
@@ -244,6 +250,10 @@ struct LatexOptions {
 #[derive(Args)]
 struct MailOptions {
     project: PathBuf,
+    /// Send the sheets of the subject, before the exam. They must be made for
+    /// given students, and printed to files
+    #[arg(long)]
+    subjects: bool,
     /// Send the emails
     #[arg(long, requires = "from")]
     send: bool,
@@ -350,7 +360,11 @@ impl MailOptions {
         let mut settings = amc_report::Settings::from_project(&project)?;
         settings.students = self.students.settings(&project);
         let language = self.language.unwrap_or_else(Language::of_system).into();
-        let mut mailing = amc_report::Mailing::from_project(&project, language);
+        let kind = match self.subjects {
+            true => amc_report::MailKind::Subject,
+            false => amc_report::MailKind::Annotated,
+        };
+        let mut mailing = amc_report::Mailing::from_project(&project, kind, language);
         mailing.sender = self.from.clone().unwrap_or_default();
         mailing.column = self.column.clone().or(mailing.column);
         mailing.subject = self.subject.clone().unwrap_or(mailing.subject);
@@ -378,6 +392,106 @@ impl MailOptions {
         };
         let sent = amc_report::send(&project, &mailing, &server, mails, progress)?;
         Ok(sent)
+    }
+}
+
+#[derive(Args)]
+struct PrintOptions {
+    project: PathBuf,
+    #[command(flatten)]
+    destination: PrintDestination,
+    /// Option of the printer, such as number-up=2. See the command printers
+    #[arg(long = "option", value_parser = printer_option, conflicts_with_all = ["folder", "command"])]
+    options: Vec<(String, String)>,
+    /// Sheets to print, such as 12 or 3-10. All by default
+    #[arg(long = "sheet", value_parser = sheet_range)]
+    sheets: Vec<std::ops::RangeInclusive<i64>>,
+    /// What to do with the pages where the students answer
+    #[arg(long, default_value = "standard")]
+    answer_sheet: AnswerSheet,
+    /// Start of the names of the files, that of the project by default
+    #[arg(long)]
+    prefix: Option<String>,
+    /// Language of the names of the files, that of the system by default
+    #[arg(long)]
+    language: Option<Language>,
+    #[command(flatten)]
+    students: StudentOptions,
+}
+
+#[derive(Args)]
+#[group(required = true, multiple = false)]
+struct PrintDestination {
+    /// Write a PDF file for each sheet in this folder
+    #[arg(long)]
+    folder: Option<PathBuf>,
+    /// Print with this printer, that of the system by default. Both sides are
+    /// used, unless --option sides=one-sided is given
+    #[arg(long, num_args = 0..=1)]
+    printer: Option<Option<String>>,
+    /// Print with a program, such as "lpr %f". %f is the file and %e the number
+    /// of the sheet
+    #[arg(long)]
+    command: Option<String>,
+}
+
+#[derive(Clone, Copy, ValueEnum)]
+enum AnswerSheet {
+    /// Keep the order of the subject
+    Standard,
+    /// Print them first
+    First,
+    /// Print them separately
+    Separate,
+}
+
+fn printer_option(text: &str) -> Result<(String, String), &'static str> {
+    let (name, value) = text.split_once('=').ok_or("write NAME=VALUE")?;
+    Ok((name.to_owned(), value.to_owned()))
+}
+
+fn sheet_range(text: &str) -> Result<std::ops::RangeInclusive<i64>, std::num::ParseIntError> {
+    let (first, last) = text.split_once('-').unwrap_or((text, text));
+    Ok(first.parse()?..=last.parse()?)
+}
+
+impl PrintOptions {
+    fn run(self) -> Result<amc_report::Printed, Box<dyn std::error::Error>> {
+        let project = Project::open(&self.project)?;
+        let destination = match self.destination {
+            PrintDestination {
+                folder: Some(folder),
+                ..
+            } => amc_report::Destination::Folder(folder),
+            PrintDestination {
+                command: Some(command),
+                ..
+            } => amc_report::Destination::Command(command),
+            PrintDestination { printer, .. } => {
+                let mut options = self.options;
+                if !options.iter().any(|(name, _)| name == "sides") {
+                    options.push(("sides".into(), "two-sided-long-edge".into()));
+                }
+                let name = printer.flatten();
+                amc_report::Destination::Printer { name, options }
+            }
+        };
+        let language = self.language.unwrap_or_else(Language::of_system).into();
+        let mut printing = amc_report::Printing::from_project(&project, destination, language);
+        if !self.sheets.is_empty() {
+            printing.sheets = Some(self.sheets.into_iter().flatten().collect());
+        }
+        printing.answer_sheet = match self.answer_sheet {
+            AnswerSheet::Standard => amc_report::AnswerSheet::Standard,
+            AnswerSheet::First => amc_report::AnswerSheet::First,
+            AnswerSheet::Separate => amc_report::AnswerSheet::Separate,
+        };
+        printing.prefix = self.prefix.unwrap_or(printing.prefix);
+        printing.students = self.students.settings(&project);
+        let printed = amc_report::print(&project, &printing, |sheet| {
+            eprintln!("sheet {}: ok", sheet.student);
+        })?;
+        Ok(printed)
     }
 }
 
@@ -702,6 +816,8 @@ fn run(command: Command) -> Result<serde_json::Value, Box<dyn std::error::Error>
                 sheets
             )?)
         }
+        Command::Print(options) => serde_json::json!(options.run()?),
+        Command::Printers => serde_json::json!(amc_report::printers()?),
         Command::Mail(options) => serde_json::json!(options.run()?),
         Command::Diagnose {
             project,

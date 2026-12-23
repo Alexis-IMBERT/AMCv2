@@ -171,7 +171,7 @@ pub fn file_name(model: &str, row: &Row, has_list: bool, ascii: bool) -> String 
 }
 
 /// Removes what a file cannot have in its name on some systems.
-fn clean(name: &str, ascii: bool) -> String {
+pub fn clean(name: &str, ascii: bool) -> String {
     let name = if ascii {
         let name = deunicode::deunicode_with_tofu(name, "_");
         let simple = |c: char| c.is_ascii_alphanumeric() || matches!(c, '.' | '-');
