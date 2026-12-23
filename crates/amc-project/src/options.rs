@@ -204,6 +204,14 @@ impl Options {
         self.preferences.as_ref()?.own_text(key)
     }
 
+    /// Group of options of the preferences, or that of the project if they have
+    /// none.
+    pub fn preferred_group(&self, key: &str) -> Option<&Options> {
+        let preferences = self.preferences.as_ref();
+        let preferred = preferences.and_then(|preferences| preferences.group(key));
+        preferred.or_else(|| self.group(key))
+    }
+
     /// Text values of `key` in a group: several for a list.
     pub fn group_texts(&self, group: &str, key: &str) -> Vec<&str> {
         let own = self.group(group).map(|group| group.own_texts(key));

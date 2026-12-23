@@ -3,7 +3,7 @@
 use std::{
     collections::{HashMap, HashSet},
     path::{Path, PathBuf},
-    time::{SystemTime, UNIX_EPOCH},
+    time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
 use amc_project::{Module, Project};
@@ -173,8 +173,13 @@ impl<'a> Files<'a> {
     /// Registers the files that were written. Returns the former ones that are
     /// not used anymore.
     pub fn store(mut self, sheets: &[Sheet]) -> Result<Vec<PathBuf>> {
-        let time = SystemTime::now().duration_since(UNIX_EPOCH);
-        let time = time.map_or(0, |time| time.as_secs() as i64);
+        let mut time = now();
+        // The times are in seconds: files written in the second of the last
+        // change would seem to be older.
+        while time == self.changed && sheets.iter().any(|s| s.state == State::Written) {
+            std::thread::sleep(Duration::from_millis(50));
+            time = now();
+        }
         let written = sheets.iter().filter(|sheet| sheet.state == State::Written);
         // If the files are not registered after that, this time is not theirs.
         let keys: Vec<_> = written.clone().map(|s| (s.student, s.copy)).collect();
@@ -213,6 +218,11 @@ impl<'a> Files<'a> {
         former.sort();
         Ok(former)
     }
+}
+
+fn now() -> i64 {
+    let time = SystemTime::now().duration_since(UNIX_EPOCH);
+    time.map_or(0, |time| time.as_secs() as i64)
 }
 
 /// Where the annotated sheets are.

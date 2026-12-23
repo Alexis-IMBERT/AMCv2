@@ -120,7 +120,7 @@ impl Printing {
             destination,
             sheets: None,
             answer_sheet: match options
-                .group("options_impression")
+                .preferred_group("options_impression")
                 .and_then(|options| options.text("print_answersheet"))
             {
                 Some("first") => AnswerSheet::First,
@@ -142,11 +142,14 @@ impl Printing {
     }
 }
 
-/// Printer that the user of AMC chose, with its options.
+/// Printer that the user of AMC chose, with its options. Both come from the
+/// preferences, as in AMC, even if an old project also has some.
 pub fn preferred_printer(project: &Project) -> Option<(String, Vec<(String, String)>)> {
     let options = project.options();
-    let name = options.text("imprimante").filter(|name| !name.is_empty())?;
-    let general = options.group("options_impression");
+    let name = options.preferred("imprimante");
+    let name = name.or_else(|| options.text("imprimante"));
+    let name = name.filter(|name| !name.is_empty())?;
+    let general = options.preferred_group("options_impression");
     let printers = general.and_then(|general| general.group("printer"));
     let own = printers.and_then(|printers| printers.group(name));
     let mut chosen: Vec<(String, String)> = Vec::new();

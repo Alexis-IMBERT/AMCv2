@@ -76,7 +76,6 @@ pub struct Smtp {
     pub user: Option<(String, String)>,
 }
 
-/// The password is not shown.
 /// What can be shown of a [`Server`]: not the password.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(tag = "transport", rename_all = "lowercase")]
@@ -90,6 +89,8 @@ pub enum ServerSummary {
         port: u16,
         security: Security,
         user: Option<String>,
+        /// The server would be refused: the password would not be encrypted.
+        visible_password: bool,
     },
 }
 
@@ -104,11 +105,13 @@ impl Server {
                 port: smtp.port(),
                 security: smtp.security,
                 user: smtp.user.as_ref().map(|(name, _)| name.clone()),
+                visible_password: smtp.shows_password(),
             },
         }
     }
 }
 
+/// The password is not shown.
 impl std::fmt::Debug for Smtp {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Smtp")
@@ -177,6 +180,11 @@ impl Transport {
 }
 
 impl Smtp {
+    fn shows_password(&self) -> bool {
+        let local = matches!(self.host.as_str(), "localhost" | "127.0.0.1" | "::1");
+        self.security == Security::None && self.user.is_some() && !local
+    }
+
     fn port(&self) -> u16 {
         self.port.unwrap_or(match self.security {
             Security::None => 25,
@@ -186,8 +194,7 @@ impl Smtp {
     }
 
     fn transport(&self) -> Result<SmtpTransport> {
-        let local = matches!(self.host.as_str(), "localhost" | "127.0.0.1" | "::1");
-        if self.security == Security::None && self.user.is_some() && !local {
+        if self.shows_password() {
             return Err(Error::VisiblePassword);
         }
         let tls = || {

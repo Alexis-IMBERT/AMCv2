@@ -405,3 +405,25 @@ fn prints_with_a_program() {
     assert_eq!(stopped.student, 3);
     assert!(stopped.reason.contains("broken"), "{}", stopped.reason);
 }
+
+#[test]
+fn takes_the_printer_and_its_options_from_the_same_place() {
+    let folder = tempfile::tempdir().unwrap();
+    let write = |name: &str, text: &str| fs::write(folder.path().join(name), text).unwrap();
+    write(
+        "options.xml",
+        "<p><options_impression><print_answersheet>first</print_answersheet></options_impression></p>",
+    );
+    write(
+        "cf.default.xml",
+        "<c><imprimante>laser</imprimante><options_impression><print_answersheet>split</print_answersheet>
+         <printer><laser><media>A4</media></laser></printer></options_impression></c>",
+    );
+    let project = amc_project::Project::open(folder.path()).unwrap();
+    assert_eq!(amc_report::preferred_printer(&project), None);
+    let preferences = amc_project::Preferences::in_folder(folder.path(), None).unwrap();
+    let project = project.with_preferences(preferences.unwrap());
+    let options = vec![("media".to_owned(), "A4".to_owned())];
+    let printer = Some(("laser".to_owned(), options));
+    assert_eq!(amc_report::preferred_printer(&project), printer);
+}

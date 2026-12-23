@@ -496,6 +496,7 @@ fn uses_the_preferences_but_not_the_server_of_a_project() {
     let summary = serde_json::json!(Server::Smtp(server).summary());
     let expected = serde_json::json!({
         "transport": "smtp", "host": "mine", "port": 587, "security": "starttls", "user": "me",
+        "visible_password": false,
     });
     assert_eq!(summary, expected);
     let error = Server::from_project(&project, None).err();

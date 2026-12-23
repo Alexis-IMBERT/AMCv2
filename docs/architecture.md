@@ -418,7 +418,7 @@ Comparaison avec `AMC-mailing` sur 200 projets tirés au hasard et un serveur lo
 Différences voulues avec AMC :
 
 - une copie déjà envoyée est laissée de côté, sauf avec `--again` ; AMC la renvoie si elle reste sélectionnée ;
-- une copie annotée avant le dernier changement des notes, des associations, de la liste, des thèmes ou des options n'est pas envoyée, sauf avec `--outdated` : elle peut porter le nom d'un autre étudiant. AMC ne note pas la date des associations faites à la main ; AMCv2 regarde donc aussi celle du fichier `association.sqlite`. Après une copie du projet, qui change ces dates, il peut falloir annoter à nouveau. Une date égale compte aussi comme périmée : dans un script, attendre une seconde entre le dernier changement et `annotate` ;
+- une copie annotée avant le dernier changement des notes, des associations, de la liste, des thèmes ou des options n'est pas envoyée, sauf avec `--outdated` : elle peut porter le nom d'un autre étudiant. AMC ne note pas la date des associations faites à la main ; AMCv2 regarde donc aussi celle du fichier `association.sqlite`. Après une copie du projet, qui change ces dates, il peut falloir annoter à nouveau. Les dates sont en secondes : `annotate` attend si besoin la seconde qui suit le dernier changement ;
 - les copies sans adresse, sans étudiant ou sans fichier sont signalées ; AMC les passe sans le dire ;
 - le serveur et le mot de passe sont vérifiés avant le premier courriel, et l'envoi s'arrête si le serveur ne répond plus ou si les copies sont annotées à nouveau entre-temps ;
 - un fichier joint absent arrête la commande avant l'envoi ; `AMC-mailing` l'ignore ;
