@@ -255,6 +255,8 @@ fn keeps_what_the_teacher_wrote() {
     fs::remove_file(&fingerprints).unwrap();
     let opened = fs::File::options().write(true).open(file).unwrap();
     opened.set_modified(time).unwrap();
+    // Windows does not replace a file that is open.
+    drop(opened);
     assert_eq!(modified(&exam.anonymize()), [1]);
     fs::write(&fingerprints, "damaged").unwrap();
     assert_eq!(modified(&exam.anonymize()), [1]);
