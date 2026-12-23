@@ -359,10 +359,12 @@ impl Configurations<'_> {
                 self.problems.push(problem);
                 continue;
             }
-            self.count += size(configuration);
-            if self.count > self.allowed || self.parents.len() >= DEEPEST_CONFIGURATIONS {
+            let count = self.count + size(configuration);
+            if count > self.allowed || self.parents.len() >= DEEPEST_CONFIGURATIONS {
                 return Err("its configurations are too large".into());
             }
+            // Only what is copied: a refused configuration takes no time.
+            self.count = count;
             self.parents.push(name);
             let configuration = self.complete(configuration)?;
             self.parents.pop();

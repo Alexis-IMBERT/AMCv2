@@ -15,7 +15,7 @@ mod settings;
 mod value;
 
 pub use error::{Error, Result, Unsupported, Warning};
-pub use gather::{Duplicate, Gathered, Move, SheetPage, gather};
+pub use gather::{Duplicate, Gathered, LostAssociation, Move, SheetPage, gather};
 pub use marking::{Report, mark};
 pub use settings::{Rounding, Settings};
 pub use value::Value;

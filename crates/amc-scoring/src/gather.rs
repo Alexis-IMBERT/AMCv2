@@ -31,6 +31,12 @@ pub struct Gathered {
     pub deleted: Vec<SheetPage>,
     /// Pages whose code is not complete, or has several values.
     pub unread: Vec<SheetPage>,
+    /// Pages of photocopied sheets that have no place for a code. They do not
+    /// move, and nothing tells whose they are.
+    pub without_code: Vec<SheetPage>,
+    /// Students that were chosen by hand for sheets that changed, and are not
+    /// associated with the new ones: the pages do not agree.
+    pub lost_associations: Vec<LostAssociation>,
     /// Former files of the sheets that changed. They are not removed, but
     /// cannot be sent to the students anymore.
     pub former_files: Vec<PathBuf>,
@@ -58,6 +64,16 @@ pub struct Duplicate {
     pub page: i64,
     pub code: String,
     pub copies: Vec<i64>,
+}
+
+/// Student chosen by hand for a former sheet.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct LostAssociation {
+    pub student: i64,
+    /// Former number of the copy.
+    pub copy: i64,
+    /// Identifier of the student in the list.
+    pub identifier: String,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize)]
@@ -99,11 +115,23 @@ pub fn gather(project: &Project, settings: &Settings, replace: bool) -> Result<G
     for sheet in codes.chunk_by(|(a, _), (b, _)| a.student == b.student) {
         // Without photocopies, the number of the sheet is on its pages.
         if sheet.iter().any(|(page, _)| page.copy != 0) {
-            plan.add(sheet, replace);
+            // Any page can use a number, even without a code.
+            let last = db.query_row(
+                "SELECT MAX(copy) FROM capture_page WHERE student=?",
+                [sheet[0].0.student],
+                |row| row.get(0),
+            )?;
+            plan.add(sheet, last, replace);
         }
     }
     let unread = codes.iter().filter(|(_, code)| code.is_none());
+    let with_code: HashSet<_> = codes.iter().map(|(page, _)| *page).collect();
+    let without_code = captured
+        .iter()
+        .filter(|page| page.copy != 0 && !with_code.contains(page));
     let mut result = Gathered {
+        without_code: without_code.copied().collect(),
+        lost_associations: Vec::new(),
         unread: unread.map(|(page, _)| *page).collect(),
         deleted: plan.deleted.iter().map(|(page, _)| *page).collect(),
         moves: plan.moves,
@@ -115,10 +143,16 @@ pub fn gather(project: &Project, settings: &Settings, replace: bool) -> Result<G
         db.rollback()?;
         return Ok(result);
     }
-    apply(&db, &codes, &result.moves, &plan.deleted)?;
+    let images = images(&db, &result.deleted)?;
+    result.lost_associations = apply(&db, &codes, &result.moves, &plan.deleted)?;
     let sheets = changed_sheets(&result.moves, &plan.deleted);
     result.former_files = forget_results(&db, project, &sheets)?;
+    let unused = unused_images(&db, images)?;
     db.commit()?;
+    for image in unused {
+        // It is only useless: this is not a failure.
+        let _ = std::fs::remove_file(project.report_directory().join(image));
+    }
     Ok(result)
 }
 
@@ -213,8 +247,8 @@ struct Plan {
 
 impl Plan {
     /// Chooses a copy number for each code of a sheet, whose pages are sorted
-    /// by copy.
-    fn add(&mut self, sheet: &[(SheetPage, Option<String>)], replace: bool) {
+    /// by copy. `last` is the highest copy number of all its pages.
+    fn add(&mut self, sheet: &[(SheetPage, Option<String>)], mut last: i64, replace: bool) {
         let mut groups: BTreeMap<&str, Vec<SheetPage>> = BTreeMap::new();
         // Copies that already have an owner.
         let mut used = HashSet::new();
@@ -240,7 +274,6 @@ impl Plan {
                 is_clear
             });
         }
-        let mut last = sheet.last().map_or(0, |(page, _)| page.copy);
         for (code, pages) in groups {
             let free = pages.iter().find(|page| !used.contains(&page.copy));
             let to = free.map_or_else(
@@ -288,7 +321,7 @@ fn apply(
     codes: &Codes,
     moves: &[Move],
     deleted: &[(SheetPage, SheetPage)],
-) -> Result<()> {
+) -> Result<Vec<LostAssociation>> {
     let key = |page: &SheetPage| [page.student, page.page, page.copy];
     for (page, last) in deleted {
         db.execute(
@@ -308,7 +341,7 @@ fn apply(
             key(last),
         )?;
     }
-    associate(db, codes, moves, deleted)?;
+    let lost = associate(db, codes, moves, deleted)?;
     // Two sheets can exchange their pages.
     for table in ["capture_page", "capture_zone"] {
         for moved in moves {
@@ -320,7 +353,38 @@ fn apply(
         }
         db.execute(&format!("UPDATE {table} SET copy=-1-copy WHERE copy<0"), [])?;
     }
-    Ok(())
+    Ok(lost)
+}
+
+/// Images of the pages that will be deleted, made when they were read.
+fn images(db: &Connection, pages: &[SheetPage]) -> Result<BTreeSet<String>> {
+    let mut statement = db.prepare(
+        "SELECT layout_image FROM capture_page WHERE student=? AND page=? AND copy=? \
+         AND layout_image IS NOT NULL",
+    )?;
+    let mut images = BTreeSet::new();
+    for page in pages {
+        let key = [page.student, page.page, page.copy];
+        for image in statement.query_map(key, |row| row.get(0))? {
+            images.insert(image?);
+        }
+    }
+    Ok(images)
+}
+
+/// Those that no page uses anymore. The name comes from the project: it must
+/// not lead to another folder.
+fn unused_images(db: &Connection, images: BTreeSet<String>) -> Result<Vec<String>> {
+    let mut is_used =
+        db.prepare("SELECT EXISTS(SELECT 1 FROM capture_page WHERE layout_image=?)")?;
+    let mut unused = Vec::new();
+    for image in images {
+        let is_name = image.starts_with("page-") && !image.contains(['/', '\\', ':']);
+        if is_name && !is_used.query_row([&image], |row| row.get::<_, bool>(0))? {
+            unused.push(image);
+        }
+    }
+    Ok(unused)
 }
 
 /// Sheets that lost or received a page.
@@ -334,13 +398,14 @@ fn changed_sheets(moves: &[Move], deleted: &[(SheetPage, SheetPage)]) -> BTreeSe
         .collect()
 }
 
-/// The students of the pages that move follow them, if they agree.
+/// The students of the pages that move follow them, if they agree. Returns
+/// those chosen by hand that do not.
 fn associate(
     db: &Transaction,
     codes: &Codes,
     moves: &[Move],
     deleted: &[(SheetPage, SheetPage)],
-) -> Result<()> {
+) -> Result<Vec<LostAssociation>> {
     let mut owners: HashMap<(i64, i64), BTreeSet<Option<&str>>> = HashMap::new();
     let mut targets: HashMap<(i64, &str), i64> = HashMap::new();
     for (page, code) in codes {
@@ -355,21 +420,26 @@ fn associate(
     }
     let changed = changed_sheets(moves, deleted);
     let mut students: BTreeMap<(i64, i64), [BTreeSet<String>; 2]> = BTreeMap::new();
+    let mut chosen = Vec::new();
     for sheet in &changed {
         // The student of a sheet shared by several ones is not known.
         let owner = owners.get(sheet).filter(|owners| owners.len() == 1);
-        if let Some(Some(code)) = owner.and_then(|owners| owners.first())
-            && let Some(copy) = targets.get(&(sheet.0, code))
-        {
-            let mut statement = db.prepare_cached(
-                "SELECT manual,auto FROM association_association WHERE student=? AND copy=?",
-            )?;
-            let mut rows = statement.query([sheet.0, sheet.1])?;
-            while let Some(row) = rows.next()? {
-                let found = students.entry((sheet.0, *copy)).or_default();
-                for (column, found) in found.iter_mut().enumerate() {
-                    found.extend(row.get::<_, Option<String>>(column)?);
-                }
+        let code = owner.and_then(|owners| *owners.first()?);
+        let target = code.and_then(|code| targets.get(&(sheet.0, code)));
+        let target = target.map(|copy| (sheet.0, *copy));
+        let mut statement = db.prepare_cached(
+            "SELECT manual,auto FROM association_association WHERE student=? AND copy=?",
+        )?;
+        let mut rows = statement.query([sheet.0, sheet.1])?;
+        while let Some(row) = rows.next()? {
+            let [manual, auto]: [Option<String>; 2] = [row.get(0)?, row.get(1)?];
+            if let Some(manual) = manual.clone().filter(|manual| !manual.is_empty()) {
+                chosen.push((*sheet, target, manual));
+            }
+            if let Some(target) = target {
+                let found = students.entry(target).or_default();
+                found[0].extend(manual);
+                found[1].extend(auto);
             }
         }
         for table in ["association", "anonymize"] {
@@ -379,6 +449,12 @@ fn associate(
             )?;
         }
     }
+    let agree = |target| {
+        students
+            .get(&target)
+            .is_some_and(|found| found[0].len() == 1)
+    };
+    chosen.retain(|(_, target, _)| !target.is_some_and(agree));
     for ((student, copy), found) in students {
         let [manual, auto] = found.map(|mut found| found.pop_first().filter(|_| found.is_empty()));
         db.execute(
@@ -386,7 +462,12 @@ fn associate(
             params![student, copy, manual, auto],
         )?;
     }
-    Ok(())
+    let lost = |((student, copy), _, identifier)| LostAssociation {
+        student,
+        copy,
+        identifier,
+    };
+    Ok(chosen.into_iter().map(lost).collect())
 }
 
 /// Deletes the marks, and what was made from the sheets that changed. Returns

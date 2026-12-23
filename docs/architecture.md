@@ -123,7 +123,9 @@ Différences voulues avec AMC :
 - aucune page n'est supprimée sans `--replace`. Si une page a été scannée deux fois avec le même code, par exemple parce que deux étudiants ont écrit le même, rien ne dit quelles pages vont ensemble : elles sont signalées et les pages de ce code ne bougent pas. AMC garde la dernière et supprime l'autre ;
 - une page dont un chiffre du code est vide est signalée et ne bouge pas. AMC réunit aussi les codes incomplets identiques ;
 - si une copie contient des pages de plusieurs codes, ou une page sans code lisible, elles sont séparées ; AMC peut mélanger ou effacer des pages ;
-- l'association faite à la main sur une page suit cette page ;
+- une page qui n'a pas de place pour un code ne bouge pas, et aucune autre copie ne prend son numéro. Elle est signalée : rien ne dit à qui elle est ;
+- l'association faite à la main sur une page suit cette page. Si les pages d'une copie ne sont pas d'accord (deux étudiants pour un code, page au code illisible, deux codes sur une copie), elle est retirée et signalée ;
+- l'image d'une page remplacée est supprimée du dossier `cr` ; le scan est gardé ;
 - les fichiers annotés des copies modifiées ne sont plus enregistrés, donc plus envoyés, mais ils sont signalés au lieu d'être supprimés.
 
 ### Import des scans et des formulaires

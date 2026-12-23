@@ -232,6 +232,64 @@ fn forgets_what_was_made_from_the_former_sheets() {
 }
 
 #[test]
+fn never_joins_a_page_without_a_code() {
+    // The last page has no place for a code, and was scanned alone.
+    let exam = Exam::new(&[(1, 1, "12"), (2, 1, "34"), (4, 2, "")]);
+    let result = exam.gather(false);
+    assert_eq!(result.moves.len(), 1);
+    assert_eq!(exam.pages(), ["1: 1-1-12", "2: 4-2-", "3: 2-1-34"]);
+    let pages: Vec<_> = result.without_code.iter().collect();
+    assert_eq!((pages.len(), pages[0].page, pages[0].copy), (1, 4, 2));
+}
+
+#[test]
+fn reports_the_students_that_are_forgotten() {
+    // Two students for the code 12, a code that is not complete with 34, and
+    // a sheet with two codes.
+    let exam = Exam::new(&[
+        (1, 1, "12"),
+        (2, 2, "12"),
+        (1, 3, "34"),
+        (2, 3, "5."),
+        (3, 4, "34"),
+        (1, 5, "67"),
+        (2, 5, "89"),
+        (1, 6, "21"),
+        (2, 7, "21"),
+    ]);
+    exam.run(
+        Module::Association,
+        "INSERT INTO association_association (student,copy,manual,auto) VALUES
+         (1,1,'zoe',NULL), (1,2,'max',NULL), (1,3,'eva',NULL), (1,5,'tom',NULL),
+         (1,6,'ana',NULL), (1,7,'ana',NULL)",
+    );
+    let result = exam.gather(false);
+    let lost = result.lost_associations.iter();
+    let lost: Vec<_> = lost.map(|a| (a.copy, a.identifier.as_str())).collect();
+    assert_eq!(lost, [(1, "zoe"), (2, "max"), (3, "eva"), (5, "tom")]);
+    let sql = "SELECT copy||' '||manual FROM association_association WHERE manual IS NOT NULL";
+    assert_eq!(exam.list(Module::Association, sql), ["6 ana"]);
+}
+
+#[test]
+fn removes_the_image_of_a_replaced_page() {
+    let exam = Exam::new(&[(1, 1, "12"), (2, 1, "12"), (1, 2, "12"), (2, 3, "12")]);
+    exam.run(
+        Module::Capture,
+        "UPDATE capture_page SET layout_image='page-'||page||'-'||copy||'.jpg';
+         UPDATE capture_page SET layout_image='page-shared.jpg' WHERE page=2",
+    );
+    let file = |name: &str| exam.project.report_directory().join(name);
+    std::fs::create_dir_all(exam.project.report_directory()).unwrap();
+    let names = ["page-1-1.jpg", "page-1-2.jpg", "page-shared.jpg"];
+    for name in names {
+        std::fs::write(file(name), "").unwrap();
+    }
+    assert_eq!(exam.gather(true).deleted.len(), 2);
+    assert_eq!(names.map(|name| file(name).exists()), [false, true, true]);
+}
+
+#[test]
 fn needs_a_code_on_each_page() {
     let exam = Exam::new(&[(1, 1, "12")]);
     exam.run(Module::Scoring, "DELETE FROM scoring_title");
