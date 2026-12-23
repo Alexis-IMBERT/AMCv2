@@ -31,6 +31,7 @@ cargo run -- capture /chemin/vers/un/projet-amc copies/*.png  # lit des scans su
 cargo run -- associate /chemin/vers/un/projet-amc  # associe les copies aux étudiants
 cargo run -- export /chemin/vers/un/projet-amc   # écrit les notes dans un tableur
 cargo run -- annotate /chemin/vers/un/projet-amc # écrit les copies annotées en PDF
+cargo run -- mail /chemin/vers/un/projet-amc     # montre les courriels qui enverraient ces copies
 cargo run -- diagnose /chemin/vers/un/projet-amc page.png resultat.png  # dessine ce qui est reconnu
 ```
 

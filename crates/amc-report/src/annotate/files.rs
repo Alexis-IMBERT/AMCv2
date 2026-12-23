@@ -13,14 +13,15 @@ use super::{Sheet, State};
 use crate::Result;
 
 /// Type of the annotated sheets among the reports.
-const ANNOTATED: i64 = 1;
+pub const ANNOTATED: i64 = 1;
 
 pub struct Files<'a> {
     directory: &'a Path,
     db: Connection,
     /// Name and time of the file of each sheet.
     registered: HashMap<(i64, i64), (String, i64)>,
-    /// When the marks, the associations or the subject last changed.
+    /// When the marks, the associations, the subject or the options last
+    /// changed.
     changed: i64,
 }
 
@@ -36,21 +37,12 @@ impl<'a> Files<'a> {
                 Ok((sheet, (row.get(2)?, time.unwrap_or(0))))
             })?
             .collect::<rusqlite::Result<_>>()?;
-        let changed = project
-            .current(Module::Capture)?
-            .query_row(
-                "SELECT CAST(value AS INTEGER) FROM capture_variables \
-                 WHERE name='annotate_source_change'",
-                [],
-                |row| row.get::<_, Option<i64>>(0),
-            )
-            .optional()?;
-        let options = seconds(&project.options_path());
+        let changed = source_change(project)?;
         Ok(Self {
             directory,
             db,
             registered,
-            changed: changed.flatten().unwrap_or(0).max(options),
+            changed,
         })
     }
 
@@ -148,8 +140,36 @@ impl<'a> Files<'a> {
     }
 }
 
+/// Where the annotated sheets are.
+pub fn directory(project: &Project) -> PathBuf {
+    project.report_directory().join("corrections").join("pdf")
+}
+
+/// When the marks, the associations, the subject or the options last changed.
+///
+/// AMC does not store the time of the associations made by hand. That of the
+/// file can only be too recent, and the sheets are then annotated again.
+pub fn source_change(project: &Project) -> Result<i64> {
+    let changed = project
+        .current(Module::Capture)?
+        .query_row(
+            "SELECT CAST(value AS INTEGER) FROM capture_variables \
+             WHERE name='annotate_source_change'",
+            [],
+            |row| row.get::<_, Option<i64>>(0),
+        )
+        .optional()?;
+    let associations = seconds(&project.database_path(Module::Association));
+    let options = seconds(&project.options_path());
+    Ok(changed
+        .flatten()
+        .unwrap_or(0)
+        .max(associations)
+        .max(options))
+}
+
 /// When a file was modified.
-fn seconds(path: &Path) -> i64 {
+pub fn seconds(path: &Path) -> i64 {
     let time = std::fs::metadata(path).and_then(|metadata| metadata.modified());
     let time = time
         .ok()

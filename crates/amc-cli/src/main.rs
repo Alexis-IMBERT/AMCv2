@@ -151,6 +151,11 @@ enum Command {
         #[command(flatten)]
         options: StudentOptions,
     },
+    /// Send the annotated sheets to the students by email
+    ///
+    /// Without --send, only show the emails. The sheets that were sent before
+    /// are left out.
+    Mail(Box<MailOptions>),
     /// Draw how a scan is understood, to find out why it is not recognized
     Diagnose {
         project: PathBuf,
@@ -234,6 +239,146 @@ struct LatexOptions {
     /// lualatex, latexmk or a preprocessor: only for projects that you trust
     #[arg(long)]
     allow_commands: bool,
+}
+
+#[derive(Args)]
+struct MailOptions {
+    project: PathBuf,
+    /// Send the emails
+    #[arg(long, requires = "from")]
+    send: bool,
+    /// Address of the sender, such as "Zoé <zoe@example.org>"
+    #[arg(long)]
+    from: Option<String>,
+    /// Sheets to send, such as 12, or 12:3 for a photocopy. All by default
+    #[arg(long = "sheet", value_parser = sheet)]
+    sheets: Vec<(i64, i64)>,
+    /// Column of the list of students with their addresses
+    #[arg(long)]
+    column: Option<String>,
+    /// Subject of the emails, that of the project by default
+    #[arg(long)]
+    subject: Option<String>,
+    /// File with the text of the emails, that of the project by default
+    #[arg(long)]
+    text: Option<PathBuf>,
+    /// Whether the text is in HTML
+    #[arg(long)]
+    html: Option<bool>,
+    /// File to add to each email, with those of the project
+    #[arg(long = "attach")]
+    attachments: Vec<PathBuf>,
+    /// Addresses that also receive each email
+    #[arg(long, default_value = "")]
+    cc: String,
+    /// The same, hidden from the students
+    #[arg(long, default_value = "")]
+    bcc: String,
+    /// Seconds between two emails
+    #[arg(long, default_value_t = 0)]
+    delay: u32,
+    /// Also send the sheets that were sent before
+    #[arg(long)]
+    again: bool,
+    /// Also send the files that are older than the marks or the associations.
+    /// They can have the name of another student
+    #[arg(long)]
+    outdated: bool,
+    /// SMTP server. By default, the program sendmail of this computer
+    #[arg(long)]
+    smtp: Option<String>,
+    #[arg(long, requires = "smtp")]
+    port: Option<u16>,
+    #[arg(long, requires = "smtp", default_value = "starttls")]
+    security: Security,
+    /// Name for the SMTP server. The password is the variable
+    /// AMCV2_SMTP_PASSWORD, or the first line of --password-file
+    #[arg(long, requires = "smtp")]
+    user: Option<String>,
+    #[arg(long, requires = "user")]
+    password_file: Option<PathBuf>,
+    /// Path of the program sendmail
+    #[arg(long, conflicts_with = "smtp")]
+    sendmail: Option<PathBuf>,
+    /// Language of the default texts, that of the system by default
+    #[arg(long)]
+    language: Option<Language>,
+    #[command(flatten)]
+    students: StudentOptions,
+}
+
+/// Encryption of the connection to the SMTP server.
+#[derive(Clone, Copy, ValueEnum)]
+enum Security {
+    None,
+    Tls,
+    Starttls,
+}
+
+impl MailOptions {
+    fn server(&self) -> Result<amc_report::Server, Box<dyn std::error::Error>> {
+        let Some(host) = &self.smtp else {
+            return Ok(amc_report::Server::Sendmail(self.sendmail.clone()));
+        };
+        let password = || -> Result<_, Box<dyn std::error::Error>> {
+            let Some(file) = &self.password_file else {
+                let password = std::env::var("AMCV2_SMTP_PASSWORD");
+                return Ok(password.map_err(|_| "no password for the SMTP server")?);
+            };
+            let content = std::fs::read_to_string(file)?;
+            Ok(content.lines().next().unwrap_or_default().to_owned())
+        };
+        let user = match &self.user {
+            Some(user) => Some((user.clone(), password()?)),
+            None => None,
+        };
+        Ok(amc_report::Server::Smtp(amc_report::Smtp {
+            host: host.clone(),
+            port: self.port,
+            security: match self.security {
+                Security::None => amc_report::Security::None,
+                Security::Tls => amc_report::Security::Tls,
+                Security::Starttls => amc_report::Security::StartTls,
+            },
+            user,
+        }))
+    }
+
+    fn run(self) -> Result<amc_report::Mails, Box<dyn std::error::Error>> {
+        let server = self.send.then(|| self.server()).transpose()?;
+        let project = Project::open(&self.project)?;
+        let mut settings = amc_report::Settings::from_project(&project)?;
+        settings.students = self.students.settings(&project);
+        let language = self.language.unwrap_or_else(Language::of_system).into();
+        let mut mailing = amc_report::Mailing::from_project(&project, language);
+        mailing.sender = self.from.clone().unwrap_or_default();
+        mailing.column = self.column.clone().or(mailing.column);
+        mailing.subject = self.subject.clone().unwrap_or(mailing.subject);
+        if let Some(text) = &self.text {
+            mailing.text = std::fs::read_to_string(text)?;
+        }
+        mailing.html = self.html.unwrap_or(mailing.html);
+        mailing.attachments.extend(self.attachments.iter().cloned());
+        mailing.cc = self.cc.clone();
+        mailing.bcc = self.bcc.clone();
+        mailing.delay = std::time::Duration::from_secs(self.delay.into());
+        mailing.again = self.again;
+        mailing.outdated = self.outdated;
+        let sheets = (!self.sheets.is_empty()).then_some(self.sheets.as_slice());
+        let mails = amc_report::mails(&project, &settings, &mailing, sheets)?;
+        let Some(server) = server.filter(|_| !mails.mails.is_empty()) else {
+            return Ok(mails);
+        };
+        let progress = |mail: &amc_report::Mail| {
+            let state = match &mail.state {
+                amc_report::MailState::Failed { reason } => reason,
+                _ => "ok",
+            };
+            eprintln!("{}: {state}", mail.to);
+        };
+        let sent = amc_report::send(&project, &mailing, &server, mails, progress)?;
+        Ok(sent)
+    }
 }
 
 /// What to do with the files that are already there.
@@ -557,6 +702,7 @@ fn run(command: Command) -> Result<serde_json::Value, Box<dyn std::error::Error>
                 sheets
             )?)
         }
+        Command::Mail(options) => serde_json::json!(options.run()?),
         Command::Diagnose {
             project,
             scan,

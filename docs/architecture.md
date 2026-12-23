@@ -283,7 +283,7 @@ Les thèmes (`topics.yml`) ne sont pas encore exportés. Le résultat de la comm
 
 La liste des noms et des notes reprend la mise en page d'AMC : colonnes, taille du papier, titre, sens de lecture. Comparaison sur 200 projets tirés au hasard (19 361 étudiants, 310 pages) : mêmes pages, mêmes lignes à 0,6 point près en hauteur, mêmes textes quand aucun nom n'est coupé, sauf un nom juste à la limite dont AMC retire une lettre. Les noms longs sont un peu moins larges, parce que Pango arrondit la largeur des lettres : l'écart atteint 11 points.
 
-Différences voulues avec AMC : un nom trop long finit par « … » au lieu d'être coupé sans le dire, un titre trop long continue à la ligne, et un nombre de colonnes trop grand pour le papier est refusé.
+Différences voulues avec AMC : un nom trop long finit par « … » au lieu d'être coupé sans le dire, un titre trop long continue à la ligne, une note sans arrondi est écrite plus petit pour tenir dans sa cellule, et un nombre de colonnes trop grand pour le papier est refusé.
 
 ### Copies annotées
 
@@ -319,6 +319,29 @@ Différences voulues avec AMC :
 
 Pas encore repris : les thèmes (le résultat le signale), les copies anonymes, les préférences générales d'AMC (hors projet) et les options `--header-only` et `--verdict-allpages` de sa ligne de commande. Le corrigé individuel doit déjà exister (`amcv2 prepare --individual-solution`) ; sinon, son absence est signalée.
 
+### Envoi par courriel
+
+```sh
+amcv2 mail PROJET                                    # aperçu : destinataires, textes, copies laissées de côté
+amcv2 mail PROJET --send --from "Zoé <zoe@example.org>" --smtp smtp.example.org --user zoe
+```
+
+Sans `--send`, rien n'est envoyé. L'objet, le texte, les fichiers joints et la colonne des adresses sont ceux du projet, sinon ceux d'AMC par défaut. L'envoi passe par un serveur SMTP (STARTTLS par défaut, TLS ou sans chiffrement) ou par le programme `sendmail`. Le mot de passe est lu dans la variable `AMCV2_SMTP_PASSWORD` ou dans un fichier. L'état de chaque envoi est écrit dans la base du projet, où AMC le lit aussi.
+
+Comparaison avec `AMC-mailing` sur 200 projets tirés au hasard et un serveur local (386 courriels reçus, 75 refusés) : mêmes destinataires, en-têtes, textes, fichiers joints et états dans la base.
+
+Différences voulues avec AMC :
+
+- une copie déjà envoyée est laissée de côté, sauf avec `--again` ; AMC la renvoie si elle reste sélectionnée ;
+- une copie annotée avant le dernier changement des notes, des associations, de la liste ou des options n'est pas envoyée, sauf avec `--outdated` : elle peut porter le nom d'un autre étudiant. AMC ne note pas la date des associations faites à la main ; AMCv2 regarde donc aussi celle du fichier `association.sqlite`. Après une copie du projet, qui change ces dates, il peut falloir annoter à nouveau ;
+- les copies sans adresse, sans étudiant ou sans fichier sont signalées ; AMC les passe sans le dire ;
+- le serveur et le mot de passe sont vérifiés avant le premier courriel, et l'envoi s'arrête si le serveur ne répond plus ;
+- un fichier joint absent arrête la commande avant l'envoi ; `AMC-mailing` l'ignore ;
+- le mot de passe n'est jamais envoyé sans chiffrement, sauf à un serveur du même ordinateur ;
+- le nom d'une copie dans la base ne peut pas désigner un fichier d'un autre dossier. Les fichiers joints du projet, eux, peuvent venir de n'importe où : les vérifier dans l'aperçu d'un projet reçu de quelqu'un.
+
+Les réglages de courriel qu'AMC garde hors du projet (expéditeur, serveur, copie cachée) sont à donner dans la commande. L'envoi des sujets viendra avec l'impression.
+
 ## 8. Traductions
 
 - Application : fichiers Fluent, un dossier par langue. L'anglais est la langue de repli.
@@ -344,4 +367,4 @@ Ordre proposé, chaque point étant comparé à AMC :
 3. `amc-omr` : tous les scans des tests, avec mesures de vitesse, puis l'import des PDF et des formulaires. Fait.
 4. `amc-latex` et `amc-txt`. Fait.
 5. `amc-association`. Fait.
-6. `amc-report` : exports CSV, ODS et PDF, copies annotées faits ; restent l'envoi par courriel et l'impression.
+6. `amc-report` : exports CSV, ODS et PDF, copies annotées et leur envoi par courriel faits ; restent l'impression et l'envoi des sujets.

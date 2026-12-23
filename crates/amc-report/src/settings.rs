@@ -119,7 +119,7 @@ pub struct Ods {
 pub struct List {
     /// Name of the exam.
     pub title: String,
-    /// Number of columns of students on a page.
+    /// Number of columns of students on a page. 0 is refused.
     pub columns: u32,
     pub paper: Paper,
     pub right_to_left: bool,
@@ -173,13 +173,10 @@ impl Settings {
             decimal_separator: text("delimiteur_decimal").unwrap_or(",").into(),
             list: List {
                 title: text("nom_examen").unwrap_or_default().into(),
-                columns: match text("export_ncols") {
-                    None => List::default().columns,
-                    Some(value) => {
-                        let columns = value.trim().parse();
-                        columns.map_err(|_| invalid("export_ncols", value))?
-                    }
-                },
+                // Only the list refuses a wrong number.
+                columns: text("export_ncols").map_or(List::default().columns, |value| {
+                    value.trim().parse().unwrap_or(0)
+                }),
                 paper: match text("export_pagesize").unwrap_or("a4") {
                     size if size.eq_ignore_ascii_case("a3") => Paper::A3,
                     size if size.eq_ignore_ascii_case("letter") => Paper::Letter,

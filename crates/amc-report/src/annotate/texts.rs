@@ -77,11 +77,13 @@ pub fn question_text(
     Ok(value.map_or(text, |value| value.to_string()))
 }
 
-/// Text at the top of a sheet. The fields of an unknown student are empty.
+/// Text at the top of a sheet or in an email, with the name of the exam. The
+/// fields of an unknown student are empty.
 pub fn header_text(
     model: &str,
     row: &Row,
     highest: &Value,
+    title: &str,
     code: impl Fn(&str) -> String,
     digits: Option<usize>,
 ) -> String {
@@ -94,7 +96,7 @@ pub fn header_text(
             'm' => rounded(highest, digits),
             'I' => student.to_string(),
             'i' => copy.to_string(),
-            'n' => String::new(),
+            'n' => title.to_owned(),
             _ => return None,
         })
     };
@@ -275,7 +277,14 @@ mod tests {
     fn writes_headers() {
         let header = |student, model: &str| {
             let code = |name: &str| format!("<{name}>");
-            header_text(model, &row(student), &Value::Integer(20), code, Some(3))
+            header_text(
+                model,
+                &row(student),
+                &Value::Integer(20),
+                "Exam",
+                code,
+                Some(3),
+            )
         };
         assert_eq!(header(true, "%(ID)\n%s/%m 100%"), "Éa Œuf\n12.3/20 100%");
         assert_eq!(header(false, "%(ID)\n%s/%m"), "12.3/20");

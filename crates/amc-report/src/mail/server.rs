@@ -1,0 +1,141 @@
+//! Programs and servers that send the emails.
+
+use std::{path::PathBuf, time::Duration};
+
+use lettre::{
+    Message, SendmailTransport, SmtpTransport, Transport as _,
+    transport::smtp::{
+        authentication::Credentials,
+        client::{Tls, TlsParameters},
+    },
+};
+
+use crate::{Error, Result};
+
+const TIMEOUT: Duration = Duration::from_secs(30);
+
+/// What sends the emails.
+#[derive(Debug, Clone)]
+pub enum Server {
+    /// A program on this computer. There is a usual place.
+    Sendmail(Option<PathBuf>),
+    Smtp(Smtp),
+}
+
+#[derive(Clone)]
+pub struct Smtp {
+    pub host: String,
+    /// The usual one for the security by default.
+    pub port: Option<u16>,
+    pub security: Security,
+    /// Name and password.
+    pub user: Option<(String, String)>,
+}
+
+/// The password is not shown.
+impl std::fmt::Debug for Smtp {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Smtp")
+            .field("host", &self.host)
+            .field("port", &self.port)
+            .field("security", &self.security)
+            .field("user", &self.user.as_ref().map(|(name, _)| name))
+            .finish()
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Security {
+    None,
+    Tls,
+    /// The connection is encrypted after its start.
+    StartTls,
+}
+
+pub enum Transport {
+    Sendmail(SendmailTransport),
+    Smtp(SmtpTransport),
+}
+
+impl Transport {
+    /// Checks the server and the password too.
+    pub fn connect(server: &Server) -> Result<Self> {
+        let transport = match server {
+            Server::Sendmail(program) => {
+                let usual = ["/usr/sbin", "/usr/bin", "/sbin", "/bin"];
+                let usual = usual.map(|folder| PathBuf::from(folder).join("sendmail"));
+                let program = match program {
+                    Some(program) => Some(program.clone()),
+                    None => usual.into_iter().find(|program| program.is_file()),
+                };
+                let program = program.filter(|program| program.is_file());
+                Self::Sendmail(SendmailTransport::new_with_command(
+                    program.ok_or(Error::NoSendmail)?,
+                ))
+            }
+            Server::Smtp(smtp) => Self::Smtp(smtp.transport()?),
+        };
+        transport.check().map_err(Error::Mail)?;
+        Ok(transport)
+    }
+
+    pub fn send(&self, message: &Message) -> Result<(), String> {
+        match self {
+            Self::Sendmail(sendmail) => sendmail.send(message).map_err(reason),
+            Self::Smtp(smtp) => smtp.send(message).map(drop).map_err(reason),
+        }
+    }
+
+    /// Whether other emails can be sent.
+    pub fn check(&self) -> Result<(), String> {
+        match self {
+            Self::Sendmail(_) => Ok(()),
+            Self::Smtp(smtp) => match smtp.test_connection() {
+                Ok(true) => Ok(()),
+                Ok(false) => Err("the server closed the connection".into()),
+                Err(error) => Err(reason(error)),
+            },
+        }
+    }
+}
+
+impl Smtp {
+    fn transport(&self) -> Result<SmtpTransport> {
+        let local = matches!(self.host.as_str(), "localhost" | "127.0.0.1" | "::1");
+        if self.security == Security::None && self.user.is_some() && !local {
+            return Err(Error::VisiblePassword);
+        }
+        let tls = || {
+            let tls = TlsParameters::new(self.host.clone());
+            tls.map_err(|error| Error::Mail(reason(error)))
+        };
+        let (port, tls) = match self.security {
+            Security::None => (25, Tls::None),
+            Security::Tls => (465, Tls::Wrapper(tls()?)),
+            Security::StartTls => (587, Tls::Required(tls()?)),
+        };
+        let mut builder = SmtpTransport::builder_dangerous(&self.host)
+            .port(self.port.unwrap_or(port))
+            .timeout(Some(TIMEOUT))
+            .tls(tls);
+        if let Some((name, password)) = &self.user {
+            let credentials = Credentials::new(name.clone(), password.clone());
+            builder = builder.credentials(credentials);
+        }
+        Ok(builder.build())
+    }
+}
+
+/// An error with its causes, on one line.
+fn reason(error: impl std::error::Error) -> String {
+    let mut text = error.to_string();
+    let mut cause = error.source();
+    while let Some(error) = cause {
+        let error_text = error.to_string();
+        if !text.contains(&error_text) {
+            text = format!("{text}: {error_text}");
+        }
+        cause = error.source();
+    }
+    text.split_whitespace().collect::<Vec<_>>().join(" ")
+}

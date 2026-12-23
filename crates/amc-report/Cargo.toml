@@ -19,6 +19,7 @@ fontique.workspace = true
 icu_collator.workspace = true
 image.workspace = true
 krilla.workspace = true
+lettre.workspace = true
 parley.workspace = true
 rayon.workspace = true
 rusqlite.workspace = true

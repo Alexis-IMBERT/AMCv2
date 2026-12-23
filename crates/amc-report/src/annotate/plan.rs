@@ -219,6 +219,7 @@ impl<'a> Reader<'a> {
             &self.annotation.verdict,
             row,
             &self.highest,
+            "",
             code,
             self.annotation.digits,
         ))

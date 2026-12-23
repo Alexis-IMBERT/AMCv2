@@ -127,8 +127,8 @@ fn pages(list: &List, rows: &[(&str, String)]) -> Result<Vec<Page>> {
     }
 
     let mut writer = Writer::new();
-    let mut block = |text: &str, width| {
-        let block = writer.block(text, &list.font, list.font.size, width);
+    let mut block = |text: &str, scale: f64, width| {
+        let block = writer.block(text, &list.font, list.font.size * scale, width);
         if block.ink.is_none() && text.chars().any(char::is_alphanumeric) {
             return Err(Error::NoFont);
         }
@@ -147,9 +147,16 @@ fn pages(list: &List, rows: &[(&str, String)]) -> Result<Vec<Page>> {
     let mut y = 0.0;
     let mut top = MARGIN;
     for (index, (name, mark)) in rows.iter().enumerate() {
-        let mark = block(mark, None)?;
+        // A mark that is not rounded can be longer than its cell.
+        let whole = block(mark, 1.0, None)?;
+        let scale = (MARK_WIDTH - 2.0 * PADDING) / whole.width;
+        let mark = if scale < 1.0 {
+            block(mark, scale, None)?
+        } else {
+            whole
+        };
         let name = shorten(name, name_width - 2.0 * NAME_PADDING, |text| {
-            block(text, None)
+            block(text, 1.0, None)
         })?;
         // AMC has whole heights: a page has as many students as with it.
         let row = name.height.max(mark.height).floor() + 2.0 * PADDING;
@@ -161,7 +168,7 @@ fn pages(list: &List, rows: &[(&str, String)]) -> Result<Vec<Page>> {
             column = 0;
             let mut page = Page::default();
             if !list.title.is_empty() {
-                let block = block(&list.title, Some(width - 2.0 * MARGIN))?;
+                let block = block(&list.title, 1.0, Some(width - 2.0 * MARGIN))?;
                 top = block.height.floor() + 2.0 * MARGIN;
                 page.texts.push(Text {
                     x: place(MARGIN, block.width),
@@ -316,6 +323,39 @@ mod tests {
         let [name, mark] = first(page, true);
         assert!(name > mark);
         assert!(page.texts[0].x > 500.0);
+    }
+
+    #[test]
+    fn reads_the_columns_from_right_to_left() {
+        let mut list = List::default();
+        let rows = rows(150);
+        let left = pages(&list, &rows).unwrap();
+        list.right_to_left = true;
+        let right = pages(&list, &rows).unwrap();
+        assert_eq!((left.len(), right.len()), (2, 2));
+        let (width, _) = list.paper.size();
+        for (left, right) in left.iter().zip(&right) {
+            // The lines are mirrored.
+            for (left, right) in left.lines.iter().zip(&right.lines) {
+                for (left, right) in left.iter().zip(right) {
+                    assert!((width - left.0 - right.0).abs() < 1e-6);
+                    assert!((left.1 - right.1).abs() < 1e-6);
+                }
+            }
+            // So are the marks, which are centered.
+            for (left, right) in left.texts.iter().zip(&right.texts).skip(1).step_by(2) {
+                assert!((width - left.x - left.block.width - right.x).abs() < 1e-3);
+            }
+        }
+    }
+
+    #[test]
+    fn keeps_the_marks_in_their_cells() {
+        let rows = [("Zoé", "0,333333333333333".into())];
+        let page = &pages(&List::default(), &rows).unwrap()[0];
+        let [side, end] = [page.lines[3][0].0, page.lines[4][0].0];
+        let mark = &page.texts[1];
+        assert!(side < mark.x && mark.x + mark.block.width < end);
     }
 
     #[test]

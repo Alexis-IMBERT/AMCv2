@@ -317,7 +317,7 @@ fn keeps_the_files_that_are_up_to_date() {
     let mut exam = Exam::new();
     // Files that are older than the marks.
     let past = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1000);
-    for name in ["options.xml", "students.csv"] {
+    for name in ["options.xml", "students.csv", "data/association.sqlite"] {
         let path = exam.directory.path().join(name);
         let file = fs::File::options().write(true).open(path).unwrap();
         file.set_modified(past).unwrap();
