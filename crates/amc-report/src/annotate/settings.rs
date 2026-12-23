@@ -107,6 +107,7 @@ pub struct Symbols {
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Font {
+    /// Names in order of preference, with commas between them.
     pub family: String,
     /// In points.
     pub size: f64,

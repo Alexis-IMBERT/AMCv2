@@ -31,6 +31,9 @@ pub struct Writer {
 pub struct Block {
     text: String,
     runs: Vec<Run>,
+    /// Width of the longest line.
+    pub width: f64,
+    pub height: f64,
     /// Area covered with ink. `None` without a visible character.
     pub ink: Option<Area>,
 }
@@ -59,10 +62,10 @@ impl Writer {
             .ranged_builder(&mut self.fonts, text, 1.0, false);
         // Another font replaces the one that is not installed, or that does
         // not have a character.
-        let mut families = vec![FontFamilyName::Generic(GenericFamily::Serif)];
-        if !font.family.is_empty() {
-            families.insert(0, FontFamilyName::Named(Cow::Borrowed(&font.family)));
-        }
+        let names = font.family.split(',').map(str::trim);
+        let names = names.filter(|name| !name.is_empty());
+        let mut families: Vec<_> = names.map(family).collect();
+        families.push(FontFamilyName::Generic(GenericFamily::Serif));
         builder.push_default(StyleProperty::FontFamily(FontFamily::List(families.into())));
         builder.push_default(StyleProperty::FontSize(size as f32));
         if font.bold {
@@ -74,6 +77,7 @@ impl Writer {
         let mut layout = builder.build(text);
         let width = width.map(|width| width as f32);
         layout.break_all_lines(width);
+        let (width, height) = (layout.width().into(), layout.height().into());
 
         let mut runs = Vec::new();
         let mut ink: Option<Area> = None;
@@ -153,6 +157,8 @@ impl Writer {
         Block {
             text: text.to_owned(),
             runs,
+            width,
+            height,
             ink,
         }
     }
@@ -172,6 +178,17 @@ impl Writer {
         });
         font.clone()
     }
+}
+
+/// The names that all the systems understand, in AMC, are not those of fonts.
+fn family(name: &str) -> FontFamilyName<'_> {
+    let generic = match name.to_lowercase().as_str() {
+        "sans" | "sans-serif" => GenericFamily::SansSerif,
+        "serif" => GenericFamily::Serif,
+        "monospace" => GenericFamily::Monospace,
+        _ => return FontFamilyName::Named(Cow::Borrowed(name)),
+    };
+    FontFamilyName::Generic(generic)
 }
 
 impl Block {
