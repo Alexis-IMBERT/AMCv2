@@ -35,7 +35,7 @@ pub use pdf::draw_pdf_page;
 pub use read::diagnose;
 pub use review::{
     PageBoxes, ReadBox, ReadPage, ReadPages, SheetPage, Thresholds, name_image, page_boxes,
-    read_pages, set_ticked, undo_ticked,
+    read_pages, set_box, set_ticked, undo_ticked,
 };
 pub use scan::open as open_scan;
 pub use settings::{Grouping, Settings};

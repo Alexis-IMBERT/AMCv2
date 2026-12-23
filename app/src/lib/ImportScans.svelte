@@ -1,61 +1,41 @@
 <script lang="ts">
   import { open as choose } from "@tauri-apps/plugin-dialog";
-  import * as core from "./core";
+  import { untrack } from "svelte";
   import { t } from "./i18n.svelte";
+  import { isBusy, scanImport } from "./work.svelte";
 
-  let { project, imported }: { project: string; imported: () => Promise<void> } = $props();
+  let { project }: { project: string } = $props();
 
-  let files: string[] = [];
-  let busy = $state(false);
-  let asking = $state(false);
-  let error = $state("");
-  let result = $state<core.Imported | null>(null);
+  const work = untrack(() => scanImport(project));
 
   async function chooseFiles() {
-    const chosen = await choose({ multiple: true });
-    if (!chosen) return;
-    files = chosen;
-    await read(null);
-  }
-  async function read(photocopied: boolean | null) {
-    busy = true;
-    asking = false;
-    error = "";
-    result = null;
-    try {
-      result = await core.importScans(project, files, photocopied);
-    } catch (reason) {
-      const { code, message } = core.failure(reason);
-      if (code === "photocopies") asking = true;
-      else error = message;
-    }
-    if (!asking) await imported();
-    busy = false;
+    const files = await choose({ multiple: true });
+    if (files) await work.start(files);
   }
 </script>
 
 <div class="import">
-  <button class="primary" disabled={busy || asking} title={t("import-hint")} onclick={chooseFiles}>
-    {busy ? t("importing") : t("import-scans")}
+  <button class="primary" disabled={isBusy(project) || work.asking} title={t("import-hint")} onclick={chooseFiles}>
+    {work.busy ? t("importing") : t("import-scans")}
   </button>
-  {#if asking}
+  {#if work.asking}
     <div class="notice" role="alertdialog" aria-label={t("import-scans")}>
       <p>{t("photocopies-question")}</p>
-      <button onclick={() => read(false)}>{t("photocopies-no")}</button>
-      <button onclick={() => read(true)}>{t("photocopies-yes")}</button>
-      <button onclick={() => (asking = false)}>{t("cancel")}</button>
+      <button onclick={() => work.read(false)}>{t("photocopies-no")}</button>
+      <button onclick={() => work.read(true)}>{t("photocopies-yes")}</button>
+      <button onclick={() => (work.asking = false)}>{t("cancel")}</button>
     </div>
   {/if}
-  {#if error}<p class="error" role="alert">{error}</p>{/if}
-  {#if result}
+  {#if work.error}<p class="error" role="alert">{work.error}</p>{/if}
+  {#if work.result}
     <p role="status">
       {t("import-result", {
-        read: result.read,
-        replaced: result.replaced,
-        unrecognized: result.unrecognized,
+        read: work.result.read,
+        replaced: work.result.replaced,
+        unrecognized: work.result.unrecognized,
       })}
     </p>
-    {#each result.problems as problem, index (index)}<p class="error">{problem}</p>{/each}
+    {#each work.result.problems as problem, index (index)}<p class="error">{problem}</p>{/each}
   {/if}
 </div>
 

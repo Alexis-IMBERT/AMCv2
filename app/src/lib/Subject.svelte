@@ -1,76 +1,36 @@
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { onMount, untrack } from "svelte";
   import * as core from "./core";
   import { t } from "./i18n.svelte";
+  import { isBusy, preparation } from "./work.svelte";
 
   let { project }: { project: string } = $props();
 
-  /** The end of the output is what explains an error. */
-  const LINES = 400;
-  let subject = $state<core.Subject | null>(null);
-  let busy = $state(false);
-  let done = $state(false);
-  let error = $state("");
-  let question = $state<"commands" | "captured" | null>(null);
-  let choices = { allowCommands: false, eraseCaptures: false };
-  let log = $state.raw<string[]>([]);
+  const work = untrack(() => preparation(project));
+  let openError = $state("");
 
-  async function load() {
-    try {
-      subject = await core.subject(project);
-    } catch (reason) {
-      error = String(reason);
-    }
-  }
-  function start() {
-    choices = { allowCommands: false, eraseCaptures: false };
-    return prepare();
-  }
-  function accept() {
-    if (question === "commands") choices.allowCommands = true;
-    if (question === "captured") choices.eraseCaptures = true;
-    return prepare();
-  }
-  async function prepare() {
-    busy = true;
-    done = false;
-    question = null;
-    error = "";
-    log = [];
-    try {
-      subject = await core.prepare(project, choices, (line) => {
-        log = [...log.slice(1 - LINES), line];
-      });
-      done = true;
-    } catch (reason) {
-      const { code, message } = core.failure(reason);
-      if (code === "commands" || code === "captured") question = code;
-      else error = message;
-    }
-    busy = false;
-  }
   async function open(document: number | null) {
-    error = "";
+    openError = "";
     try {
       await core.openDocument(project, document);
     } catch (reason) {
-      error = String(reason);
+      openError = String(reason);
     }
   }
-  onMount(load);
+  onMount(() => work.load());
 </script>
 
 <section>
-  {#if subject}
+  {#if work.subject}
     <h2>{t("source")}</h2>
     <div class="row">
-      <span class="path">{subject.source}</span>
+      <span class="path">{work.subject.source}</span>
       <button onclick={() => open(null)}>{t("open-source")}</button>
     </div>
-    <p class="muted">{t("sheets-count", { count: subject.sheets })}</p>
+    <p class="muted">{t("sheets-count", { count: work.subject.sheets })}</p>
     <h2>{t("documents")}</h2>
     <ul>
-      {#each subject.documents as document, index (document.kind)}
+      {#each work.subject.documents as document, index (document.kind)}
         <li class="row">
           <span>{t(`document-${document.kind}`)}</span>
           {#if document.exists}
@@ -84,23 +44,30 @@
         </li>
       {/each}
     </ul>
-    <button class="primary" disabled={busy || question !== null} onclick={start}>
-      {busy ? t("preparing") : t("prepare")}
+    <button class="primary" disabled={isBusy(project) || work.question !== null}
+      onclick={() => work.start()}
+    >
+      {work.busy ? t("preparing") : t("prepare")}
     </button>
   {/if}
-  {#if question}
+  {#if work.question}
     <div class="notice" role="alertdialog" aria-label={t("prepare")}>
-      <p>{t(`${question}-question`)}</p>
-      <button onclick={accept}>{t(`${question}-yes`)}</button>
-      <button onclick={() => (question = null)}>{t("cancel")}</button>
+      <p>{t(`${work.question}-question`)}</p>
+      <button onclick={() => work.accept()}>{t(`${work.question}-yes`)}</button>
+      <button onclick={() => (work.question = null)}>{t("cancel")}</button>
     </div>
   {/if}
-  {#if done}<p role="status">{t("prepared")}</p>{/if}
-  {#if error}<p class="error" role="alert">{error}</p>{/if}
-  {#if log.length > 0}
+  {#if work.done}<p role="status">{t("prepared")}</p>{/if}
+  {#if work.strategyError}
+    <p class="error" role="alert">{t("strategy-error", { error: work.strategyError })}</p>
+  {/if}
+  {#each [work.error, openError].filter(Boolean) as error (error)}
+    <p class="error" role="alert">{error}</p>
+  {/each}
+  {#if work.log.length > 0}
     <details>
       <summary>{t("log")}</summary>
-      <pre>{log.join("\n")}</pre>
+      <pre>{work.log.join("\n")}</pre>
     </details>
   {/if}
 </section>

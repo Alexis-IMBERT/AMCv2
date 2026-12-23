@@ -55,14 +55,11 @@
     });
   }
   function toggle({ question, answer }: core.ReadBox) {
-    change(() => {
+    change(async () => {
       // The changes before this one are now stored.
-      const boxes = content?.boxes ?? [];
-      const ticked = boxes.filter(
-        (box) => box.ticked !== (box.question === question && box.answer === answer),
-      );
-      const ids = ticked.map((box): [number, number] => [box.question, box.answer]);
-      return core.setTicked(target.project, target.page, ids);
+      const same = (box: core.ReadBox) => box.question === question && box.answer === answer;
+      const box = content?.boxes.find(same);
+      if (box) await core.setBox(target.project, target.page, box, !box.ticked);
     });
   }
   function onkeydown(event: KeyboardEvent) {

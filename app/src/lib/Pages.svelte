@@ -1,13 +1,16 @@
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { untrack } from "svelte";
   import * as core from "./core";
   import { t } from "./i18n.svelte";
   import ImportScans from "./ImportScans.svelte";
   import Page from "./Page.svelte";
   import { entries, key, matches, sheetName, type Filter } from "./pages";
+  import { scanImport } from "./work.svelte";
 
   let { project }: { project: string } = $props();
 
+  // Not in a derived value, which would not follow an object that it creates.
+  const scans = untrack(() => scanImport(project));
   const filters: Filter[] = ["all", "check", "corrected", "missing"];
   let reading = $state.raw<core.Reading | null>(null);
   let error = $state("");
@@ -44,7 +47,11 @@
     await load();
     if (!current) choose(filter);
   }
-  onMount(refresh);
+  const imports = $derived(scans.finished);
+  $effect(() => {
+    void imports;
+    untrack(() => void refresh());
+  });
 </script>
 
 {#if error}
@@ -54,7 +61,7 @@
 {:else}
   <div class="pages">
     <aside>
-      <div class="import"><ImportScans {project} imported={refresh} /></div>
+      <div class="import"><ImportScans {project} /></div>
       <div class="filters">
         {#each filters as name (name)}
           <button aria-pressed={filter === name} onclick={() => choose(name)}>
@@ -92,7 +99,8 @@
       {/if}
     </aside>
     {#if current}
-      {#key selected}
+      <!-- An import may replace the page that is shown. -->
+      {#key `${selected} ${imports}`}
         <Page
           {project}
           page={current}

@@ -156,6 +156,11 @@ export interface Annotated {
   topic_problems: string[];
 }
 
+export interface Prepared {
+  subject: Subject;
+  strategy_error: string | null;
+}
+
 /** Error that a choice of the user may solve. */
 export interface Failure {
   code: "photocopies" | "commands" | "captured" | null;
@@ -178,8 +183,10 @@ export const pageBoxes = (project: string, page: PageId) =>
   invoke<PageBoxes>("page_boxes", { project, ...id(page) });
 export const pageImage = (project: string, page: PageId) =>
   invoke<ArrayBuffer>("page_image", { project, ...id(page) });
-export const setTicked = (project: string, page: PageId, ticked: [number, number][]) =>
-  invoke<void>("set_ticked", { project, ...id(page), ticked });
+export const setBox = (project: string, page: PageId, box: ReadBox, ticked: boolean) => {
+  const { question, answer } = box;
+  return invoke<void>("set_box", { project, ...id(page), question, answer, ticked });
+};
 export const undoTicked = (project: string, page: PageId) =>
   invoke<void>("undo_ticked", { project, ...id(page) });
 export const marks = (project: string) => invoke<Marks>("marks", { project });
@@ -195,7 +202,7 @@ export function prepare(
 ) {
   const log = new Channel<string>();
   log.onmessage = line;
-  return invoke<Subject>("prepare", { project, ...choices, log });
+  return invoke<Prepared>("prepare", { project, ...choices, log });
 }
 /** Without an index, opens the source. */
 export const openDocument = (project: string, document: number | null) =>

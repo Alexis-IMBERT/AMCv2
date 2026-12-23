@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use amc_project::Project;
 use amc_report::{Annotated, Annotation, Language, Report, Settings};
 
-use crate::commands::{Result, open, text};
+use crate::commands::{Result, open, open_file, text};
 
 fn settings(project: &Project, language: &str) -> Result<Settings> {
     let mut settings = Settings::from_project(project).map_err(text)?;
@@ -48,16 +48,10 @@ pub fn annotate(project: PathBuf, language: &str) -> Result<Annotated> {
     amc_report::annotate(&project, &settings, &annotation, None).map_err(text)
 }
 
-/// Opens a file with the usual program of the system. Its name can come from the
-/// project: programs must not be started.
+/// Opens a file with the usual program of the system.
 #[tauri::command(async)]
 pub fn open_result(file: &Path) -> Result<()> {
-    let extension = file.extension().unwrap_or_default().to_ascii_lowercase();
-    let allowed = ["ods", "csv", "pdf", "txt"].iter().any(|a| extension == *a);
-    if !file.is_file() || !allowed {
-        return Err(format!("{} cannot be opened", file.display()));
-    }
-    tauri_plugin_opener::open_path(file, None::<&str>).map_err(text)
+    open_file(file, &["ods", "csv", "pdf", "txt"], None)
 }
 
 /// Shows a file in its folder.

@@ -217,8 +217,7 @@ pub fn page_boxes(project: &Project, page: SheetPage, thresholds: Thresholds) ->
             };
             tick.darkness = zone.darkness;
             tick.by_hand = zone.by_hand;
-            let read = zone.darkness.is_some_and(|dark| thresholds.is_ticked(dark));
-            tick.ticked = zone.by_hand.unwrap_or(read);
+            tick.ticked = zone.is_ticked(thresholds);
         }
         scan = source(project, &db, page)?;
         if scan.is_some() {
@@ -243,13 +242,40 @@ pub fn page_boxes(project: &Project, page: SheetPage, thresholds: Thresholds) ->
 /// Chooses by hand which boxes of a page are ticked, all others being empty.
 /// The page may not have been scanned. The marks must then be computed again.
 pub fn set_ticked(project: &Project, page: SheetPage, ticked: &[(i64, i64)]) -> Result<()> {
+    correct(project, page, ticked, |_, id| ticked.contains(&id))
+}
+
+/// Chooses by hand whether a box is ticked. The others stay as they are now in
+/// the project, even if they were shown before a change.
+pub fn set_box(
+    project: &Project,
+    page: SheetPage,
+    chosen: (i64, i64),
+    ticked: bool,
+    thresholds: Thresholds,
+) -> Result<()> {
+    correct(project, page, &[chosen], |zones, id| match zones.get(&id) {
+        _ if id == chosen => ticked,
+        Some(zone) => zone.is_ticked(thresholds),
+        None => false,
+    })
+}
+
+/// Stores the state of all the boxes of a page. `ticked` receives what the
+/// project contains, which cannot change in the meantime.
+fn correct(
+    project: &Project,
+    page: SheetPage,
+    named: &[(i64, i64)],
+    ticked: impl Fn(&BTreeMap<(i64, i64), Zone>, (i64, i64)) -> bool,
+) -> Result<()> {
     let all = Thresholds {
         low: 0.0,
         high: 1.0,
     };
     let boxes = page_boxes(project, page, all)?.boxes;
     let boxes: Vec<_> = boxes.iter().map(|b| (b.question, b.answer)).collect();
-    if let Some((question, answer)) = ticked.iter().find(|id| !boxes.contains(id)) {
+    if let Some((question, answer)) = named.iter().find(|id| !boxes.contains(id)) {
         return Err(Error::UnknownBox {
             question: *question,
             answer: *answer,
@@ -260,9 +286,10 @@ pub fn set_ticked(project: &Project, page: SheetPage, ticked: &[(i64, i64)]) -> 
         return Err(Error::Photocopied(page.page.student));
     }
     store.write(|writer| {
+        let zones = zones(writer.database(), page)?;
         writer.corrected(page.page, page.copy)?;
         for id in boxes {
-            writer.tick(page.page, page.copy, id, ticked.contains(&id))?;
+            writer.tick(page.page, page.copy, id, ticked(&zones, id))?;
         }
         writer.changed()
     })
@@ -286,6 +313,13 @@ struct Zone {
     darkness: Option<f64>,
     by_hand: Option<bool>,
     corners: Option<[(f64, f64); 4]>,
+}
+
+impl Zone {
+    fn is_ticked(&self, thresholds: Thresholds) -> bool {
+        let read = || self.darkness.is_some_and(|dark| thresholds.is_ticked(dark));
+        self.by_hand.unwrap_or_else(read)
+    }
 }
 
 fn zones(db: &Connection, page: SheetPage) -> Result<BTreeMap<(i64, i64), Zone>> {

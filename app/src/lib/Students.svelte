@@ -6,17 +6,19 @@
   import NameImage from "./NameImage.svelte";
   import { sheetName } from "./pages";
   import { search, status, toCheck } from "./students";
+  import { exclusive, isBusy } from "./work.svelte";
 
   let { project }: { project: string } = $props();
 
   let content = $state<core.Students | null>(null);
   let report = $state<core.AssociationReport | null>(null);
-  let busy = $state(false);
+  let working = $state(false);
   let error = $state("");
   let onlyToCheck = $state(false);
   let selected = $state("");
   let wanted = $state("");
 
+  const busy = $derived(working || isBusy(project));
   const several = $derived(content?.several_sheets ?? false);
   const sheets = $derived(
     (content?.sheets ?? []).map((sheet) => ({
@@ -34,21 +36,21 @@
   const found = $derived(search(content?.students ?? [], wanted));
 
   async function run(action: () => Promise<core.Students>) {
-    busy = true;
+    working = true;
     error = "";
     try {
       content = await action();
     } catch (reason) {
       error = String(reason);
     }
-    busy = false;
+    working = false;
   }
   function change(values: Partial<core.StudentChoices>) {
     if (!content) return;
     report = null;
     const { key, code, several_sheets } = content;
     const choices = { list, key, code, severalSheets: several_sheets, ...values };
-    return run(() => core.chooseStudents(project, choices));
+    return run(() => exclusive(project, () => core.chooseStudents(project, choices)));
   }
   async function chooseList() {
     const filters = [{ name: "CSV", extensions: ["csv", "txt", "tsv"] }];
@@ -58,12 +60,12 @@
   const associate = () =>
     run(async () => {
       report = null;
-      report = await core.associate(project);
+      report = await exclusive(project, () => core.associate(project));
       return core.students(project);
     });
   function set(target: { identifier: string | null; unknown: boolean }) {
     const sheet = current;
-    if (sheet) return run(() => core.setAssociation(project, sheet, target));
+    if (sheet) return run(() => exclusive(project, () => core.setAssociation(project, sheet, target)));
   }
   function select(name: string) {
     selected = name;

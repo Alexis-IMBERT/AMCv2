@@ -203,12 +203,14 @@ dependencies = [
  "amc-project",
  "amc-report",
  "amc-scoring",
+ "dunce",
  "image",
  "serde",
  "tauri",
  "tauri-build",
  "tauri-plugin-dialog",
  "tauri-plugin-opener",
+ "tempfile",
 ]
 
 [[package]]

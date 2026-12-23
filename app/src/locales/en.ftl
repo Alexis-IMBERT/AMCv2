@@ -5,6 +5,7 @@ close-project = Close
 language = Language
 forget = Remove from the list
 loading = Loading…
+busy = This project is already at work: wait for the end.
 retry = Try again
 
 tab-overview = Overview
@@ -55,6 +56,7 @@ document-missing = not made yet
 open = Open
 prepare = Make the documents
 preparing = LaTeX is running…
+strategy-error = The documents are made, but their scoring could not be read: { $error }
 prepared = The documents are ready.
 log = Output of LaTeX
 commands-question = This source needs to run other programs on your computer. Accept only if you trust the person who wrote it.
