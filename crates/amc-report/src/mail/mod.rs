@@ -31,10 +31,11 @@ pub use settings::{MailKind, Mailing};
 
 use crate::{
     Error, Result, Settings,
-    annotate::{files, texts},
+    annotate::{files, texts, versions::Versions},
     marks::{Marks, Row, variable},
     print::{PRINTED, Registry},
     questions::code_values,
+    topics,
 };
 use server::Transport;
 
@@ -341,6 +342,8 @@ struct Files {
     directory: PathBuf,
     /// Older files are out of date.
     changed: i64,
+    /// Topics of the annotated sheets.
+    topics: Option<Versions>,
 }
 
 impl Files {
@@ -354,6 +357,10 @@ impl Files {
                 MailKind::Annotated => files::source_change(project)?.max(list),
                 // The printed sheets are forgotten when the subject changes.
                 MailKind::Subject => i64::MIN,
+            },
+            topics: match mailing.kind {
+                MailKind::Annotated => Some(Versions::read(project, topics::version(project))?),
+                MailKind::Subject => None,
             },
         };
         let db = match project.current(Module::Report) {
@@ -390,6 +397,9 @@ impl Files {
             return Ok(Err(missing()));
         };
         let file = self.directory.join(&registered.file);
+        let topics = self.topics.as_ref();
+        let outdated = registered.time <= self.changed
+            || topics.is_some_and(|topics| topics.changed(sheet, registered.time));
         let possible = match mailing.kind {
             MailKind::Annotated => is_name(&registered.file) && file.is_file(),
             // They can be in any folder.
@@ -401,7 +411,7 @@ impl Files {
             Err(missing())
         } else if is_replaced(self.printed.as_ref(), mailing.kind, &file, registered.time)? {
             Err(NotSentReason::Replaced)
-        } else if registered.time <= self.changed && !mailing.outdated {
+        } else if outdated && !mailing.outdated {
             Err(NotSentReason::Outdated)
         } else {
             Ok((file, registered.time))

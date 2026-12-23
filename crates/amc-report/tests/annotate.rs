@@ -7,8 +7,8 @@ use std::{
 
 use amc_project::{Module, Project};
 use amc_report::{
-    Annotated, Annotation, Error, Existing, Language, Position, ProblemKind, Settings, State,
-    annotate,
+    Annotated, Annotation, Error, Existing, Language, MailKind, Mailing, NotSentReason, Position,
+    ProblemKind, Settings, State, annotate,
 };
 use hayro::{
     PixmapSettings, RenderCache, RenderSettings, hayro_interpret::InterpreterSettings,
@@ -350,6 +350,66 @@ fn keeps_the_files_that_are_up_to_date() {
     assert_eq!(states(&exam), [State::Unchanged; 2]);
     let kept = fs::read_to_string(exam.file("0002.pdf")).unwrap();
     assert_eq!(kept, "written by the teacher");
+}
+
+#[test]
+fn annotates_again_when_the_topics_change() {
+    let mut exam = Exam::new();
+    exam.annotation.existing = Existing::Update;
+    let past = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1000);
+    let path = |name: &str| exam.directory.path().join(name);
+    let write = |name: &str, text: &str| {
+        fs::write(path(name), text).unwrap();
+        // Only the content can tell that the file changed.
+        let file = fs::File::options().write(true).open(path(name)).unwrap();
+        file.set_modified(past).unwrap();
+    };
+    write("students.csv", "id;name;email\n17;Zoé;zoe@example.org\n");
+    for name in ["options.xml", "data/association.sqlite"] {
+        let file = fs::File::options().write(true).open(path(name));
+        file.unwrap().set_modified(past).unwrap();
+    }
+    let mailing = Mailing::from_project(&exam.project, MailKind::Annotated, Language::English);
+    // Only the first sheet has a receiver.
+    let outdated = || {
+        let mails = amc_report::mails(&exam.project, &exam.settings, &mailing, None);
+        let mails = mails.unwrap().not_sent.into_iter();
+        let reasons = mails.map(|sheet| sheet.reason);
+        reasons.filter(|r| *r == NotSentReason::Outdated).count()
+    };
+    let check = |change: &str| {
+        assert_eq!(outdated(), 1, "{change}");
+        for state in [State::Written, State::Unchanged] {
+            let sheets = exam.annotate().sheets;
+            let states: Vec<_> = sheets.iter().map(|sheet| sheet.state).collect();
+            assert_eq!(states, [state; 2], "{change}");
+        }
+        assert_eq!(outdated(), 0, "{change}");
+    };
+    let states = exam.annotate().sheets;
+    assert!(states.iter().all(|sheet| sheet.state == State::Written));
+
+    write(
+        "topics.yml",
+        "include: more.yml\ntopics: [{id: a, questions: \"*\"}]",
+    );
+    check("no included file");
+    write("more.yml", "topics: [{id: b, questions: \"*\"}]");
+    check("new included file");
+    write("more.yml", "topics: [{id: c, questions: \"*\"}]");
+    check("changed file");
+    fs::remove_file(path("more.yml")).unwrap();
+    check("removed included file");
+    fs::remove_file(path("topics.yml")).unwrap();
+    check("removed topics");
+
+    // AMC wrote the files again: what AMCv2 stored is not about them.
+    write("topics.yml", "topics: []");
+    assert_eq!(outdated(), 1);
+    let report = Connection::open(exam.project.database_path(Module::Report)).unwrap();
+    let change = "UPDATE report_student SET timestamp=timestamp+10";
+    report.execute(change, []).unwrap();
+    assert_eq!(outdated(), 0);
 }
 
 #[test]

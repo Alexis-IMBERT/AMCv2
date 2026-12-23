@@ -8,6 +8,7 @@ mod plan;
 mod settings;
 pub(crate) mod text;
 pub(crate) mod texts;
+pub(crate) mod versions;
 
 use std::path::PathBuf;
 
@@ -148,7 +149,7 @@ pub fn annotate(
     };
 
     let directory = files::directory(project);
-    let mut files = files::Files::open(project, &directory)?;
+    let mut files = files::Files::open(project, &directory, reader.topics.version.clone())?;
     let mut result = Annotated {
         sheets: Vec::new(),
         problems: Vec::new(),

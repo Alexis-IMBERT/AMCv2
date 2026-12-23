@@ -9,9 +9,14 @@ use std::{
 use amc_scoring::Value;
 use regex::Regex;
 use saphyr_parser::{Event, Parser, ScalarStyle};
+use sha2::{Digest, Sha256};
 
 /// Largest number of values, with those that are repeated by an alias.
 const LARGEST: usize = 100_000;
+/// Largest number of values that the configurations give to a topic, and how
+/// many of them can use each other.
+const LARGEST_CONFIGURATIONS: usize = 10_000;
+const DEEPEST_CONFIGURATIONS: usize = 100;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Node {
@@ -247,9 +252,15 @@ pub struct Loader {
     /// All the files that were read.
     pub files: Vec<PathBuf>,
     pub problems: Vec<String>,
+    content: Sha256,
 }
 
 impl Loader {
+    /// Fingerprint of the content of all the files.
+    pub fn fingerprint(&self) -> Vec<u8> {
+        self.content.clone().finalize().to_vec()
+    }
+
     pub fn load(&mut self, path: &Path) -> Node {
         self.load_from(path, &mut Vec::new())
     }
@@ -257,6 +268,11 @@ impl Loader {
     fn load_from(&mut self, path: &Path, parents: &mut Vec<PathBuf>) -> Node {
         let name = path.display();
         let text = std::fs::read(path).map_err(|error| error.to_string());
+        if let Ok(bytes) = &text {
+            // The length separates the files.
+            self.content.update((bytes.len() as u64).to_le_bytes());
+            self.content.update(bytes);
+        }
         let text = text.map(|bytes| String::from_utf8_lossy(&bytes).into_owned());
         self.files.push(path.to_owned());
         let mut node = match text.and_then(|text| parse(&text)) {
@@ -297,32 +313,58 @@ impl Loader {
     }
 }
 
-/// Completes a topic with the configurations that it names.
-pub fn with_configurations(topic: &Node, all: &Node, problems: &mut Vec<String>) -> Node {
-    complete(topic, all, &mut Vec::new(), problems)
-}
-
-fn complete(
+/// Completes a topic with the configurations that it names. Fails if they are
+/// too large.
+pub fn with_configurations(
     topic: &Node,
     all: &Node,
-    parents: &mut Vec<String>,
     problems: &mut Vec<String>,
-) -> Node {
-    let mut result = topic.clone();
-    for name in topic.get("conf").map_or(&[][..], Node::items) {
-        let name = name.text().unwrap_or_default();
-        let configuration = all.get("conf").and_then(|all| all.get(&name));
-        match configuration {
-            Some(configuration) if !parents.contains(&name) => {
-                parents.push(name);
-                let configuration = complete(configuration, all, parents, problems);
-                parents.pop();
-                result = result.merge(&configuration);
+) -> Result<Node, String> {
+    let mut configurations = Configurations {
+        all,
+        parents: Vec::new(),
+        count: 0,
+        problems,
+    };
+    configurations.complete(topic)
+}
+
+struct Configurations<'a> {
+    all: &'a Node,
+    /// Those that are being completed.
+    parents: Vec<String>,
+    /// Number of values that were added.
+    count: usize,
+    problems: &'a mut Vec<String>,
+}
+
+impl Configurations<'_> {
+    fn complete(&mut self, topic: &Node) -> Result<Node, String> {
+        let mut result = topic.clone();
+        for name in topic.get("conf").map_or(&[][..], Node::items) {
+            let name = name.text().unwrap_or_default();
+            let configuration = self.all.get("conf").and_then(|all| all.get(&name));
+            let Some(configuration) = configuration else {
+                let problem = format!("configuration {name:?} is unknown");
+                self.problems.push(problem);
+                continue;
+            };
+            if self.parents.contains(&name) {
+                let problem = format!("configuration {name:?} uses itself");
+                self.problems.push(problem);
+                continue;
             }
-            _ => problems.push(format!("configuration {name:?} is unknown")),
+            self.count += size(configuration);
+            if self.count > LARGEST_CONFIGURATIONS || self.parents.len() >= DEEPEST_CONFIGURATIONS {
+                return Err("its configurations are too large".into());
+            }
+            self.parents.push(name);
+            let configuration = self.complete(configuration)?;
+            self.parents.pop();
+            result = result.merge(&configuration);
         }
+        Ok(result)
     }
-    result
 }
 
 #[cfg(test)]
@@ -397,8 +439,30 @@ mod tests {
     fn completes_with_nested_configurations() {
         let all = parse("conf:\n  a: {conf: b, x: 1}\n  b: {conf: a, y: 2}").unwrap();
         let mut problems = Vec::new();
-        let topic = with_configurations(&parse("conf: a").unwrap(), &all, &mut problems);
+        let topic = parse("conf: [a, c]").unwrap();
+        let topic = with_configurations(&topic, &all, &mut problems).unwrap();
         assert_eq!(topic.get("y"), Some(&Node::Plain("2".into())));
-        assert_eq!(problems.len(), 1);
+        let expected = ["\"a\" uses itself", "\"c\" is unknown"];
+        assert_eq!(problems, expected.map(|p| format!("configuration {p}")));
+    }
+
+    #[test]
+    fn limits_configurations() {
+        let complete = |count: usize, uses: &dyn Fn(usize) -> String| {
+            let mut text = String::from("conf:\n");
+            for i in 0..count {
+                text += &format!("  c{i}: {{conf: {}}}\n", uses(i + 1));
+            }
+            text += &format!("  c{count}: {{x: 1}}\n");
+            let topic = parse("conf: c0").unwrap();
+            with_configurations(&topic, &parse(&text).unwrap(), &mut Vec::new())
+        };
+        let chain = |next: usize| format!("c{next}");
+        assert!(complete(99, &chain).unwrap().get("x").is_some());
+        assert!(complete(5000, &chain).is_err());
+        // Each one uses the next one twice.
+        let twice = |next: usize| format!("[c{next}, c{next}]");
+        assert!(complete(5, &twice).unwrap().get("x").is_some());
+        assert!(complete(26, &twice).is_err());
     }
 }

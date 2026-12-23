@@ -279,7 +279,7 @@ Différences voulues avec AMC :
 
 ### Thèmes
 
-Le fichier `topics.yml` du projet, et ceux qu'il inclut, regroupent des questions par thème. Les résultats sont ajoutés à la fin du CSV, dans le tableur (valeurs, niveaux et couleurs, avec leurs formules) et dans l'en-tête des copies annotées. Toutes les options d'AMC sont reprises. `topic_problems` donne les erreurs du fichier : un thème incompréhensible est laissé de côté, les autres sont gardés.
+Le fichier `topics.yml` du projet, et ceux qu'il inclut, regroupent des questions par thème. Les résultats sont ajoutés à la fin du CSV, dans le tableur (valeurs, niveaux et couleurs, avec leurs formules) et dans l'en-tête des copies annotées. Toutes les options d'AMC sont reprises. `topic_problems` donne les erreurs du fichier : un thème incompréhensible est laissé de côté, les autres sont gardés. Les sous-thèmes doivent être écrits avant le thème qui les réunit, comme pour AMC ; sinon ils sont ignorés et signalés.
 
 Comparaison avec AMC sur 13 projets de sa suite de tests, avec des scores et des thèmes tirés au hasard :
 
@@ -297,6 +297,7 @@ Différences voulues avec AMC :
 - les nombres du CSV suivent le séparateur décimal choisi ;
 - un thème sans nom porte son identifiant, un code `N` ou `Y` reste une lettre (AMC lit non et oui), et les configurations peuvent s'utiliser entre elles dans n'importe quel ordre ;
 - un thème qui ne contient que les chiffres d'un code n'est pas exporté ; sa colonne est vide chez AMC ;
+- un thème dont les configurations (`conf`) apportent plus de 10 000 valeurs, ou s'appellent sur plus de 100 niveaux, est laissé de côté ;
 - les expressions qui commencent par `^` ne peuvent pas regarder en avant ou en arrière (`(?=`, `(?<=`) : le thème est alors laissé de côté.
 
 ### Liste en PDF
@@ -335,7 +336,7 @@ Différences voulues avec AMC :
 - `--existing keep` ne garde que les fichiers enregistrés pour la même copie. Si un autre fichier porte déjà ce nom, il n'est pas touché et la copie reçoit un nom en `_0001` ; AMC garde tout fichier qui porte le bon nom ;
 - les anciens fichiers qui ne servent plus sont signalés, pas supprimés ;
 - un scan illisible, une page absente, une formule non reconnue ou un fichier impossible à écrire est signalé et n'arrête pas les autres copies ;
-- `--existing update` tient compte des changements des réglages, des thèmes et de la liste des étudiants. Un fichier inchangé garde son état d'envoi par courriel.
+- `--existing update` tient compte des changements des réglages, des thèmes et de la liste des étudiants. Un fichier inchangé garde son état d'envoi par courriel. AMCv2 garde une empreinte (SHA-256) des fichiers de thèmes de chaque copie dans `data/amcv2-annotated.sqlite`, qu'AMC ignore : un fichier de thèmes supprimé est donc remarqué. Pour les copies annotées par AMC, seule la date des fichiers encore présents est connue.
 
 Pas encore repris : les copies anonymes, les préférences générales d'AMC (hors projet) et les options `--header-only` et `--verdict-allpages` de sa ligne de commande. Le corrigé individuel doit déjà exister (`amcv2 prepare --individual-solution`) ; sinon, son absence est signalée.
 
