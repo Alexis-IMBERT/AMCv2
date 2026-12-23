@@ -11,7 +11,7 @@ use amc_omr::{Page, PageBoxes, ReadPages, SheetPage, Thresholds};
 use amc_project::{Preferences, Project, Status, Summary, Upgraded};
 use image::{DynamicImage, codecs::jpeg::JpegEncoder};
 use serde::Serialize;
-use tauri::ipc::Response;
+use tauri::ipc::{Channel, Response};
 
 /// The window shows the text of the errors.
 type Result<T> = std::result::Result<T, String>;
@@ -50,6 +50,8 @@ pub struct Marks {
     marks: Vec<SheetMark>,
     /// Whether they must be computed again: something changed since.
     outdated: bool,
+    /// Why this is not known.
+    check_error: Option<String>,
     /// Why the names of the students are unknown.
     names_error: Option<String>,
 }
@@ -150,16 +152,22 @@ fn jpeg(image: &DynamicImage) -> Result<Vec<u8>> {
     Ok(file.into_inner())
 }
 
+/// Changes a box by hand. The window may show a former state of the others:
+/// they stay as they are in the project.
 #[tauri::command(async)]
-pub fn set_ticked(
+pub fn set_box(
     project: PathBuf,
     student: i64,
     page: i64,
     copy: i64,
-    ticked: Vec<(i64, i64)>,
+    question: i64,
+    answer: i64,
+    ticked: bool,
 ) -> Result<()> {
+    let project = open(&project)?;
     let page = sheet_page(student, page, copy);
-    amc_omr::set_ticked(&open(&project)?, page, &ticked).map_err(text)
+    let thresholds = thresholds(&project)?;
+    amc_omr::set_box(&project, page, (question, answer), ticked, thresholds).map_err(text)
 }
 
 #[tauri::command(async)]
@@ -222,17 +230,245 @@ fn stored_marks(project: &Project) -> Result<Marks> {
         true => Ok(false),
         false => amc_scoring::is_outdated(project, &settings),
     };
+    let (outdated, check_error) = match outdated {
+        Ok(outdated) => (outdated, None),
+        Err(amc_scoring::Error::NoStrategy) => (true, None),
+        Err(error) => (false, Some(error.to_string())),
+    };
     let with_name = |mark: amc_scoring::Mark| SheetMark {
         name: names.remove(&(mark.student, mark.copy)).flatten(),
         mark,
     };
     Ok(Marks {
         marks: marks.into_iter().map(with_name).collect(),
-        outdated: match outdated {
-            Err(amc_scoring::Error::NoStrategy) => true,
-            // The reason is shown when the marks are computed.
-            outdated => outdated.unwrap_or(false),
-        },
+        outdated,
+        check_error,
         names_error,
     })
+}
+
+/// Error that the window may solve by asking something.
+#[derive(Serialize)]
+pub struct Failure {
+    code: Option<&'static str>,
+    message: String,
+}
+
+impl From<String> for Failure {
+    fn from(message: String) -> Self {
+        Self {
+            code: None,
+            message,
+        }
+    }
+}
+
+impl From<amc_omr::Error> for Failure {
+    fn from(error: amc_omr::Error) -> Self {
+        let code = match error {
+            amc_omr::Error::PhotocopyUnknown => Some("photocopies"),
+            _ => None,
+        };
+        Self {
+            code,
+            message: error.to_string(),
+        }
+    }
+}
+
+impl From<amc_latex::Error> for Failure {
+    fn from(error: amc_latex::Error) -> Self {
+        let code = match error {
+            amc_latex::Error::CommandNotAllowed(_) => Some("commands"),
+            amc_latex::Error::AlreadyCaptured => Some("captured"),
+            _ => None,
+        };
+        Self {
+            code,
+            message: error.to_string(),
+        }
+    }
+}
+
+#[derive(Serialize)]
+pub struct Imported {
+    read: usize,
+    replaced: usize,
+    unrecognized: usize,
+    /// Files, or pages, that were left out, and why.
+    problems: Vec<String>,
+}
+
+/// Reads scans or forms. The files themselves do not change. `photocopied`
+/// tells whether several students have the same sheet, if it is not known yet.
+#[tauri::command(async)]
+pub fn import_scans(
+    project: PathBuf,
+    files: Vec<PathBuf>,
+    photocopied: Option<bool>,
+) -> std::result::Result<Imported, Failure> {
+    let project = open(&project)?;
+    let mut settings = amc_omr::Settings::from_options(project.options())?;
+    settings.photocopied = photocopied.or(settings.photocopied);
+    let import = amc_omr::import(&project, &settings, &files)?;
+    let mut imported = Imported {
+        read: 0,
+        replaced: 0,
+        unrecognized: 0,
+        problems: Vec::new(),
+    };
+    for reading in &import.readings {
+        match &reading.outcome {
+            amc_omr::Outcome::Read(read) => {
+                imported.read += 1;
+                imported.replaced += usize::from(read.replaced);
+            }
+            amc_omr::Outcome::Failed(_) => imported.unrecognized += 1,
+        }
+    }
+    for file in &import.files {
+        imported.read += file.form.len();
+        imported.replaced += file.form.iter().filter(|page| page.replaced).count();
+        let name = file.file.file_name().unwrap_or(file.file.as_os_str());
+        let name = name.to_string_lossy();
+        imported
+            .problems
+            .extend(file.problems.iter().map(|problem| {
+                let page = problem.page.map(|page| format!(" ({page})"));
+                format!("{name}{}: {}", page.unwrap_or_default(), problem.message)
+            }));
+    }
+    Ok(imported)
+}
+
+/// Source of the project and documents made from it.
+#[derive(Serialize)]
+pub struct Subject {
+    source: PathBuf,
+    sheets: u32,
+    documents: Vec<Document>,
+}
+
+#[derive(Serialize)]
+pub struct Document {
+    kind: amc_latex::Document,
+    exists: bool,
+}
+
+const DOCUMENTS: [amc_latex::Document; 4] = [
+    amc_latex::Document::Subject,
+    amc_latex::Document::Solution,
+    amc_latex::Document::IndividualSolution,
+    amc_latex::Document::Catalog,
+];
+
+#[tauri::command(async)]
+pub fn subject(project: PathBuf) -> Result<Subject> {
+    let settings = amc_latex::Settings::from_project(&open(&project)?).map_err(text)?;
+    let documents = DOCUMENTS.map(|kind| Document {
+        kind,
+        exists: settings.document(kind).is_some_and(Path::is_file),
+    });
+    Ok(Subject {
+        documents: documents.into(),
+        sheets: settings.sheets,
+        source: settings.source,
+    })
+}
+
+#[derive(Serialize)]
+pub struct Prepared {
+    subject: Subject,
+    /// Why the scoring strategy could not be read. The documents are there.
+    strategy_error: Option<String>,
+}
+
+/// Makes the documents, reads the scoring strategy, and sends each line of
+/// LaTeX to the window.
+#[tauri::command(async)]
+pub fn prepare(
+    project: PathBuf,
+    allow_commands: bool,
+    erase_captures: bool,
+    log: Channel<String>,
+) -> std::result::Result<Prepared, Failure> {
+    let opened = open(&project)?;
+    let mut settings = amc_latex::Settings::from_project(&opened)?;
+    settings.allow_commands = allow_commands;
+    settings.erase_captures = erase_captures;
+    let mut send = |line: &str| {
+        // The window may be closed.
+        let _ = log.send(line.to_owned());
+    };
+    amc_latex::prepare(&opened, &settings, &mut send)?;
+    let strategy = amc_latex::update_strategy(&opened, &settings, &mut send);
+    Ok(Prepared {
+        subject: subject(project)?,
+        strategy_error: strategy.err().map(text),
+    })
+}
+
+/// Opens a document, or the source if none is given, with the usual program of
+/// the system.
+#[tauri::command(async)]
+pub fn open_document(project: PathBuf, document: Option<usize>) -> Result<()> {
+    let project = open(&project)?;
+    let settings = amc_latex::Settings::from_project(&project).map_err(text)?;
+    let Some(index) = document else {
+        // It may be anywhere.
+        return open_file(&settings.source, &["tex", "txt"], None);
+    };
+    let kind = DOCUMENTS.get(index).ok_or("unknown document")?;
+    let path = settings.document(*kind);
+    let path = path.ok_or("the project has no such document")?;
+    open_file(path, &["pdf"], Some(project.directory()))
+}
+
+fn open_file(path: &Path, extensions: &[&str], folder: Option<&Path>) -> Result<()> {
+    tauri_plugin_opener::open_path(checked(path, extensions, folder)?, None::<&str>).map_err(text)
+}
+
+/// The project, which can come from somebody else, chooses the path: it must
+/// not start a program. A link can have another extension than its file, so the
+/// file itself is checked and opened.
+fn checked(path: &Path, extensions: &[&str], folder: Option<&Path>) -> Result<PathBuf> {
+    let refused = || format!("{} cannot be opened", path.display());
+    let file = dunce::canonicalize(path).map_err(|_| refused())?;
+    let extension = file.extension().unwrap_or_default().to_ascii_lowercase();
+    let known = extensions.iter().any(|allowed| extension == *allowed);
+    let inside = match folder {
+        Some(folder) => file.starts_with(dunce::canonicalize(folder).map_err(text)?),
+        None => true,
+    };
+    if file.is_file() && known && inside {
+        Ok(file)
+    } else {
+        Err(refused())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::checked;
+
+    #[test]
+    fn opens_only_documents() {
+        let folder = tempfile::tempdir().unwrap();
+        let project = folder.path().join("exam");
+        std::fs::create_dir(&project).unwrap();
+        for file in ["exam/a.PDF", "exam/run.command", "other.pdf"] {
+            std::fs::write(folder.path().join(file), "").unwrap();
+        }
+        let check = |name: &str| checked(&project.join(name), &["pdf"], Some(&project));
+        assert!(check("a.PDF").is_ok());
+        assert!(check("run.command").is_err());
+        assert!(check("missing.pdf").is_err());
+        assert!(check("../other.pdf").is_err());
+        assert!(checked(&folder.path().join("other.pdf"), &["pdf"], None).is_ok());
+        #[cfg(unix)]
+        for (target, link) in [("run.command", "b.pdf"), ("../other.pdf", "c.pdf")] {
+            std::os::unix::fs::symlink(target, project.join(link)).unwrap();
+            assert!(check(link).is_err(), "{link}");
+        }
+    }
 }

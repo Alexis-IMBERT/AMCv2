@@ -14,11 +14,15 @@ fn main() {
             commands::read_pages,
             commands::page_boxes,
             commands::page_image,
-            commands::set_ticked,
+            commands::set_box,
             commands::undo_ticked,
             commands::marks,
             commands::compute_marks,
             commands::update_strategy,
+            commands::import_scans,
+            commands::subject,
+            commands::prepare,
+            commands::open_document,
         ])
         .run(tauri::generate_context!())
         .expect("the application cannot start");

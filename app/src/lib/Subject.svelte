@@ -1,0 +1,113 @@
+<script lang="ts">
+  import { onMount, untrack } from "svelte";
+  import * as core from "./core";
+  import { t } from "./i18n.svelte";
+  import { isBusy, preparation } from "./work.svelte";
+
+  let { project }: { project: string } = $props();
+
+  const work = untrack(() => preparation(project));
+  let openError = $state("");
+
+  async function open(document: number | null) {
+    openError = "";
+    try {
+      await core.openDocument(project, document);
+    } catch (reason) {
+      openError = String(reason);
+    }
+  }
+  onMount(() => work.load());
+</script>
+
+<section>
+  {#if work.subject}
+    <h2>{t("source")}</h2>
+    <div class="row">
+      <span class="path">{work.subject.source}</span>
+      <button onclick={() => open(null)}>{t("open-source")}</button>
+    </div>
+    <p class="muted">{t("sheets-count", { count: work.subject.sheets })}</p>
+    <h2>{t("documents")}</h2>
+    <ul>
+      {#each work.subject.documents as document, index (document.kind)}
+        <li class="row">
+          <span>{t(`document-${document.kind}`)}</span>
+          {#if document.exists}
+            <button
+              aria-label={`${t("open")} : ${t(`document-${document.kind}`)}`}
+              onclick={() => open(index)}>{t("open")}</button
+            >
+          {:else}
+            <span class="muted">{t("document-missing")}</span>
+          {/if}
+        </li>
+      {/each}
+    </ul>
+    <button class="primary" disabled={isBusy(project) || work.question !== null}
+      onclick={() => work.start()}
+    >
+      {work.busy ? t("preparing") : t("prepare")}
+    </button>
+  {/if}
+  {#if work.question}
+    <div class="notice" role="alertdialog" aria-label={t("prepare")}>
+      <p>{t(`${work.question}-question`)}</p>
+      <button onclick={() => work.accept()}>{t(`${work.question}-yes`)}</button>
+      <button onclick={() => (work.question = null)}>{t("cancel")}</button>
+    </div>
+  {/if}
+  {#if work.done}<p role="status">{t("prepared")}</p>{/if}
+  {#if work.strategyError}
+    <p class="error" role="alert">{t("strategy-error", { error: work.strategyError })}</p>
+  {/if}
+  {#each [work.error, openError].filter(Boolean) as error (error)}
+    <p class="error" role="alert">{error}</p>
+  {/each}
+  {#if work.log.length > 0}
+    <details>
+      <summary>{t("log")}</summary>
+      <pre>{work.log.join("\n")}</pre>
+    </details>
+  {/if}
+</section>
+
+<style>
+  section {
+    display: grid;
+    gap: 0.9rem;
+    justify-items: start;
+    max-width: 48rem;
+    padding: 1.5rem;
+  }
+  ul {
+    width: 100%;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .row {
+    display: flex;
+    gap: 1rem;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    min-height: 2.6rem;
+  }
+  li + li {
+    border-top: 1px solid var(--border);
+  }
+  .path,
+  .error {
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+  }
+  details {
+    width: 100%;
+  }
+  pre {
+    max-height: 24rem;
+    overflow: auto;
+    font-size: 0.85rem;
+  }
+</style>

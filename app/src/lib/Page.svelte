@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount, untrack } from "svelte";
+  import { enqueue, settled } from "./changes";
   import * as core from "./core";
   import { t } from "./i18n.svelte";
   import { sheetName, type Entry } from "./pages";
@@ -26,9 +27,8 @@
   // Changes may still be stored after another page is chosen: they must not go
   // to that one.
   const target = untrack(() => ({ project, page }));
-  /** Changes to store, one after the other. */
+  /** Changes to store. */
   let waiting = $state(0);
-  let queue = Promise.resolve();
 
   // The positions are in pixels of the scan, or in the unit of the subject.
   const area = $derived(content?.scan && size.width > 0 ? size : content);
@@ -42,7 +42,7 @@
   }
   function change(action: () => Promise<void>) {
     waiting += 1;
-    queue = queue.then(async () => {
+    void enqueue(async () => {
       error = "";
       try {
         await action();
@@ -55,14 +55,11 @@
     });
   }
   function toggle({ question, answer }: core.ReadBox) {
-    change(() => {
+    change(async () => {
       // The changes before this one are now stored.
-      const boxes = content?.boxes ?? [];
-      const ticked = boxes.filter(
-        (box) => box.ticked !== (box.question === question && box.answer === answer),
-      );
-      const ids = ticked.map((box): [number, number] => [box.question, box.answer]);
-      return core.setTicked(target.project, target.page, ids);
+      const same = (box: core.ReadBox) => box.question === question && box.answer === answer;
+      const box = content?.boxes.find(same);
+      if (box) await core.setBox(target.project, target.page, box, !box.ticked);
     });
   }
   function onkeydown(event: KeyboardEvent) {
@@ -76,7 +73,7 @@
 
   onMount(() => {
     let closed = false;
-    void load();
+    void settled().then(load);
     core.pageImage(target.project, target.page).then(
       (file) => {
         if (!closed) image = URL.createObjectURL(new Blob([file], { type: "image/jpeg" }));

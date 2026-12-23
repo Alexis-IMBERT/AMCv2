@@ -3,7 +3,7 @@
 use std::{fs, path::Path};
 
 use amc_omr::{
-    Error, Page, SheetPage, Thresholds, page_boxes, read_pages, set_ticked, undo_ticked,
+    Error, Page, SheetPage, Thresholds, page_boxes, read_pages, set_box, set_ticked, undo_ticked,
 };
 use amc_project::{Module, Project};
 use rusqlite::Connection;
@@ -110,6 +110,25 @@ fn corrects_a_scanned_page_and_goes_back() {
     assert_eq!(ticked(&project, first), [(1, 1)]);
     let read = read_pages(&project, THRESHOLDS).unwrap();
     assert_eq!(read.pages[0].corrected_at, None);
+}
+
+#[test]
+fn changes_a_box_and_keeps_the_others() {
+    let (_folder, project) = exam();
+    let first = page(1, 1, 0);
+    let set = |id, ticked| set_box(&project, first, id, ticked, THRESHOLDS).unwrap();
+    // The first one was read on the scan.
+    set((1, 2), true);
+    assert_eq!(ticked(&project, first), [(1, 1), (1, 2)]);
+    set((1, 2), true);
+    set((1, 1), false);
+    assert_eq!(ticked(&project, first), [(1, 2)]);
+    let result = set_box(&project, first, (2, 1), true, THRESHOLDS);
+    assert!(matches!(result, Err(Error::UnknownBox { .. })));
+
+    let missing = page(2, 1, 0);
+    set_box(&project, missing, (1, 1), true, THRESHOLDS).unwrap();
+    assert_eq!(ticked(&project, missing), [(1, 1)]);
 }
 
 #[test]

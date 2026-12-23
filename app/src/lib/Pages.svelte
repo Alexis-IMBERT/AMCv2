@@ -1,12 +1,16 @@
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { untrack } from "svelte";
   import * as core from "./core";
   import { t } from "./i18n.svelte";
+  import ImportScans from "./ImportScans.svelte";
   import Page from "./Page.svelte";
   import { entries, key, matches, sheetName, type Filter } from "./pages";
+  import { scanImport } from "./work.svelte";
 
   let { project }: { project: string } = $props();
 
+  // Not in a derived value, which would not follow an object that it creates.
+  const scans = untrack(() => scanImport(project));
   const filters: Filter[] = ["all", "check", "corrected", "missing"];
   let reading = $state.raw<core.Reading | null>(null);
   let error = $state("");
@@ -39,9 +43,14 @@
     document.getElementById(`page-${selected}`)?.scrollIntoView({ block: "nearest" });
   }
   const count = (filter: Filter) => all.filter((entry) => matches(entry, filter)).length;
-  onMount(async () => {
+  async function refresh() {
     await load();
-    choose(filter);
+    if (!current) choose(filter);
+  }
+  const imports = $derived(scans.finished);
+  $effect(() => {
+    void imports;
+    untrack(() => void refresh());
   });
 </script>
 
@@ -49,11 +58,10 @@
   <p class="message error" role="alert">{error}</p>
 {:else if !reading}
   <p class="message muted">{t("loading")}</p>
-{:else if all.length === 0 && reading.unrecognized.length === 0}
-  <p class="message muted">{t("no-scan")}</p>
 {:else}
   <div class="pages">
     <aside>
+      <div class="import"><ImportScans {project} /></div>
       <div class="filters">
         {#each filters as name (name)}
           <button aria-pressed={filter === name} onclick={() => choose(name)}>
@@ -91,7 +99,8 @@
       {/if}
     </aside>
     {#if current}
-      {#key selected}
+      <!-- An import may replace the page that is shown. -->
+      {#key `${selected} ${imports}`}
         <Page
           {project}
           page={current}
@@ -101,7 +110,7 @@
         />
       {/key}
     {:else}
-      <p class="message muted">{t("choose-page")}</p>
+      <p class="message muted">{t(all.length > 0 ? "choose-page" : "no-scan")}</p>
     {/if}
   </div>
 {/if}
@@ -109,6 +118,9 @@
 <style>
   .message {
     padding: 1.5rem;
+  }
+  .import {
+    padding: 0.75rem 0.75rem 0;
   }
   .pages {
     display: grid;

@@ -116,6 +116,11 @@ pub(crate) struct Writer<'a> {
 }
 
 impl Writer<'_> {
+    /// Database being changed.
+    pub fn database(&self) -> &Connection {
+        self.db
+    }
+
     /// Registers a scan that could not be read.
     pub fn failed(&self, scan: &Path) -> Result<()> {
         self.db.execute(

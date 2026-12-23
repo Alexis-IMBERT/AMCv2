@@ -1,5 +1,5 @@
 // Calls to the core. The types follow the Rust structures.
-import { invoke } from "@tauri-apps/api/core";
+import { Channel, invoke } from "@tauri-apps/api/core";
 
 export interface PageId {
   student: number;
@@ -70,7 +70,40 @@ export interface Mark {
 export interface Marks {
   marks: Mark[];
   outdated: boolean;
+  check_error: string | null;
   names_error: string | null;
+}
+
+export interface Imported {
+  read: number;
+  replaced: number;
+  unrecognized: number;
+  problems: string[];
+}
+
+export interface Subject {
+  source: string;
+  /** 0 if the source chooses it. */
+  sheets: number;
+  documents: { kind: string; exists: boolean }[];
+}
+
+export interface Prepared {
+  subject: Subject;
+  strategy_error: string | null;
+}
+
+/** Error that a choice of the user may solve. */
+export interface Failure {
+  code: "photocopies" | "commands" | "captured" | null;
+  message: string;
+}
+
+export function failure(reason: unknown): Failure {
+  if (typeof reason === "object" && reason && "message" in reason && "code" in reason) {
+    return reason as Failure;
+  }
+  return { code: null, message: String(reason) };
 }
 
 const id = ({ student, page, copy }: PageId) => ({ student, page, copy });
@@ -82,10 +115,27 @@ export const pageBoxes = (project: string, page: PageId) =>
   invoke<PageBoxes>("page_boxes", { project, ...id(page) });
 export const pageImage = (project: string, page: PageId) =>
   invoke<ArrayBuffer>("page_image", { project, ...id(page) });
-export const setTicked = (project: string, page: PageId, ticked: [number, number][]) =>
-  invoke<void>("set_ticked", { project, ...id(page), ticked });
+export const setBox = (project: string, page: PageId, box: ReadBox, ticked: boolean) => {
+  const { question, answer } = box;
+  return invoke<void>("set_box", { project, ...id(page), question, answer, ticked });
+};
 export const undoTicked = (project: string, page: PageId) =>
   invoke<void>("undo_ticked", { project, ...id(page) });
 export const marks = (project: string) => invoke<Marks>("marks", { project });
 export const updateStrategy = (project: string) => invoke<Marks>("update_strategy", { project });
 export const computeMarks = (project: string) => invoke<Marks>("compute_marks", { project });
+export const importScans = (project: string, files: string[], photocopied: boolean | null) =>
+  invoke<Imported>("import_scans", { project, files, photocopied });
+export const subject = (project: string) => invoke<Subject>("subject", { project });
+export function prepare(
+  project: string,
+  choices: { allowCommands: boolean; eraseCaptures: boolean },
+  line: (line: string) => void,
+) {
+  const log = new Channel<string>();
+  log.onmessage = line;
+  return invoke<Prepared>("prepare", { project, ...choices, log });
+}
+/** Without an index, opens the source. */
+export const openDocument = (project: string, document: number | null) =>
+  invoke<void>("open_document", { project, document });

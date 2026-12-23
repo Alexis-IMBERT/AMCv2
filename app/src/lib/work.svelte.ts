@@ -1,0 +1,126 @@
+// Long work on a project. It goes on when another tab is shown: its state is
+// kept here, and only one at a time may change the project.
+import { SvelteSet } from "svelte/reactivity";
+import * as core from "./core";
+import { t } from "./i18n.svelte";
+
+const running = new SvelteSet<string>();
+
+/** Whether some work is changing the project. */
+export const isBusy = (project: string) => running.has(project);
+
+/** Runs `action`, unless other work is changing the project. */
+export async function exclusive<T>(project: string, action: () => Promise<T>): Promise<T> {
+  if (running.has(project)) throw t("busy"); // As the errors of the core.
+  running.add(project);
+  try {
+    return await action();
+  } finally {
+    running.delete(project);
+  }
+}
+
+/** The end of the output of LaTeX is what explains an error. */
+const LINES = 400;
+
+export class Preparation {
+  subject = $state.raw<core.Subject | null>(null);
+  busy = $state(false);
+  done = $state(false);
+  error = $state("");
+  strategyError = $state("");
+  question = $state<"commands" | "captured" | null>(null);
+  log = $state.raw<string[]>([]);
+  #choices = { allowCommands: false, eraseCaptures: false };
+
+  constructor(readonly project: string) {}
+
+  async load() {
+    try {
+      this.subject = await core.subject(this.project);
+    } catch (reason) {
+      this.error = String(reason);
+    }
+  }
+  start() {
+    this.#choices = { allowCommands: false, eraseCaptures: false };
+    return this.#prepare();
+  }
+  accept() {
+    if (this.question === "commands") this.#choices.allowCommands = true;
+    if (this.question === "captured") this.#choices.eraseCaptures = true;
+    return this.#prepare();
+  }
+  async #prepare() {
+    if (this.busy) return;
+    this.busy = true;
+    this.done = false;
+    this.question = null;
+    this.error = this.strategyError = "";
+    this.log = [];
+    const line = (line: string) => (this.log = [...this.log.slice(1 - LINES), line]);
+    try {
+      const prepare = () => core.prepare(this.project, this.#choices, line);
+      const { subject, strategy_error } = await exclusive(this.project, prepare);
+      this.subject = subject;
+      this.strategyError = strategy_error ?? "";
+      this.done = true;
+    } catch (reason) {
+      const { code, message } = core.failure(reason);
+      if (code === "commands" || code === "captured") this.question = code;
+      else this.error = message;
+    } finally {
+      this.busy = false;
+    }
+  }
+}
+
+export class ScanImport {
+  busy = $state(false);
+  /** Whether the user must tell if sheets were photocopied. */
+  asking = $state(false);
+  error = $state("");
+  result = $state.raw<core.Imported | null>(null);
+  /** Number of imports so far: what was read before may have changed. */
+  finished = $state(0);
+  #files: string[] = [];
+
+  constructor(readonly project: string) {}
+
+  start(files: string[]) {
+    this.#files = files;
+    return this.read(null);
+  }
+  async read(photocopied: boolean | null) {
+    if (this.busy) return;
+    this.busy = true;
+    this.asking = false;
+    this.error = "";
+    this.result = null;
+    try {
+      const read = () => core.importScans(this.project, this.#files, photocopied);
+      this.result = await exclusive(this.project, read);
+    } catch (reason) {
+      const { code, message } = core.failure(reason);
+      if (code === "photocopies") this.asking = true;
+      else this.error = message;
+    } finally {
+      this.busy = false;
+      // Some scans may have been read before an error.
+      if (!this.asking) this.finished += 1;
+    }
+  }
+}
+
+/** Keeps one object for each project. */
+function kept<T>(create: (project: string) => T): (project: string) => T {
+  const all = new Map<string, T>();
+  return (project) => {
+    const work = all.get(project) ?? create(project);
+    all.set(project, work);
+    return work;
+  };
+}
+
+export const preparation = kept((project) => new Preparation(project));
+export const scanImport = kept((project) => new ScanImport(project));
