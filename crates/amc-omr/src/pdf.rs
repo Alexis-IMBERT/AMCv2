@@ -76,11 +76,15 @@ fn to_kurbo(page: &Page) -> Affine {
 }
 
 fn draw(page: &Page, density: f64) -> Result<PageImage, String> {
-    /// Protects the memory from huge pages.
+    /// Protects the memory from huge pages: this is A4 paper at 640 dpi, or
+    /// 160 MB while it is drawn.
+    const MAX_PIXELS: f32 = 40e6;
     const MAX_SIDE: f32 = 12_000.0;
 
     let (width, height) = page.render_dimensions();
-    let scale = (density as f32 / 72.0).min(MAX_SIDE / width.max(height));
+    let scale = (density as f32 / 72.0)
+        .min(MAX_SIDE / width.max(height))
+        .min((MAX_PIXELS / (width * height)).sqrt());
     let pixmap = hayro::render(
         page,
         &RenderCache::new(),

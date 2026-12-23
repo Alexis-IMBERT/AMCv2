@@ -163,6 +163,17 @@ fn draws_other_pdf_pages() {
 }
 
 #[test]
+fn limits_the_size_of_huge_pages() {
+    let exam = Exam::new();
+    let mut pdf = Writer::new();
+    pdf.page((8000, 6000), "", "0 0 0 rg 100 100 50 50 re f");
+    let file = write(&exam, "poster.pdf", &pdf.finish());
+    let result = import_files(&exam, &single(), &[file]);
+    let (width, height) = image::image_dimensions(&result.files[0].scans[0]).unwrap();
+    assert!((39_000_000..=40_000_000).contains(&(width * height)));
+}
+
+#[test]
 fn imports_all_the_pages_of_a_tiff_file() {
     let exam = Exam::new();
     let small = GrayImage::from_pixel(60, 80, Luma([255]));
