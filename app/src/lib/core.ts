@@ -70,6 +70,7 @@ export interface Mark {
 export interface Marks {
   marks: Mark[];
   outdated: boolean;
+  check_error: string | null;
   names_error: string | null;
 }
 

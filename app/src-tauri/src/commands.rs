@@ -50,6 +50,8 @@ pub struct Marks {
     marks: Vec<SheetMark>,
     /// Whether they must be computed again: something changed since.
     outdated: bool,
+    /// Why this is not known.
+    check_error: Option<String>,
     /// Why the names of the students are unknown.
     names_error: Option<String>,
 }
@@ -222,17 +224,19 @@ fn stored_marks(project: &Project) -> Result<Marks> {
         true => Ok(false),
         false => amc_scoring::is_outdated(project, &settings),
     };
+    let (outdated, check_error) = match outdated {
+        Ok(outdated) => (outdated, None),
+        Err(amc_scoring::Error::NoStrategy) => (true, None),
+        Err(error) => (false, Some(error.to_string())),
+    };
     let with_name = |mark: amc_scoring::Mark| SheetMark {
         name: names.remove(&(mark.student, mark.copy)).flatten(),
         mark,
     };
     Ok(Marks {
         marks: marks.into_iter().map(with_name).collect(),
-        outdated: match outdated {
-            Err(amc_scoring::Error::NoStrategy) => true,
-            // The reason is shown when the marks are computed.
-            outdated => outdated.unwrap_or(false),
-        },
+        outdated,
+        check_error,
         names_error,
     })
 }

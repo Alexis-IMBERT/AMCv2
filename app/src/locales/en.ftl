@@ -83,9 +83,10 @@ next = Next page
 
 compute-marks = Compute the marks
 read-strategy = Read the scoring from the source again
-read-strategy-hint = Runs LaTeX, then computes the marks. Useful if you changed the scoring after the exam.
+read-strategy-hint = Reading the scoring again runs LaTeX, then computes the marks. It is useful if you changed the scoring after the exam.
 computing = Computing…
-marks-stale = Boxes or settings changed since these marks: compute them again.
+marks-stale = Boxes, sheets or settings changed since these marks: compute them again.
+marks-unchecked = It is not known whether these marks are up to date: { $error }
 no-mark = No mark was computed yet.
 names-error = The list of students cannot be read: { $error }
 student = Student

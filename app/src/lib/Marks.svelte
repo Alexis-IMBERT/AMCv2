@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from "svelte";
+  import { settled } from "./changes";
   import * as core from "./core";
   import { number, t } from "./i18n.svelte";
   import { sheetName } from "./pages";
@@ -7,37 +8,46 @@
   let { project }: { project: string } = $props();
 
   let result = $state<core.Marks | null>(null);
-  let busy = $state(false);
+  let busy = $state<"marks" | "strategy" | null>(null);
   let error = $state("");
   const marks = $derived(result?.marks ?? []);
   const average = $derived(marks.reduce((sum, mark) => sum + mark.mark, 0) / marks.length);
 
-  async function run(action: (project: string) => Promise<core.Marks>) {
-    busy = true;
+  async function run(what: typeof busy, action: (project: string) => Promise<core.Marks>) {
+    busy = what;
     error = "";
     try {
+      await settled();
       result = await action(project);
     } catch (reason) {
       error = String(reason);
     } finally {
-      busy = false;
+      busy = null;
     }
   }
-  onMount(() => run(core.marks));
+  onMount(() => run("marks", core.marks));
 </script>
 
 <section>
   <div class="actions">
-    <button class="primary" disabled={busy} onclick={() => run(core.computeMarks)}>
-      {busy ? t("computing") : t("compute-marks")}
+    <button class="primary" disabled={busy !== null} onclick={() => run("marks", core.computeMarks)}>
+      {busy === "marks" ? t("computing") : t("compute-marks")}
     </button>
-    <button disabled={busy} title={t("read-strategy-hint")} onclick={() => run(core.updateStrategy)}>
-      {t("read-strategy")}
+    <button
+      disabled={busy !== null}
+      aria-describedby="strategy-hint"
+      onclick={() => run("strategy", core.updateStrategy)}
+    >
+      {busy === "strategy" ? t("preparing") : t("read-strategy")}
     </button>
     {#if marks.length > 0}
       <span>{t("average", { count: marks.length, average: number(average) })}</span>
     {/if}
   </div>
+  <p class="muted" id="strategy-hint">{t("read-strategy-hint")}</p>
+  {#if result?.check_error}
+    <p class="notice">{t("marks-unchecked", { error: result.check_error })}</p>
+  {/if}
   {#if result?.outdated}<p class="notice">{t("marks-stale")}</p>{/if}
   {#if error}<p class="error" role="alert">{error}</p>{/if}
   {#if result?.names_error}
