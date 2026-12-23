@@ -13,7 +13,7 @@ use serde::Serialize;
 
 use crate::{
     Document, Engine, Error, Language, Layout, Result, Strategy, check,
-    compile::{Compiler, Output, remove},
+    compile::{Compiler, Output, Package, remove},
     files::{self, Message, annotations_outdated, read, regex, update},
     paths, positions, store_strategy,
 };
@@ -279,6 +279,7 @@ impl<'a> Builder<'a> {
                 job: settings.job.clone(),
                 build_directory: settings.build_directory.clone(),
                 engine,
+                package: Package::new()?,
                 trusted: settings.allow_commands,
                 definitions,
                 log,

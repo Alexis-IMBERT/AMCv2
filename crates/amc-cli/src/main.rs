@@ -135,6 +135,30 @@ enum Command {
         #[arg(long)]
         code: Option<String>,
     },
+    /// Show the pages that were read, those that are missing and the scans that
+    /// were not recognized
+    Pages { project: PathBuf },
+    /// Show the boxes of a page
+    Boxes {
+        project: PathBuf,
+        /// Sheet and page, such as 12/1, or 12/1:3 for a photocopy
+        #[arg(value_parser = sheet_page)]
+        page: amc_omr::SheetPage,
+    },
+    /// Choose by hand which boxes of a page are ticked
+    Tick {
+        project: PathBuf,
+        /// Sheet and page, such as 12/1, or 12/1:3 for a photocopy
+        #[arg(value_parser = sheet_page)]
+        page: amc_omr::SheetPage,
+        /// Boxes to tick, such as 4.2 for the second answer of question 4. All
+        /// others are left empty
+        #[arg(value_parser = answer_box)]
+        boxes: Vec<(i64, i64)>,
+        /// Go back to what was read on the scan
+        #[arg(long, conflicts_with = "boxes")]
+        undo: bool,
+    },
     /// Show the student of each scanned sheet
     Associations {
         project: PathBuf,
@@ -306,6 +330,33 @@ impl From<Target> for amc_association::Target {
 fn sheet(text: &str) -> Result<(i64, i64), std::num::ParseIntError> {
     let (student, copy) = text.split_once(':').unwrap_or((text, "0"));
     Ok((student.parse()?, copy.parse()?))
+}
+
+fn sheet_page(text: &str) -> Result<amc_omr::SheetPage, String> {
+    let (page, copy) = text.split_once(':').unwrap_or((text, "0"));
+    let (student, page) = page.split_once('/').ok_or("expected SHEET/PAGE")?;
+    let number = |text: &str| text.parse().map_err(|error| format!("{text:?}: {error}"));
+    Ok(amc_omr::SheetPage {
+        page: amc_omr::Page {
+            student: number(student)?,
+            page: number(page)?,
+        },
+        copy: number(copy)?,
+    })
+}
+
+fn answer_box(text: &str) -> Result<(i64, i64), String> {
+    let (question, answer) = text.split_once('.').ok_or("expected QUESTION.ANSWER")?;
+    let number = |text: &str| text.parse().map_err(|error| format!("{text:?}: {error}"));
+    Ok((number(question)?, number(answer)?))
+}
+
+fn thresholds(project: &Project) -> amc_scoring::Result<amc_omr::Thresholds> {
+    let settings = amc_scoring::Settings::from_options(project.options())?;
+    Ok(amc_omr::Thresholds {
+        low: settings.threshold,
+        high: settings.threshold_up,
+    })
 }
 
 #[derive(Args)]
@@ -905,6 +956,28 @@ fn run(user: &User, command: Command) -> Result<serde_json::Value, Box<dyn std::
             let project = user.open(&project)?;
             let settings = options.settings(&project);
             serde_json::json!(amc_association::associations(&project, &settings)?)
+        }
+        Command::Pages { project } => {
+            let project = user.open(&project)?;
+            serde_json::json!(amc_omr::read_pages(&project, thresholds(&project)?)?)
+        }
+        Command::Boxes { project, page } => {
+            let project = user.open(&project)?;
+            serde_json::json!(amc_omr::page_boxes(&project, page, thresholds(&project)?)?)
+        }
+        Command::Tick {
+            project,
+            page,
+            boxes,
+            undo,
+        } => {
+            let project = user.open(&project)?;
+            if undo {
+                amc_omr::undo_ticked(&project, page)?;
+            } else {
+                amc_omr::set_ticked(&project, page, &boxes)?;
+            }
+            serde_json::json!(amc_omr::page_boxes(&project, page, thresholds(&project)?)?)
         }
         Command::SetAssociation {
             project,
