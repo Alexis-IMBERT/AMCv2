@@ -505,7 +505,7 @@ La fenêtre n'a accès ni au réseau ni aux fichiers : elle passe par les comman
 
 ## 10. Site
 
-Le dossier `site/` contient une page en français et la même en anglais (`site/en/`), en HTML et CSS, sans compilation ni script. `.github/workflows/site.yml` les publie sur GitHub Pages à chaque changement sur `main`. Il faut d'abord choisir « GitHub Actions » dans les réglages du dépôt, partie Pages ; sans cela, rien n'est publié.
+Le dossier `site/` contient une page en français et la même en anglais (`site/en/`), en HTML et CSS, sans compilation ni script. `.github/workflows/site.yml` les publie sur GitHub Pages quand ces fichiers changent sur `main`. Il faut d'abord choisir « GitHub Actions » dans les réglages du dépôt, partie Pages ; sans cela, rien n'est publié.
 
 Un générateur comme Astro Starlight pourra être ajouté quand il y aura un mode d'emploi de plusieurs pages.
 
