@@ -11,12 +11,14 @@ mod error;
 mod expression;
 mod gather;
 mod marking;
+mod marks;
 mod settings;
 mod value;
 
 pub use error::{Error, Result, Unsupported, Warning};
 pub use gather::{Duplicate, Gathered, LostAssociation, Move, SheetPage, gather};
 pub use marking::{Report, mark};
+pub use marks::{Mark, marks};
 pub use settings::{Rounding, Settings};
 pub use value::Value;
 

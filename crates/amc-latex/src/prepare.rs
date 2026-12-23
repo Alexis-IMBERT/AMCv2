@@ -119,6 +119,13 @@ impl Settings {
     }
 }
 
+impl Settings {
+    /// Place of a document made from the source.
+    pub fn document(&self, document: Document) -> Option<&Path> {
+        self.documents.get(&document).map(PathBuf::as_path)
+    }
+}
+
 fn sheets(options: &Options) -> Result<u32> {
     let value = options.text("nombre_copies").unwrap_or_default().trim();
     if value.is_empty() {

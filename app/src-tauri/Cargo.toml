@@ -1,0 +1,26 @@
+[package]
+name = "amcv2-app"
+description = "Desktop application of AMCv2"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+amc-association.workspace = true
+amc-latex.workspace = true
+amc-omr.workspace = true
+amc-project.workspace = true
+amc-scoring.workspace = true
+image.workspace = true
+serde.workspace = true
+tauri = { version = "2", features = [] }
+tauri-plugin-dialog = "2"
+
+[lints]
+workspace = true
