@@ -61,6 +61,22 @@ pub fn mark(project: &Project, settings: &Settings) -> Result<Report> {
     Ok(report)
 }
 
+/// Reads the codes that tell which pages belong together, like `mark` with the
+/// option `multiple_codes_only`. The correct answers do not change.
+pub(crate) fn read_codes(db: &Transaction, settings: &Settings) -> Result<()> {
+    let settings = Settings {
+        multiple_codes_only: true,
+        postcorrect_student: None,
+        ..settings.clone()
+    };
+    let marking = Marking {
+        db,
+        settings: &settings,
+        warnings: Vec::new(),
+    };
+    marking.run().map(|_| ())
+}
+
 struct Marking<'a> {
     db: &'a Transaction<'a>,
     settings: &'a Settings,
@@ -417,7 +433,7 @@ impl Marking<'_> {
 }
 
 /// How the title of a question tells that it is a digit of a code.
-struct CodeTitles {
+pub(crate) struct CodeTitles {
     /// `code[1]` instead of `code.1`, used before AMC 1.5.
     brackets: bool,
     /// Prefix of the codes of sheets with several students.
@@ -425,7 +441,7 @@ struct CodeTitles {
 }
 
 impl CodeTitles {
-    fn read(db: &Connection) -> Result<Self> {
+    pub fn read(db: &Connection) -> Result<Self> {
         let variable = |name: &str| -> Result<Option<String>> {
             Ok(db
                 .query_row(
@@ -455,10 +471,21 @@ impl CodeTitles {
             .map(|d| (name, d))
     }
 
+    /// Whether the sheets have such codes.
+    pub fn has_multiple(&self) -> bool {
+        !matches!(self.multiple.as_str(), "" | "0")
+    }
+
     fn is_multiple(&self, title: &str) -> bool {
-        self.digit(title)
-            .and_then(|(name, _)| name.strip_prefix(&self.multiple)?.strip_prefix('*'))
-            .is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
+        self.multiple_code(title).is_some()
+    }
+
+    /// Name of the code, if it tells which pages belong together.
+    pub fn multiple_code<'a>(&self, title: &'a str) -> Option<&'a str> {
+        let (name, _) = self.digit(title)?;
+        let number = name.strip_prefix(&self.multiple)?.strip_prefix('*')?;
+        let valid = !number.is_empty() && number.bytes().all(|b| b.is_ascii_digit());
+        valid.then_some(name)
     }
 }
 

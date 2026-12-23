@@ -67,4 +67,5 @@ INSERT OR IGNORE INTO association_variables (name,value) VALUES ('code_storage',
 const REPORT: &str = "
 CREATE TABLE IF NOT EXISTS report_student (type INTEGER, file TEXT, student INTEGER, copy INTEGER DEFAULT 0, timestamp INTEGER, mail_status INTEGER DEFAULT 0, mail_timestamp INTEGER DEFAULT 0, mail_message TEXT, PRIMARY KEY (type,student,copy));
 CREATE TABLE IF NOT EXISTS report_directory (type INTEGER PRIMARY KEY, directory TEXT);
+INSERT OR IGNORE INTO report_directory (type,directory) VALUES (1,'cr/corrections/pdf'), (2,'cr/corrections/pdf'), (4,'anonymous');
 ";

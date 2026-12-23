@@ -299,6 +299,8 @@ fn interpret(
     }
     let preferences = Preferences::read(node.get("preferences"), problems);
     let mut topics = Vec::new();
+    let mut left_out = Vec::new();
+    let mut total = 0;
     let list = match node.get("topics") {
         Some(Node::List(list)) => list.as_slice(),
         Some(_) => {
@@ -314,7 +316,7 @@ fn interpret(
     };
     for (index, topic) in list.iter().enumerate() {
         let mut found = Vec::new();
-        let completed = with_configurations(topic, node, &mut found);
+        let completed = with_configurations(topic, node, &mut total, &mut found);
         let (topic, failure) = match completed {
             Ok(completed) => (completed, None),
             Err(reason) => (topic.clone(), Some(reason)),
@@ -325,20 +327,23 @@ fn interpret(
         let owner = format!("topic {id}");
         problems.extend(found.iter().map(|problem| format!("{owner}: {problem}")));
         let topic = match failure {
-            None => Topic::read(&topic, id, questions, problems),
+            None => Topic::read(&topic, id.clone(), questions, problems),
             Some(reason) => Err(reason),
         };
         match topic {
             Ok(topic) => topics.push(topic),
-            Err(reason) => problems.push(format!("{owner} is left out: {reason}")),
+            Err(reason) => {
+                problems.push(format!("{owner} is left out: {reason}"));
+                left_out.push(id);
+            }
         }
     }
-    check_subtopics(&topics, problems);
+    check_subtopics(&topics, &left_out, problems);
     (topics, preferences)
 }
 
 /// Only the topics that come first can be the subtopics of another one.
-fn check_subtopics(topics: &[Topic], problems: &mut Vec<String>) {
+fn check_subtopics(topics: &[Topic], left_out: &[String], problems: &mut Vec<String>) {
     for (index, topic) in topics.iter().enumerate() {
         let is_subtopic = |other: &&Topic| topic.subtopics.matches(&other.id);
         let late: Vec<_> = topics[index + 1..].iter().filter(is_subtopic).collect();
@@ -350,7 +355,9 @@ fn check_subtopics(topics: &[Topic], problems: &mut Vec<String>) {
                 "{owner}: these subtopics are ignored, because they come after it: {names}"
             ));
         } else if !topic.subtopics.is_empty() && !topics[..index].iter().any(|t| is_subtopic(&t)) {
-            problems.push(format!("{owner}: its subtopics are not found"));
+            let is_left_out = left_out.iter().any(|id| topic.subtopics.matches(id));
+            let reason = if is_left_out { "left out" } else { "not found" };
+            problems.push(format!("{owner}: its subtopics are {reason}"));
         }
     }
 }
@@ -746,18 +753,20 @@ mod tests {
             topic(&[("id", "d"), ("subtopics", "e*")]),
             topic(&[("id", "e1")]),
             topic(&[("id", "f"), ("subtopics", "x")]),
+            topic(&[("id", "g"), ("subtopics", "a")]),
         ]);
         let (topics, _) = interpret(&node, &[], &mut problems);
         let ids: Vec<_> = topics.iter().map(|topic| topic.id.as_str()).collect();
-        assert_eq!(ids, ["b", "_topic3", "c", "d", "e1", "f"]);
+        assert_eq!(ids, ["b", "_topic3", "c", "d", "e1", "f", "g"]);
         let expected = [
             "topic a is left out: unknown aggregate \"mean\"",
             "topic b: \"other\" is unknown",
             "topic b: invalid value for \"color\"",
             "topic _topic3: configuration \"missing\" is unknown",
-            "topic c: these subtopics are ignored, because they come after it: d, f",
+            "topic c: these subtopics are ignored, because they come after it: d, f, g",
             "topic d: these subtopics are ignored, because they come after it: e1",
             "topic f: its subtopics are not found",
+            "topic g: its subtopics are left out",
         ];
         assert_eq!(problems, expected);
     }

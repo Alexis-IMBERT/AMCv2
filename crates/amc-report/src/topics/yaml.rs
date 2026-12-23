@@ -14,7 +14,7 @@ use sha2::{Digest, Sha256};
 /// Largest number of values, with those that are repeated by an alias.
 const LARGEST: usize = 100_000;
 /// Largest number of values that the configurations give to a topic, and how
-/// many of them can use each other.
+/// many of them can use each other. [`LARGEST`] is for all the topics.
 const LARGEST_CONFIGURATIONS: usize = 10_000;
 const DEEPEST_CONFIGURATIONS: usize = 100;
 
@@ -314,19 +314,23 @@ impl Loader {
 }
 
 /// Completes a topic with the configurations that it names. Fails if they are
-/// too large.
+/// too large. `total` counts the values that they give to all the topics.
 pub fn with_configurations(
     topic: &Node,
     all: &Node,
+    total: &mut usize,
     problems: &mut Vec<String>,
 ) -> Result<Node, String> {
     let mut configurations = Configurations {
         all,
         parents: Vec::new(),
         count: 0,
+        allowed: LARGEST_CONFIGURATIONS.min(LARGEST.saturating_sub(*total)),
         problems,
     };
-    configurations.complete(topic)
+    let result = configurations.complete(topic);
+    *total += configurations.count;
+    result
 }
 
 struct Configurations<'a> {
@@ -335,6 +339,7 @@ struct Configurations<'a> {
     parents: Vec<String>,
     /// Number of values that were added.
     count: usize,
+    allowed: usize,
     problems: &'a mut Vec<String>,
 }
 
@@ -354,10 +359,12 @@ impl Configurations<'_> {
                 self.problems.push(problem);
                 continue;
             }
-            self.count += size(configuration);
-            if self.count > LARGEST_CONFIGURATIONS || self.parents.len() >= DEEPEST_CONFIGURATIONS {
+            let count = self.count + size(configuration);
+            if count > self.allowed || self.parents.len() >= DEEPEST_CONFIGURATIONS {
                 return Err("its configurations are too large".into());
             }
+            // Only what is copied: a refused configuration takes no time.
+            self.count = count;
             self.parents.push(name);
             let configuration = self.complete(configuration)?;
             self.parents.pop();
@@ -440,7 +447,7 @@ mod tests {
         let all = parse("conf:\n  a: {conf: b, x: 1}\n  b: {conf: a, y: 2}").unwrap();
         let mut problems = Vec::new();
         let topic = parse("conf: [a, c]").unwrap();
-        let topic = with_configurations(&topic, &all, &mut problems).unwrap();
+        let topic = with_configurations(&topic, &all, &mut 0, &mut problems).unwrap();
         assert_eq!(topic.get("y"), Some(&Node::Plain("2".into())));
         let expected = ["\"a\" uses itself", "\"c\" is unknown"];
         assert_eq!(problems, expected.map(|p| format!("configuration {p}")));
@@ -455,7 +462,7 @@ mod tests {
             }
             text += &format!("  c{count}: {{x: 1}}\n");
             let topic = parse("conf: c0").unwrap();
-            with_configurations(&topic, &parse(&text).unwrap(), &mut Vec::new())
+            with_configurations(&topic, &parse(&text).unwrap(), &mut 0, &mut Vec::new())
         };
         let chain = |next: usize| format!("c{next}");
         assert!(complete(99, &chain).unwrap().get("x").is_some());
@@ -464,5 +471,14 @@ mod tests {
         let twice = |next: usize| format!("[c{next}, c{next}]");
         assert!(complete(5, &twice).unwrap().get("x").is_some());
         assert!(complete(26, &twice).is_err());
+
+        // Many topics use the same configuration.
+        let list = "x, ".repeat(9000);
+        let all = parse(&format!("conf: {{a: {{levels: [{list}]}}}}")).unwrap();
+        let topic = parse("conf: a").unwrap();
+        let mut total = 0;
+        let mut complete = || with_configurations(&topic, &all, &mut total, &mut Vec::new());
+        let results: Vec<_> = (0..100).map(|_| complete().is_ok()).collect();
+        assert_eq!(results.iter().filter(|ok| **ok).count(), 11);
     }
 }

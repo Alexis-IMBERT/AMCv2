@@ -130,18 +130,10 @@ impl Layout {
         read_page(&self.db(), page)
     }
 
-    /// Whether photocopies cannot be told apart from the scans alone: sheets
-    /// have several pages to scan, and no code identifies the copies.
-    pub fn needs_grouping(&self) -> Result<bool> {
-        let db = self.db();
-        let pages: Option<i64> = db.query_row(
-            "SELECT MAX(n) FROM (SELECT COUNT(*) AS n FROM \
-             (SELECT student,page FROM layout_box WHERE role=1 \
-              UNION SELECT student,page FROM layout_zone) GROUP BY student)",
-            [],
-            |row| row.get(0),
-        )?;
-        let code: Option<String> = db
+    /// Whether a code on each page tells which ones belong together.
+    pub fn has_page_codes(&self) -> Result<bool> {
+        let code: Option<String> = self
+            .db()
             .query_row(
                 "SELECT value FROM layout_variables WHERE name='build:multi'",
                 [],
@@ -149,7 +141,20 @@ impl Layout {
             )
             .optional()?
             .flatten();
-        Ok(pages.unwrap_or(0) > 1 && matches!(code.as_deref(), None | Some("" | "0")))
+        Ok(!matches!(code.as_deref(), None | Some("" | "0")))
+    }
+
+    /// Whether photocopies cannot be told apart from the scans alone: sheets
+    /// have several pages to scan, and no code identifies the copies.
+    pub fn needs_grouping(&self) -> Result<bool> {
+        let pages: Option<i64> = self.db().query_row(
+            "SELECT MAX(n) FROM (SELECT COUNT(*) AS n FROM \
+             (SELECT student,page FROM layout_box WHERE role=1 \
+              UNION SELECT student,page FROM layout_zone) GROUP BY student)",
+            [],
+            |row| row.get(0),
+        )?;
+        Ok(pages.unwrap_or(0) > 1 && !self.has_page_codes()?)
     }
 }
 

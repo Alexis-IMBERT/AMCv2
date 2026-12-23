@@ -107,6 +107,27 @@ Différences voulues avec AMC :
 - les photocopies d'un sujet d'une page sont numérotées dans l'ordre des scans ; avec AMC, l'ordre dépend du processus qui finit le premier ;
 - si l'on ne sait pas si des copies ont été photocopiées, la lecture est refusée, car une copie pourrait en remplacer une autre.
 
+### Pages réunies par code
+
+```sh
+amcv2 gather PROJET            # réunit les pages qui portent le même code, puis calcule les notes
+amcv2 gather PROJET --replace  # une page scannée à nouveau remplace l'ancienne
+```
+
+Certains sujets (`\AMCcodeGrid[multi]`) ont un code à remplir sur chaque page : les pages photocopiées peuvent alors être scannées dans le désordre. `capture` donne un numéro de copie différent à chaque scan, puis `gather` donne le même numéro aux pages d'un même code, comme `AMC-gathermulticode`. La commande peut être relancée après chaque série de scans : si rien ne bouge, les notes restent telles quelles.
+
+Comparaison avec AMC sur 80 tirages au hasard à partir de son test `multicode` (copies renumérotées, pages retirées, page scannée deux fois) : avec `--replace`, les pages, les cases, les codes et les notes sont identiques. Les scans du test, lus par `capture` puis réunis en deux fois, donnent aussi les notes d'AMC.
+
+Différences voulues avec AMC :
+
+- aucune page n'est supprimée sans `--replace`. Si une page a été scannée deux fois avec le même code, par exemple parce que deux étudiants ont écrit le même, rien ne dit quelles pages vont ensemble : elles sont signalées et les pages de ce code ne bougent pas. AMC garde la dernière et supprime l'autre ;
+- une page dont un chiffre du code est vide est signalée et ne bouge pas. AMC réunit aussi les codes incomplets identiques ;
+- si une copie contient des pages de plusieurs codes, ou une page sans code lisible, elles sont séparées ; AMC peut mélanger ou effacer des pages ;
+- une page qui n'a pas de place pour un code ne bouge pas, et aucune autre copie ne prend son numéro. Elle est signalée : rien ne dit à qui elle est ;
+- l'association faite à la main sur une page suit cette page. Si les pages d'une copie ne sont pas d'accord (deux étudiants pour un code, page au code illisible, deux codes sur une copie), elle est retirée et signalée ;
+- l'image d'une page remplacée est supprimée du dossier `cr` ; le scan est gardé ;
+- les fichiers annotés des copies modifiées ne sont plus enregistrés, donc plus envoyés, mais ils sont signalés au lieu d'être supprimés.
+
 ### Import des scans et des formulaires
 
 `amcv2 import` accepte des images, des TIFF de plusieurs pages, des PDF (avec mot de passe si besoin) et du PostScript. Chaque page devient une image dans le dossier `scans` du projet, tournée si elle est couchée, puis elle est lue. Les fichiers donnés ne changent pas.
@@ -297,7 +318,7 @@ Différences voulues avec AMC :
 - les nombres du CSV suivent le séparateur décimal choisi ;
 - un thème sans nom porte son identifiant, un code `N` ou `Y` reste une lettre (AMC lit non et oui), et les configurations peuvent s'utiliser entre elles dans n'importe quel ordre ;
 - un thème qui ne contient que les chiffres d'un code n'est pas exporté ; sa colonne est vide chez AMC ;
-- un thème dont les configurations (`conf`) apportent plus de 10 000 valeurs, ou s'appellent sur plus de 100 niveaux, est laissé de côté ;
+- un thème dont les configurations (`conf`) apportent plus de 10 000 valeurs (100 000 pour tout le fichier), ou s'appellent sur plus de 100 niveaux, est laissé de côté ;
 - les expressions qui commencent par `^` ne peuvent pas regarder en avant ou en arrière (`(?=`, `(?<=`) : le thème est alors laissé de côté.
 
 ### Liste en PDF
@@ -336,7 +357,7 @@ Différences voulues avec AMC :
 - `--existing keep` ne garde que les fichiers enregistrés pour la même copie. Si un autre fichier porte déjà ce nom, il n'est pas touché et la copie reçoit un nom en `_0001` ; AMC garde tout fichier qui porte le bon nom ;
 - les anciens fichiers qui ne servent plus sont signalés, pas supprimés ;
 - un scan illisible, une page absente, une formule non reconnue ou un fichier impossible à écrire est signalé et n'arrête pas les autres copies ;
-- `--existing update` tient compte des changements des réglages, des thèmes et de la liste des étudiants. Un fichier inchangé garde son état d'envoi par courriel. AMCv2 garde une empreinte (SHA-256) des fichiers de thèmes de chaque copie dans `data/amcv2-annotated.sqlite`, qu'AMC ignore : un fichier de thèmes supprimé est donc remarqué. Pour les copies annotées par AMC, seule la date des fichiers encore présents est connue.
+- `--existing update` tient compte des changements des réglages, des thèmes et de la liste des étudiants. Un fichier inchangé garde son état d'envoi par courriel. AMCv2 garde une empreinte (SHA-256) des fichiers de thèmes de chaque copie dans `data/amcv2-annotated.sqlite`, qu'AMC ignore : un fichier de thèmes supprimé est donc remarqué. Si cette base est abîmée, toutes les copies sont à refaire et elle est recréée. Pour les copies annotées par AMC, seule la date des fichiers encore présents est connue.
 
 Pas encore repris : les copies anonymes, les préférences générales d'AMC (hors projet) et les options `--header-only` et `--verdict-allpages` de sa ligne de commande. Le corrigé individuel doit déjà exister (`amcv2 prepare --individual-solution`) ; sinon, son absence est signalée.
 

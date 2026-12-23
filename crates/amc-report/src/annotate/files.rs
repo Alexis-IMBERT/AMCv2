@@ -119,7 +119,9 @@ impl<'a> Files<'a> {
         let written = sheets.iter().filter(|sheet| sheet.state == State::Written);
         // If the files are not registered after that, this time is not theirs.
         let keys: Vec<_> = written.clone().map(|s| (s.student, s.copy)).collect();
-        self.topics.store(self.project, &keys, time)?;
+        let others = self.registered.iter();
+        let others = others.map(|(sheet, (_, time))| (*sheet, *time));
+        self.topics.store(self.project, &keys, time, others)?;
         let db = self.db.transaction()?;
         let mut former = HashSet::new();
         for sheet in written {
