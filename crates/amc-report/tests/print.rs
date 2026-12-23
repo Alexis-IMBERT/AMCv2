@@ -426,4 +426,22 @@ fn takes_the_printer_and_its_options_from_the_same_place() {
     let options = vec![("media".to_owned(), "A4".to_owned())];
     let printer = Some(("laser".to_owned(), options));
     assert_eq!(amc_report::preferred_printer(&project), printer);
+
+    // The preferences do not name a printer.
+    write(
+        "options.xml",
+        "<p><imprimante>old</imprimante><options_impression><printer><old><media>A3</media></old>
+         </printer></options_impression></p>",
+    );
+    write(
+        "cf.default.xml",
+        "<c><options_impression><printer><old><media>A4</media></old></printer>
+         </options_impression></c>",
+    );
+    let project = amc_project::Project::open(folder.path()).unwrap();
+    let preferences = amc_project::Preferences::in_folder(folder.path(), None).unwrap();
+    let project = project.with_preferences(preferences.unwrap());
+    let options = vec![("media".to_owned(), "A3".to_owned())];
+    let printer = Some(("old".to_owned(), options));
+    assert_eq!(amc_report::preferred_printer(&project), printer);
 }

@@ -143,13 +143,17 @@ impl Printing {
 }
 
 /// Printer that the user of AMC chose, with its options. Both come from the
-/// preferences, as in AMC, even if an old project also has some.
+/// preferences, as in AMC, or from the project if they do not name a printer.
 pub fn preferred_printer(project: &Project) -> Option<(String, Vec<(String, String)>)> {
     let options = project.options();
-    let name = options.preferred("imprimante");
-    let name = name.or_else(|| options.text("imprimante"));
-    let name = name.filter(|name| !name.is_empty())?;
-    let general = options.preferred_group("options_impression");
+    let is_named = |name: &&str| !name.is_empty();
+    let (name, general) = match options.preferred("imprimante").filter(is_named) {
+        Some(name) => (name, options.preferred_group("options_impression")),
+        None => {
+            let name = options.text("imprimante").filter(is_named)?;
+            (name, options.group("options_impression"))
+        }
+    };
     let printers = general.and_then(|general| general.group("printer"));
     let own = printers.and_then(|printers| printers.group(name));
     let mut chosen: Vec<(String, String)> = Vec::new();

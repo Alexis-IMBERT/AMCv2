@@ -190,7 +190,7 @@ Une photocopie se note `12/1:3`. Une page jamais scannée peut aussi être rempl
 
 `sensitivity` indique si une case est proche d'un seuil, comme dans AMC : 10 veut dire qu'elle est dessus.
 
-Comparaison avec le code d'AMC, sur les projets de sa suite de tests, après des corrections et des annulations au hasard (150 suites d'opérations) : mêmes bases, mêmes pages manquantes, même sensibilité et mêmes cases cochées. Un seul écart, voulu : annuler une page qui n'a pas été corrigée ne change rien, alors qu'AMC déclare sa copie annotée périmée.
+Comparaison avec le code d'AMC, sur les projets de sa suite de tests, après des corrections et des annulations au hasard (150 suites d'opérations, essai fait hors du dépôt) : mêmes bases, mêmes pages manquantes, même sensibilité et mêmes cases cochées. Un seul écart, voulu : annuler une page qui n'a pas été corrigée ne change rien, alors qu'AMC déclare sa copie annotée périmée.
 
 ## 6. Préparation des sujets
 
