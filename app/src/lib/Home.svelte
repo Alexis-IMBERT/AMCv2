@@ -1,10 +1,12 @@
 <script lang="ts">
   import { open as choose } from "@tauri-apps/plugin-dialog";
+  import NewProject from "./NewProject.svelte";
   import { language, languages, setLanguage, t, type Language } from "./i18n.svelte";
   import { forget, recent } from "./recent";
 
   let { open }: { open: (path: string) => void } = $props();
   let paths = $state(recent());
+  let creating = $state(false);
 
   async function chooseFolder() {
     const path = await choose({ directory: true });
@@ -28,9 +30,16 @@
       </select>
     </label>
   </header>
-  <button class="primary" onclick={chooseFolder}>{t("open-project")}</button>
-  <p class="muted">{t("open-hint")}</p>
-  {#if paths.length > 0}
+  {#if creating}
+    <NewProject created={open} cancel={() => (creating = false)} />
+  {:else}
+    <div class="row">
+      <button class="primary" onclick={chooseFolder}>{t("open-project")}</button>
+      <button onclick={() => (creating = true)}>{t("new-project")}</button>
+    </div>
+    <p class="muted">{t("open-hint")}</p>
+  {/if}
+  {#if !creating && paths.length > 0}
     <h2>{t("recent-projects")}</h2>
     <ul>
       {#each paths as path (path)}
@@ -51,6 +60,12 @@
 </main>
 
 <style>
+  .row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    align-items: center;
+  }
   main {
     display: grid;
     gap: 1rem;

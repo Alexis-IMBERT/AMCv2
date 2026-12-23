@@ -18,6 +18,7 @@ serde.workspace = true
 shlex.workspace = true
 tempfile.workspace = true
 thiserror.workspace = true
+zip.workspace = true
 
 [dev-dependencies]
 serde_json.workspace = true
@@ -29,6 +30,9 @@ path = "tests/fake_latex.rs"
 
 [[test]]
 name = "amc_parity"
+
+[[test]]
+name = "create"
 
 [[test]]
 name = "prepare"

@@ -116,6 +116,42 @@ pub fn overview(project: PathBuf) -> Result<Overview> {
     })
 }
 
+/// Examples that can start a project.
+#[tauri::command(async)]
+pub fn models() -> Vec<amc_latex::Model> {
+    amc_latex::models()
+}
+
+/// Folder where AMC makes the projects of this user, if there is one.
+#[tauri::command(async)]
+pub fn projects_folder() -> Option<PathBuf> {
+    let preferences = Preferences::of_user(None).ok()??;
+    let folder = PathBuf::from(preferences.options().text("rep_projets")?);
+    folder.is_dir().then_some(folder)
+}
+
+/// Makes a project in a new folder, from an example or from a file. Returns its
+/// folder.
+#[tauri::command(async)]
+pub fn create_project(
+    folder: PathBuf,
+    name: &str,
+    model: Option<&str>,
+    file: Option<PathBuf>,
+) -> std::result::Result<PathBuf, Failure> {
+    let origin = match (model, &file) {
+        (Some(model), _) => amc_latex::Origin::Model(model),
+        (None, Some(file)) => amc_latex::Origin::File(file),
+        (None, None) => return Err("choose an example or a file".to_owned().into()),
+    };
+    // With a separator, the folder would be elsewhere.
+    if name.trim().is_empty() || name.contains(['/', '\\']) {
+        return Err(amc_latex::Error::InvalidName(name.into()).into());
+    }
+    let project = amc_latex::create(&folder.join(name.trim()), origin)?;
+    Ok(project.directory().to_owned())
+}
+
 #[tauri::command(async)]
 pub fn upgrade(project: PathBuf) -> Result<Vec<Upgraded>> {
     open(&project)?.upgrade().map_err(text)
@@ -309,6 +345,8 @@ impl From<amc_latex::Error> for Failure {
         let code = match error {
             amc_latex::Error::CommandNotAllowed(_) => Some("commands"),
             amc_latex::Error::AlreadyCaptured => Some("captured"),
+            amc_latex::Error::AlreadyThere(_) => Some("there"),
+            amc_latex::Error::InvalidName(_) => Some("name"),
             _ => None,
         };
         Self {

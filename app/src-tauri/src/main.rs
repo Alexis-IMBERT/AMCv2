@@ -12,6 +12,9 @@ fn main() {
         .plugin(tauri_plugin_dialog::init())
         .invoke_handler(tauri::generate_handler![
             commands::overview,
+            commands::models,
+            commands::projects_folder,
+            commands::create_project,
             commands::upgrade,
             commands::read_pages,
             commands::page_boxes,

@@ -6,6 +6,7 @@
 
 mod check;
 mod compile;
+mod create;
 mod defects;
 mod error;
 mod files;
@@ -18,6 +19,7 @@ mod versions;
 pub use amc_txt::Language;
 pub use check::{Mistake, check};
 pub use compile::{Document, Engine};
+pub use create::{Model, Origin, create, models};
 pub use defects::{Defect, Page, defects};
 pub use error::{Error, Result};
 pub use positions::{Layout, store_characters, store_corrected_pages, store_layout};

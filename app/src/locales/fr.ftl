@@ -2,6 +2,21 @@
 
 open-project = Ouvrir un projet
 open-hint = Choisissez le dossier d'un projet AMC existant. L'ouvrir ne le modifie pas.
+new-project = Nouveau projet
+project-name = Nom
+project-folder = Dossier
+choose-folder = Choisir le dossier
+source-from = Source
+from-example = Un exemple
+from-file = Un de mes fichiers
+example = Exemple
+choose-source = Choisir le fichier
+source-hint = Un fichier LaTeX (.tex) ou AMC-TXT (.txt), ou une archive ZIP si la source a besoin d'images ou d'autres fichiers. Il est copié dans le projet.
+create-project = Créer le projet
+cancel = Annuler
+created-in = Le projet sera dans { $path }.
+error-there = Ce dossier existe déjà et n'est pas vide : choisissez un autre nom.
+error-name = Un projet ne peut pas avoir ce nom. Évitez / \ : * ? " < > | et un point au début ou à la fin.
 recent-projects = Projets récents
 close-project = Fermer
 language = Langue

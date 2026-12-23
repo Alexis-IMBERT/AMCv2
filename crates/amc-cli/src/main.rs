@@ -87,6 +87,15 @@ enum Command {
         #[command(flatten)]
         options: CaptureOptions,
     },
+    /// Make a project from an example, a source or a ZIP archive
+    Create {
+        /// Folder of the project, which must not exist
+        project: PathBuf,
+        #[command(flatten)]
+        origin: Origin,
+    },
+    /// Show the examples that can start a project
+    Models,
     /// Make the documents with LaTeX, and store the layout of the subject
     Prepare {
         project: PathBuf,
@@ -329,6 +338,17 @@ impl From<Target> for amc_association::Target {
             None => Self::Automatic,
         }
     }
+}
+
+#[derive(Args)]
+#[group(required = true, multiple = false)]
+struct Origin {
+    /// Name of an example: see the command models
+    #[arg(long)]
+    model: Option<String>,
+    /// Source (.tex or .txt), or ZIP archive of all its files. They are copied
+    #[arg(long)]
+    file: Option<PathBuf>,
 }
 
 fn sheet(text: &str) -> Result<(i64, i64), std::num::ParseIntError> {
@@ -916,6 +936,16 @@ fn run(user: &User, command: Command) -> Result<serde_json::Value, Box<dyn std::
             settings.pdf_density = pdf_density.map_or(settings.pdf_density, f64::from);
             serde_json::json!(amc_omr::import(&project, &settings, &files)?)
         }
+        Command::Create { project, origin } => {
+            let origin = match (&origin.model, &origin.file) {
+                (Some(model), _) => amc_latex::Origin::Model(model),
+                (None, file) => amc_latex::Origin::File(file.as_deref().unwrap_or(Path::new(""))),
+            };
+            let project = amc_latex::create(&project, origin)?;
+            let settings = amc_latex::Settings::from_project(&project)?;
+            serde_json::json!({ "project": project.directory(), "source": settings.source })
+        }
+        Command::Models => serde_json::json!(amc_latex::models()),
         Command::Prepare {
             project,
             no_solution,

@@ -214,6 +214,17 @@ Pendant la compilation, l'extension LaTeX `automultiplechoice` écrit deux fichi
 - Les documents qui ne sont pas demandés sont supprimés : ils ne correspondraient plus au nouveau sujet.
 - Comme l'interface d'AMC, `amcv2 prepare` écrit dans `options.xml` les options que la source choisit : formulaire PDF, moteur LaTeX, place des notes sur les copies corrigées. Le reste du fichier ne change pas. Les autres options demandées par la source sont ignorées, alors qu'AMC les accepte toutes : elles pourraient déplacer les dossiers du projet.
 
+### Créer un projet
+
+`amcv2 create`, ou « Nouveau projet » dans l'application, part d'un des 18 exemples d'AMC en français et en anglais (copiés dans `crates/amc-latex/models`), d'un fichier `.tex` ou `.txt`, ou d'une archive ZIP. Le projet a les mêmes dossiers et le même `options.xml` qu'avec AMC. Il est préparé dans un dossier temporaire, puis renommé : une erreur ne laisse rien.
+
+Différences avec AMC :
+
+- la source est toujours copiée dans le projet ;
+- l'archive doit être en ZIP. Les chemins qui sortent du projet, les fichiers cachés et les liens sont écartés, et le contenu est limité à 1 Gio ;
+- s'il y a plusieurs fichiers LaTeX, la source est le seul qui contient `\documentclass`. S'il y en a plusieurs, la création est refusée. AMC prend le dernier fichier `.tex` trouvé ;
+- les exemples ne sont pas convertis dans un autre encodage : ils restent en UTF-8.
+
 ### Refaire un sujet déjà distribué
 
 Avec AMC, un nouveau sujet remplace les positions et le barème du premier : ses copies ne peuvent plus être corrigées automatiquement. Le code imprimé sur une page (numéro de copie, page, contrôle) ne dit pas non plus de quel sujet elle vient : le contrôle ne dépend que du rang de la page. AMC peut donc lire une copie de l'ancien sujet avec les positions du nouveau, sans avertissement.
