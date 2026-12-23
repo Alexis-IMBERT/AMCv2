@@ -88,7 +88,17 @@ fn sheet_page(student: i64, page: i64, copy: i64) -> SheetPage {
 #[tauri::command(async)]
 pub fn overview(project: PathBuf) -> Result<Overview> {
     let project = open(&project)?;
-    let summary = project.summary().map_err(text)?;
+    let mut summary = project.summary().map_err(text)?;
+    for version in project.versions().map_err(text)? {
+        let kept = version.project.summary().map_err(text)?;
+        summary.captured_pages += kept.captured_pages;
+        summary.failed_scans += kept.failed_scans;
+        summary.associated += kept.associated;
+        // Without any scan, the only mark is that of a perfect sheet.
+        if kept.captured_pages > 0 {
+            summary.marks += kept.marks;
+        }
+    }
     let directory = project.directory().to_owned();
     // A subject that was kept is in `versions/1`, in the folder of its exam.
     let versions = directory.parent().filter(|path| path.ends_with("versions"));
