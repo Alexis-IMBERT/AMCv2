@@ -86,6 +86,24 @@ fn leaves_a_code_read_on_several_sheets() {
 }
 
 #[test]
+fn reports_a_code_of_several_students() {
+    let (directory, project, settings) = project(["7", "42", ""]);
+    let list = "id;name\n007;Ada\n42;Bob\n07;Cam\n000;Dan\n";
+    fs::write(directory.path().join("students.csv"), list).unwrap();
+    let report = associate(&project, &settings).unwrap();
+    let problem = Problem::SeveralStudents {
+        student: 1,
+        copy: 0,
+        code: "7".into(),
+        students: 2,
+    };
+    // Without a code, the last sheet is not that of the student 000.
+    assert_eq!((report.associated, report.problems), (2, vec![problem]));
+    // Nothing tells which name is the right one.
+    assert_eq!(names(&project, &settings), some(["", "Bob", ""]));
+}
+
+#[test]
 fn uses_the_students_for_whom_sheets_were_printed() {
     let (_directory, project, mut settings) = project(["", "", ""]);
     let sql = "INSERT INTO layout_association (student,id) VALUES (2,'5')";
@@ -93,6 +111,18 @@ fn uses_the_students_for_whom_sheets_were_printed() {
     settings.code = Some(Code::parse("<preassoc>"));
     assert_eq!(associate(&project, &settings).unwrap().associated, 1);
     assert_eq!(names(&project, &settings), some(["", "Cam", ""]));
+}
+
+#[test]
+fn leaves_photocopies_of_the_sheet_of_a_student() {
+    let (_directory, project, mut settings) = project(["", "", ""]);
+    let sql = "INSERT INTO layout_association (student,id) VALUES (1,'42')";
+    execute(&project, Module::Layout, sql, []);
+    let sql = "UPDATE scoring_mark SET copy=1 WHERE student=1";
+    execute(&project, Module::Scoring, sql, []);
+    settings.code = Some(Code::Printed);
+    let report = associate(&project, &settings).unwrap();
+    assert_eq!((report.associated, report.problems), (0, vec![]));
 }
 
 #[test]

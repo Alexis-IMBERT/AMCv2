@@ -15,6 +15,8 @@ pub enum Error {
         path: PathBuf,
         source: std::io::Error,
     },
+    #[error("cannot make the spreadsheet: {0}")]
+    Zip(#[from] zip::result::ZipError),
     #[error("there are no marks: compute them first")]
     NoMarks,
     #[error("text encoding {0:?} is unknown or cannot be written")]

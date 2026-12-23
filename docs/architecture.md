@@ -232,10 +232,11 @@ amcv2 students PROJET                          # liste des étudiants, colonnes 
 amcv2 associate PROJET                         # association automatique, d'après les codes lus
 amcv2 associations PROJET                      # étudiant de chaque copie
 amcv2 set-association PROJET 12 --student 0042 # choix à la main
-amcv2 export PROJET                            # notes en CSV, dans le dossier `exports`
+amcv2 export PROJET                            # notes en tableur, dans le dossier `exports`
+amcv2 export PROJET --output notes.csv         # notes en CSV
 ```
 
-Les réglages sont ceux du projet. `--list`, `--key` et `--code` en donnent d'autres pour une commande, sans les enregistrer.
+Les réglages sont ceux du projet. `--list`, `--key` et `--code` en donnent d'autres pour une commande, sans les enregistrer. Le format est celui du fichier demandé, sinon celui du projet (`format_export`, ODS par défaut) ; `--format` l'impose. La liste des notes en PDF n'est pas encore disponible.
 
 Comparaison avec AMC sur 6 000 projets tirés au hasard (listes, codes, notes, cases, réglages), avec des noms en français :
 
@@ -250,10 +251,30 @@ Différences voulues avec AMC :
 
 - une liste mal formée (guillemet jamais fermé, par exemple) est refusée, avec le numéro de la ligne ; `AMC-association-auto` s'arrête à cette ligne et ignore les étudiants suivants, sans le dire ;
 - une liste annoncée en UTF-8 qui ne l'est pas est lue comme un fichier de Windows ; AMC remplace les accents par des codes ;
-- un étudiant sans identifiant n'est associé à aucune copie ;
+- un étudiant sans identifiant n'est associé à aucune copie, et une copie sans code lu n'est associée à personne ; AMC l'associe à l'étudiant `000`, s'il existe ;
+- un code qui peut être celui de plusieurs étudiants (`07` et `7`) est signalé ;
+- une copie dont l'étudiant est déclaré absent de la liste (`NONE`) est exportée sans identifiant ; deux copies dans ce cas ne sont pas celles d'un même étudiant ;
 - un étudiant absent garde son nom dans l'export, même si son identifiant est vide ou en double ; AMC écrit une ligne vide ;
 - si des copies ont été associées à la main avec une autre colonne de la liste, l'association est refusée ; `AMC-association-auto` efface ces choix ;
 - les noms sont triés de la même façon sur tous les systèmes, comme AMC le fait sous Linux en français : les accents, les espaces et la ponctuation ne servent qu'à départager.
+
+### Tableur ODS
+
+Le fichier contient les mêmes feuilles que celui d'AMC : notes, statistiques des questions, légende. Les totaux, les notes et les moyennes sont des formules. Comparaison cellule par cellule (style, texte, nombre, formule) avec AMC sur 1 692 projets tirés au hasard : questions indicatives, groupes, arrondis, note plancher, statistiques, filtre. 1 682 fichiers sont identiques, aux différences voulues près. Dans neuf autres, le total tiré au hasard ne correspondait pas aux scores : AMCv2 garde ce total. Dans le dernier, l'identifiant `0` compte comme vide pour AMC. Les projets où des étudiants absents ont un identifiant en double ou manquant n'ont pas été comparés.
+
+LibreOffice recalcule les 1 564 formules de 55 de ces fichiers et trouve les résultats écrits par AMCv2.
+
+Différences voulues avec AMC :
+
+- le dernier étudiant n'est jamais oublié ; AMC l'omet quand le projet a une note nulle et une ligne de filtre ;
+- sans arrondi, la note est une formule valide ; LibreOffice affiche `Err:509` pour celle d'AMC ;
+- la note affichée est toujours celle du projet : si la formule en donne une autre, le nombre la remplace. C'est le cas des notes négatives arrondies vers le bas ou vers le haut, que `AMC-note` et son tableur n'arrondissent pas de la même façon ;
+- les formules sans cellule (`SUM()`) et les divisions par zéro sont remplacées par des cellules vides ou par le nombre ;
+- les résultats des formules sont dans le fichier : pandas et les aperçus les lisent sans LibreOffice ;
+- un score de -0,5 sur fond coloré s'affiche -0,5 et non -1 ;
+- les titres `note`, `total` et `max` sont traduits, et ceux des questions indicatives ont leur couleur dans les statistiques ;
+- les colonnes de total des groupes de questions indicatives, toujours vides, sont retirées, comme les tableaux de statistiques vides des groupes ;
+- au-delà de 702 colonnes, les formules désignent les bonnes cellules.
 
 Les thèmes (`topics.yml`) ne sont pas encore exportés. Le résultat de la commande le signale.
 

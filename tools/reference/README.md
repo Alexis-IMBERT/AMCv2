@@ -47,7 +47,7 @@ perl tools/reference/text.pl crates/amc-txt/tests/fixtures/*.txt
 
 ## Association et export
 
-`students.sh` associe les copies du projet `exam` de `amc-report`, puis exporte ses notes avec plusieurs réglages. Il a besoin d'AMC installé et de la langue `fr_FR.UTF-8`.
+`students.sh` associe les copies du projet `exam` de `amc-report`, puis exporte ses notes avec plusieurs réglages, en CSV et en ODS. `cells.py` liste les cellules des fichiers ODS pour les comparer. `students.sh` a besoin d'AMC installé, de `libopenoffice-oodoc-perl` et de la langue `fr_FR.UTF-8`.
 
 ```sh
 tools/reference/students.sh

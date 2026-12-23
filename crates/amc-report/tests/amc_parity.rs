@@ -7,7 +7,9 @@ use std::{
 };
 
 use amc_project::{Module, Project};
-use amc_report::{Order, Settings, Ticked, export_csv};
+use amc_report::{
+    Csv, Flow, Format, GroupTotal, Ods, Order, Settings, Ticked, export_csv, export_ods,
+};
 use rusqlite::Connection;
 use tempfile::TempDir;
 
@@ -80,8 +82,11 @@ fn exports_like_amc() {
         let settings = Settings {
             order,
             absent,
-            ticked,
-            decimal_separator: decimal.into(),
+            csv: Csv {
+                ticked,
+                decimal_separator: decimal.into(),
+                ..project_settings.csv.clone()
+            },
             ..project_settings.clone()
         };
         let file = directory.path().join("new/marks.csv");
@@ -101,7 +106,7 @@ fn numbers_the_sheets_of_a_student() {
     let mut settings = Settings::from_project(&project).unwrap();
     settings.students.several_sheets = true;
     settings.absent = false;
-    settings.columns = vec!["student.copy".into()];
+    settings.csv.columns = vec!["student.copy".into()];
     amc_association::associate(&project, &settings.students).unwrap();
     let report = export_csv(&project, &settings, None).unwrap();
     let marks = fs::read_to_string(report.file).unwrap();
@@ -145,4 +150,202 @@ fn needs_marks() {
     let settings = Settings::from_project(&project).unwrap();
     let error = export_csv(&project, &settings, None).unwrap_err();
     assert!(matches!(error, amc_report::Error::NoMarks), "{error}");
+}
+
+/// Project with what the spreadsheets need, and settings for a file like that
+/// of AMC.
+fn spreadsheet_project() -> (TempDir, Project, Settings) {
+    let (directory, project) = project();
+    associate(&project);
+    let db = Connection::open(project.database_path(Module::Scoring)).unwrap();
+    db.execute_batch(&expected("spreadsheet.sql")).unwrap();
+    let mut settings = Settings::from_project(&project).unwrap();
+    settings.order = Order::Sheet;
+    settings.absent = false;
+    settings.ods.title = "Exam".into();
+    (directory, project, settings)
+}
+
+const OFFICE: &str = "urn:oasis:names:tc:opendocument:xmlns:office:1.0";
+const TABLE: &str = "urn:oasis:names:tc:opendocument:xmlns:table:1.0";
+
+fn part(file: &Path, name: &str) -> String {
+    let mut zip = zip::ZipArchive::new(fs::File::open(file).unwrap()).unwrap();
+    std::io::read_to_string(zip.by_name(name).unwrap()).unwrap()
+}
+
+/// Cells of the file as `tools/reference/cells.py` writes them. `computed`
+/// gives the results of the formulas instead.
+fn cells(file: &Path, computed: bool) -> Vec<String> {
+    let xml = part(file, "content.xml");
+    let document = roxmltree::Document::parse(&xml).unwrap();
+    let mut lines = Vec::new();
+    let tables = document.descendants();
+    for table in tables.filter(|node| node.has_tag_name((TABLE, "table"))) {
+        let name = table.attribute((TABLE, "name")).unwrap();
+        let rows = table.children();
+        let rows = rows.filter(|node| node.has_tag_name((TABLE, "table-row")));
+        for (y, row) in rows.enumerate() {
+            for (x, cell) in row.children().enumerate() {
+                let formula = cell.attribute((TABLE, "formula"));
+                let content = match (formula, cell.attribute((OFFICE, "value"))) {
+                    (Some(formula), _) if !computed => {
+                        formula.strip_prefix("of:").unwrap().to_owned()
+                    }
+                    (_, Some(value)) => format!("{:.6}", value.parse::<f64>().unwrap()),
+                    _ => {
+                        let texts = cell.descendants().filter(|node| node.is_text());
+                        texts.filter_map(|node| node.text()).collect()
+                    }
+                };
+                let headers = y == 2 && name == "Marks";
+                if !content.is_empty() && !headers {
+                    lines.push(format!("{name}|{y}|{x}|{content}"));
+                }
+            }
+        }
+    }
+    lines
+}
+
+#[test]
+fn makes_spreadsheets_like_amc() {
+    let (directory, project, settings) = spreadsheet_project();
+    for (name, group_total, statistics) in [
+        ("sums", Some(GroupTotal::Sum), None),
+        ("percentages", Some(GroupTotal::Percentage), None),
+        ("statistics", None, Some(Flow::Vertical)),
+    ] {
+        let settings = Settings {
+            ods: Ods {
+                group_total,
+                statistics,
+                indicative_statistics: statistics,
+                ..settings.ods.clone()
+            },
+            ..settings.clone()
+        };
+        let file = directory.path().join("marks.ods");
+        let report = export_ods(&project, &settings, Some(&file)).unwrap();
+        assert_eq!((report.sheets, report.absent, report.open), (5, 0, false));
+        let expected = expected(&format!("{name}.cells"));
+        assert_eq!(
+            cells(&file, false),
+            expected.lines().collect::<Vec<_>>(),
+            "{name}"
+        );
+    }
+}
+
+#[test]
+fn stores_the_results_of_the_formulas() {
+    let (_directory, project, mut settings) = spreadsheet_project();
+    settings.ods.group_total = Some(GroupTotal::Percentage);
+    let report = export_ods(&project, &settings, None).unwrap();
+    assert!(report.file.starts_with(project.directory().join("exports")));
+    let cells = cells(&report.file, true);
+    for expected in [
+        // Mark, total and groups of the first sheet.
+        "Marks|6|3|11.000000",
+        "Marks|6|4|2.083333",
+        "Marks|6|10|0.416667",
+        "Marks|6|12|0.000000",
+        // Mean mark, and mean score of `g:a`.
+        "Marks|5|3|10.600000",
+        "Marks|5|8|0.200000",
+    ] {
+        assert!(
+            cells.iter().any(|cell| cell == expected),
+            "{expected}: {cells:#?}"
+        );
+    }
+}
+
+#[test]
+fn keeps_the_marks_that_formulas_do_not_give() {
+    let (_directory, project, settings) = spreadsheet_project();
+    let db = Connection::open(project.database_path(Module::Scoring)).unwrap();
+    db.execute_batch(
+        "UPDATE scoring_mark SET total=2.5 WHERE student=1;
+         UPDATE scoring_mark SET mark=12 WHERE student=2;",
+    )
+    .unwrap();
+    let report = export_ods(&project, &settings, None).unwrap();
+    let cells = cells(&report.file, false);
+    for expected in ["Marks|6|4|2.500000", "Marks|7|3|12.000000"] {
+        assert!(cells.iter().any(|cell| cell == expected), "{expected}");
+    }
+    assert!(cells.iter().any(|cell| cell.starts_with("Marks|7|4|=SUM(")));
+}
+
+#[test]
+fn has_no_mean_for_groups_with_several_maxima() {
+    let (_directory, project, mut settings) = spreadsheet_project();
+    let db = Connection::open(project.database_path(Module::Scoring)).unwrap();
+    db.execute(
+        "UPDATE scoring_score SET max=3 WHERE student=4 AND question=7",
+        [],
+    )
+    .unwrap();
+    settings.ods.group_total = Some(GroupTotal::Sum);
+    let report = export_ods(&project, &settings, None).unwrap();
+    // AMC divides by an empty cell. The mean of the other group stays.
+    let cells = cells(&report.file, false);
+    assert!(!cells.iter().any(|cell| cell.contains("[.M5]")));
+    assert!(cells.iter().any(|cell| cell.contains("/[.K5]")));
+}
+
+#[test]
+fn adds_absent_students_and_a_filter() {
+    let (_directory, project, mut settings) = spreadsheet_project();
+    settings.absent = true;
+    settings.ods.columns = vec!["student.name".into()];
+    settings.ods.filter = true;
+    // Also the name of another sheet of the file.
+    settings.ods.sheet = "legend".into();
+    let report = export_ods(&project, &settings, None).unwrap();
+    assert_eq!((report.sheets, report.absent), (5, 4));
+    let xml = part(&report.file, "content.xml");
+    // Unlike AMC, the last student is there even with a null mark and a filter.
+    assert!(xml.contains("table:target-range-address=\"'legend_'.A7:'legend_'.L16\""));
+    assert_eq!(xml.matches(">ABS<").count(), 4);
+    let lines = cells(&report.file, false);
+    assert!(lines.iter().any(|cell| cell.starts_with("legend_|15|0|")));
+    assert!(!lines.iter().any(|cell| cell.contains("()")), "{lines:#?}");
+}
+
+#[test]
+fn chooses_the_format_of_the_project() {
+    for (format, expected) in [
+        ("", Some(Format::Ods)),
+        ("<format_export>CSV</format_export>", Some(Format::Csv)),
+        ("<format_export>List</format_export>", None),
+    ] {
+        let directory = tempfile::tempdir().unwrap();
+        let options = format!("<project>{format}</project>");
+        fs::write(directory.path().join("options.xml"), options).unwrap();
+        let project = Project::open(directory.path()).unwrap();
+        assert_eq!(Format::from_project(&project), expected, "{format}");
+    }
+}
+
+#[test]
+fn does_not_take_an_unknown_student_for_one() {
+    let (_directory, project) = project();
+    associate(&project);
+    let db = Connection::open(project.database_path(Module::Association)).unwrap();
+    db.execute_batch(
+        "INSERT OR REPLACE INTO association_association (student,copy,manual) VALUES \
+         (1,0,'NONE'), (2,0,'NONE')",
+    )
+    .unwrap();
+    let mut settings = Settings::from_project(&project).unwrap();
+    settings.absent = false;
+    let report = export_csv(&project, &settings, None).unwrap();
+    let marks = fs::read_to_string(report.file).unwrap();
+    // They are not two sheets of the same student.
+    assert!(
+        !marks.contains("version") && !marks.contains("NONE"),
+        "{marks}"
+    );
 }

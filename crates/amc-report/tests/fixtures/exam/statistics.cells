@@ -1,0 +1,199 @@
+Marks|0|0|Exam
+Marks|3|3|1.000000
+Marks|3|4|null
+Marks|4|3|20.000000
+Marks|4|4|max
+Marks|4|6|1.000000
+Marks|4|7|1.000000
+Marks|4|8|1.000000
+Marks|4|9|2.000000
+Marks|4|10|1.000000
+Marks|4|11|1.000000
+Marks|4|12|1.000000
+Marks|5|3|=AVERAGE([.D7:.D11])
+Marks|5|4|mean
+Marks|5|6|=AVERAGE([.G7])/[.G5]
+Marks|5|7|=AVERAGE([.H7:.H9])/[.H5]
+Marks|5|8|=AVERAGE([.I7:.I11])/[.I5]
+Marks|5|9|=AVERAGE([.J7:.J11])/[.J5]
+Marks|5|10|=AVERAGE([.K7];[.K9:.K11])/[.K5]
+Marks|5|11|=AVERAGE([.L7])/[.L5]
+Marks|6|0|1
+Marks|6|1|0017
+Marks|6|2|Élan Zoé
+Marks|6|3|=IF([.$D$5]>0;MAX(0;MIN([.$D$5];[.$D$4]+ROUND([.E7]/[.F7]*([.$D$5]-[.$D$4])/0.5;0)*0.5));MAX(0;[.$D$4]+ROUND([.E7]/0.5;0)*0.5))
+Marks|6|4|=SUM([.G7:.L7])
+Marks|6|5|4.000000
+Marks|6|6|0.333333
+Marks|6|7|1.000000
+Marks|6|8|1.000000
+Marks|6|9|0.250000
+Marks|6|10|0.000000
+Marks|6|11|-0.500000
+Marks|6|12|1.000000
+Marks|6|13|17
+Marks|7|0|2
+Marks|7|1|0250
+Marks|7|2|Eluard Anne "Nan"
+Marks|7|3|=IF([.$D$5]>0;MAX(0;MIN([.$D$5];[.$D$4]+ROUND([.E8]/[.F8]*([.$D$5]-[.$D$4])/0.5;0)*0.5));MAX(0;[.$D$4]+ROUND([.E8]/0.5;0)*0.5))
+Marks|7|4|=SUM([.H8:.J8])
+Marks|7|5|4.000000
+Marks|7|7|0.000000
+Marks|7|8|-1.000000
+Marks|7|9|2.000000
+Marks|7|12|0.000000
+Marks|7|13|0250
+Marks|8|0|3
+Marks|8|2|?
+Marks|8|3|=IF([.$D$5]>0;MAX(0;MIN([.$D$5];[.$D$4]+ROUND([.E9]/[.F9]*([.$D$5]-[.$D$4])/0.5;0)*0.5));MAX(0;[.$D$4]+ROUND([.E9]/0.5;0)*0.5))
+Marks|8|4|=SUM([.H9:.K9])
+Marks|8|5|4.000000
+Marks|8|7|1.000000
+Marks|8|8|0.000000
+Marks|8|9|1.500000
+Marks|8|10|1.000000
+Marks|8|12|0.000000
+Marks|8|13|9999
+Marks|9|0|4:1
+Marks|9|2|?
+Marks|9|3|=IF([.$D$5]>0;MAX(0;MIN([.$D$5];[.$D$4]+ROUND([.E10]/[.F10]*([.$D$5]-[.$D$4])/0.5;0)*0.5));MAX(0;[.$D$4]+ROUND([.E10]/0.5;0)*0.5))
+Marks|9|4|=SUM([.I10:.K10])
+Marks|9|5|4.000000
+Marks|9|8|1.000000
+Marks|9|9|0.000000
+Marks|9|10|0.500000
+Marks|9|12|1.000000
+Marks|9|13|1403
+Marks|10|0|4:2
+Marks|10|2|?
+Marks|10|3|=IF([.$D$5]>0;MAX(0;MIN([.$D$5];[.$D$4]+ROUND([.E11]/[.F11]*([.$D$5]-[.$D$4])/0.5;0)*0.5));MAX(0;[.$D$4]+ROUND([.E11]/0.5;0)*0.5))
+Marks|10|4|=SUM([.I11:.K11])
+Marks|10|5|4.000000
+Marks|10|8|0.000000
+Marks|10|9|1.000000
+Marks|10|10|1.000000
+Marks|10|12|0.000000
+Marks|10|13|1403
+Questions statistics|0|0|9
+Questions statistics|1|0|Box
+Questions statistics|1|1|Nb
+Questions statistics|1|2|/all
+Questions statistics|1|3|/expr
+Questions statistics|2|0|ALL
+Questions statistics|2|1|1.000000
+Questions statistics|3|0|NA
+Questions statistics|3|1|0.000000
+Questions statistics|3|2|=[.B4]/[.B3]
+Questions statistics|4|0|INVALID
+Questions statistics|4|1|0.000000
+Questions statistics|4|2|=[.B5]/[.B3]
+Questions statistics|5|0|A
+Questions statistics|5|1|0.000000
+Questions statistics|5|2|=[.B6]/[.B3]
+Questions statistics|5|3|=[.B6]/([.B3]-[.B4]-[.B5])
+Questions statistics|6|0|B
+Questions statistics|6|1|1.000000
+Questions statistics|6|2|=[.B7]/[.B3]
+Questions statistics|6|3|=[.B7]/([.B3]-[.B4]-[.B5])
+Questions statistics|7|0|NONE
+Questions statistics|7|1|1.000000
+Questions statistics|7|2|=[.B8]/[.B3]
+Questions statistics|7|3|=[.B8]/([.B3]-[.B4]-[.B5])
+Questions statistics|9|0|10
+Questions statistics|10|0|Box
+Questions statistics|10|1|Nb
+Questions statistics|10|2|/all
+Questions statistics|10|3|/expr
+Questions statistics|11|0|ALL
+Questions statistics|11|1|3.000000
+Questions statistics|12|0|NA
+Questions statistics|12|1|0.000000
+Questions statistics|12|2|=[.B13]/[.B12]
+Questions statistics|13|0|INVALID
+Questions statistics|13|1|0.000000
+Questions statistics|13|2|=[.B14]/[.B12]
+Questions statistics|14|0|A
+Questions statistics|14|1|1.000000
+Questions statistics|14|2|=[.B15]/[.B12]
+Questions statistics|14|3|=[.B15]/([.B12]-[.B13]-[.B14])
+Questions statistics|15|0|B
+Questions statistics|15|1|1.000000
+Questions statistics|15|2|=[.B16]/[.B12]
+Questions statistics|15|3|=[.B16]/([.B12]-[.B13]-[.B14])
+Questions statistics|16|0|C
+Questions statistics|16|1|1.000000
+Questions statistics|16|2|=[.B17]/[.B12]
+Questions statistics|16|3|=[.B17]/([.B12]-[.B13]-[.B14])
+Questions statistics|18|0|g:a
+Questions statistics|19|0|Box
+Questions statistics|19|1|Nb
+Questions statistics|19|2|/all
+Questions statistics|19|3|/expr
+Questions statistics|20|0|ALL
+Questions statistics|20|1|5.000000
+Questions statistics|21|0|NA
+Questions statistics|21|1|0.000000
+Questions statistics|21|2|=[.B22]/[.B21]
+Questions statistics|22|0|INVALID
+Questions statistics|22|1|1.000000
+Questions statistics|22|2|=[.B23]/[.B21]
+Questions statistics|24|0|g:b
+Questions statistics|25|0|Box
+Questions statistics|25|1|Nb
+Questions statistics|25|2|/all
+Questions statistics|25|3|/expr
+Questions statistics|26|0|ALL
+Questions statistics|26|1|5.000000
+Questions statistics|27|0|NA
+Questions statistics|27|1|1.000000
+Questions statistics|27|2|=[.B28]/[.B27]
+Questions statistics|28|0|INVALID
+Questions statistics|28|1|0.000000
+Questions statistics|28|2|=[.B29]/[.B27]
+Questions statistics|30|0|h:a
+Questions statistics|31|0|Box
+Questions statistics|31|1|Nb
+Questions statistics|31|2|/all
+Questions statistics|31|3|/expr
+Questions statistics|32|0|ALL
+Questions statistics|32|1|4.000000
+Questions statistics|33|0|NA
+Questions statistics|33|1|1.000000
+Questions statistics|33|2|=[.B34]/[.B33]
+Questions statistics|34|0|INVALID
+Questions statistics|34|1|0.000000
+Questions statistics|34|2|=[.B35]/[.B33]
+Questions statistics|36|0|é "quoted"
+Questions statistics|37|0|Box
+Questions statistics|37|1|Nb
+Questions statistics|37|2|/all
+Questions statistics|37|3|/expr
+Questions statistics|38|0|ALL
+Questions statistics|38|1|1.000000
+Questions statistics|39|0|NA
+Questions statistics|39|1|0.000000
+Questions statistics|39|2|=[.B40]/[.B39]
+Questions statistics|40|0|INVALID
+Questions statistics|40|1|0.000000
+Questions statistics|40|2|=[.B41]/[.B39]
+Indicative questions statistics|0|0|opinion
+Indicative questions statistics|1|0|Box
+Indicative questions statistics|1|1|Nb
+Indicative questions statistics|1|2|/all
+Indicative questions statistics|1|3|/expr
+Indicative questions statistics|2|0|ALL
+Indicative questions statistics|2|1|5.000000
+Indicative questions statistics|3|0|NA
+Indicative questions statistics|3|1|1.000000
+Indicative questions statistics|3|2|=[.B4]/[.B3]
+Indicative questions statistics|4|0|INVALID
+Indicative questions statistics|4|1|1.000000
+Indicative questions statistics|4|2|=[.B5]/[.B3]
+Legend|0|0|Legend
+Legend|2|1|Non applicable
+Legend|3|1|No answer
+Legend|4|1|Cancelled
+Legend|5|1|Invalid answer
+Legend|6|1|Correct answer
+Legend|7|1|Wrong answer
+Legend|8|1|Indicative
