@@ -1,6 +1,9 @@
 //! What is drawn on the pages of a sheet.
 
-use std::{collections::HashMap, path::PathBuf};
+use std::{
+    collections::{BTreeSet, HashMap},
+    path::PathBuf,
+};
 
 use amc_project::{Module, Project};
 use amc_scoring::Value;
@@ -30,6 +33,8 @@ pub struct Paper {
 /// A page of an annotated sheet. Positions are those of the subject.
 pub struct Page {
     pub background: Background,
+    /// Hidden parts of the scan, which show who the student is.
+    pub hidden: Vec<Area>,
     /// Drawn in this order.
     pub shapes: Vec<Drawn>,
     pub texts: Vec<Text>,
@@ -86,6 +91,15 @@ pub struct Header {
     pub paragraphs: Vec<(String, Option<Color>)>,
     /// Area for the header on the page. By default, the top of the paper.
     pub area: Option<Area>,
+}
+
+/// What a sheet shows instead of the student and the scores.
+pub struct Anonymous<'a> {
+    pub header: &'a str,
+    /// Whether the header is on all the pages.
+    pub everywhere: bool,
+    /// Questions without boxes: their name is where their score is written.
+    pub questions: &'a [(i64, String)],
 }
 
 /// Reads what is drawn on the sheets.
@@ -160,12 +174,24 @@ impl<'a> Reader<'a> {
     }
 
     /// Pages of a sheet. What cannot be drawn is added to the problems.
-    pub fn pages(&self, row: &Row, problems: &mut Vec<ProblemKind>) -> Result<Vec<Page>> {
+    pub fn pages(
+        &self,
+        row: &Row,
+        anonymous: Option<&Anonymous>,
+        problems: &mut Vec<ProblemKind>,
+    ) -> Result<Vec<Page>> {
         let Some(sheet) = row.sheet else {
             return Ok(Vec::new());
         };
         let strategy = strategy(&self.scoring, sheet.0)?;
-        let mut header = Some(self.header(row, sheet)?).filter(|header| !header.is_empty());
+        let header = match anonymous {
+            Some(anonymous) if anonymous.header.is_empty() => Vec::new(),
+            Some(anonymous) => vec![(anonymous.header.to_owned(), None)],
+            None => self.header(row, sheet)?,
+        };
+        let mut header = Some(header).filter(|header| !header.is_empty());
+        // The subject has the name of the student.
+        let named = anonymous.is_some() && self.has_name(sheet.0)?;
         let reserved: bool = self.layout.query_row(
             "SELECT EXISTS(SELECT 1 FROM layout_zone WHERE student=? AND zone='report')",
             [sheet.0],
@@ -179,15 +205,24 @@ impl<'a> Reader<'a> {
                 }
                 continue;
             };
+            if named && matches!(background, Background::Subject(_)) {
+                problems.push(ProblemKind::NamedPage { page: number });
+                continue;
+            }
             let mut page = Page {
                 background,
+                hidden: Vec::new(),
                 shapes: Vec::new(),
                 texts: Vec::new(),
                 header: None,
             };
-            let centers = self.symbols(&mut page, sheet, strategy, number)?;
-            if self.annotation.position != Position::Nowhere {
-                self.scores(&mut page, sheet, strategy, number, &centers, problems)?;
+            if let Some(anonymous) = anonymous {
+                self.hide(&mut page, sheet.0, strategy, number, anonymous, problems)?;
+            } else {
+                let centers = self.symbols(&mut page, sheet, strategy, number)?;
+                if self.annotation.position != Position::Nowhere {
+                    self.scores(&mut page, sheet, strategy, number, &centers, problems)?;
+                }
             }
             let area = if reserved {
                 self.areas(
@@ -201,7 +236,9 @@ impl<'a> Reader<'a> {
                 None
             };
             if area.is_some() || !reserved {
-                page.header = header.take().map(|paragraphs| Header { paragraphs, area });
+                let again = !reserved && anonymous.is_some_and(|anonymous| anonymous.everywhere);
+                let paragraphs = if again { header.clone() } else { header.take() };
+                page.header = paragraphs.map(|paragraphs| Header { paragraphs, area });
             }
             pages.push(page);
         }
@@ -213,6 +250,7 @@ impl<'a> Reader<'a> {
             for number in solution {
                 pages.push(Page {
                     background: Background::Solution(number?),
+                    hidden: Vec::new(),
                     shapes: Vec::new(),
                     texts: Vec::new(),
                     header: None,
@@ -220,6 +258,50 @@ impl<'a> Reader<'a> {
             }
         }
         Ok(pages)
+    }
+
+    /// Whether a sheet was printed for a given student.
+    fn has_name(&self, student: i64) -> Result<bool> {
+        let sql = "SELECT EXISTS(SELECT 1 FROM layout_association WHERE student=?)";
+        Ok(self.layout.query_row(sql, [student], |row| row.get(0))?)
+    }
+
+    /// Hides who the student is on a page, and adds the names of the questions
+    /// without boxes.
+    fn hide(
+        &self,
+        page: &mut Page,
+        student: i64,
+        strategy: i64,
+        number: i64,
+        anonymous: &Anonymous,
+        problems: &mut Vec<ProblemKind>,
+    ) -> Result<()> {
+        if let Background::Scan(_, position) = &page.background {
+            page.hidden = self.areas(
+                "SELECT xmin,xmax,ymin,ymax FROM layout_zone \
+                 WHERE student=? AND page=? AND flags&1=1",
+                [student, number],
+            )?;
+            if position.is_none() && !page.hidden.is_empty() {
+                problems.push(ProblemKind::UnlocatedPage { page: number });
+            }
+        }
+        if self.annotation.position == Position::Nowhere {
+            return Ok(());
+        }
+        for (question, name) in anonymous.questions {
+            if self.is_indicative(strategy, *question)? {
+                continue;
+            }
+            let places = self.places(student, number, *question, None)?;
+            page.texts.extend(places.into_iter().map(|place| Text {
+                content: name.clone(),
+                color: self.colors.get(question).copied(),
+                place,
+            }));
+        }
+        Ok(())
     }
 
     fn header(&self, row: &Row, sheet: (i64, i64)) -> Result<Vec<(String, Option<Color>)>> {
@@ -587,14 +669,18 @@ fn area(row: &SqlRow, first: usize) -> rusqlite::Result<Area> {
 
 /// Sheets that were scanned or filled by hand, among those with a mark.
 pub fn scanned<'a>(project: &Project, marks: &'a Marks) -> Result<Vec<&'a Row>> {
+    let sheets = scanned_sheets(project)?;
+    let read = |row: &&Row| row.sheet.is_some_and(|sheet| sheets.contains(&sheet));
+    Ok(marks.rows.iter().filter(read).collect())
+}
+
+/// Sheets that were scanned or filled by hand.
+pub fn scanned_sheets(project: &Project) -> Result<BTreeSet<(i64, i64)>> {
     let capture = project.current(Module::Capture)?;
     let mut statement = capture.prepare(
         "SELECT DISTINCT student,copy FROM capture_page \
          WHERE timestamp_auto>0 OR timestamp_manual>0",
     )?;
-    let sheets = statement
-        .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
-        .collect::<rusqlite::Result<std::collections::HashSet<(i64, i64)>>>()?;
-    let read = |row: &&Row| row.sheet.is_some_and(|sheet| sheets.contains(&sheet));
-    Ok(marks.rows.iter().filter(read).collect())
+    let sheets = statement.query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?;
+    Ok(sheets.collect::<rusqlite::Result<_>>()?)
 }

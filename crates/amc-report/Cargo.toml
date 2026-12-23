@@ -22,6 +22,7 @@ image.workspace = true
 krilla.workspace = true
 lettre.workspace = true
 lopdf.workspace = true
+md-5.workspace = true
 parley.workspace = true
 rayon.workspace = true
 regex.workspace = true

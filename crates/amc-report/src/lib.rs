@@ -4,6 +4,7 @@
 mod annotate;
 mod csv;
 mod error;
+mod external;
 mod list;
 mod mail;
 mod marks;
@@ -16,11 +17,12 @@ mod spreadsheet;
 mod topics;
 
 pub use annotate::{
-    Annotated, Annotation, Color, Existing, Font, Position, Problem, ProblemKind, ScanFormat,
-    Shape, Sheet, State, Symbol, Symbols, annotate,
+    Annotated, Annotation, Anonymity, Anonymized, Color, Existing, Font, Position, Problem,
+    ProblemKind, ScanFormat, Shape, Sheet, State, Symbol, Symbols, annotate, anonymize,
 };
 pub use csv::export_csv;
 pub use error::{Error, Result};
+pub use external::{External, Score, forget_external, read_external};
 pub use list::export_list;
 pub use mail::{
     Mail, MailKind, MailState, Mailing, Mails, NotSent, NotSentReason, Security, Server, Smtp,

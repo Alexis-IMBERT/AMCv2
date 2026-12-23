@@ -87,6 +87,19 @@ pub fn header_text(
     code: impl Fn(&str) -> String,
     digits: Option<usize>,
 ) -> String {
+    let text = replace_fields(model, row, highest, title, code, digits);
+    text.trim().to_owned()
+}
+
+/// Part of the text of a header.
+pub fn replace_fields(
+    model: &str,
+    row: &Row,
+    highest: &Value,
+    title: &str,
+    code: impl Fn(&str) -> String,
+    digits: Option<usize>,
+) -> String {
     let (student, copy) = row.sheet.unwrap_or_default();
     let letter = |c| {
         Some(match c {
@@ -106,7 +119,7 @@ pub fn header_text(
             None => field(row.student.as_ref(), name),
         })
     };
-    replace(model, letter, field).trim().to_owned()
+    replace(model, letter, field)
 }
 
 /// Name of the file of a sheet, which can be in use already.

@@ -55,6 +55,14 @@ pub enum Error {
     NoSheets,
     #[error("there are no marks: compute them first")]
     NoMarks,
+    #[error("cannot draw random numbers: {0}")]
+    Random(String),
+    #[error("too few anonymous identifiers are possible with {0:?}")]
+    ShortIdentifiers(String),
+    #[error("{0} has no column aID with the anonymous identifiers")]
+    NoIdentifiers(PathBuf),
+    #[error("{0} has no column with the name of a question")]
+    NoQuestions(PathBuf),
     #[error("text encoding {0:?} is unknown or cannot be written")]
     Encoding(String),
     #[error("invalid value for option {name}: {value:?}")]

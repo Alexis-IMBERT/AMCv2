@@ -12,41 +12,73 @@ use rusqlite::{Connection, OptionalExtension, params};
 use super::{Sheet, State, versions::Versions};
 use crate::{Result, topics::Version};
 
-/// Type of the annotated sheets among the reports.
+/// Types of the annotated and of the anonymous sheets among the reports.
 pub const ANNOTATED: i64 = 1;
+pub const ANONYMOUS: i64 = 4;
 
 pub struct Files<'a> {
     project: &'a Project,
     directory: &'a Path,
+    /// [`ANNOTATED`] or [`ANONYMOUS`].
+    kind: i64,
     db: Connection,
     /// Name and time of the file of each sheet.
     registered: HashMap<(i64, i64), (String, i64)>,
-    /// See [`source_change`].
+    /// When what is on all the sheets last changed.
     changed: i64,
-    topics: Versions,
+    /// The same for each sheet.
+    own_changes: HashMap<(i64, i64), i64>,
+    /// Only the annotated sheets have topics.
+    topics: Option<Versions>,
 }
 
 impl<'a> Files<'a> {
     /// The sheets are annotated with this version of the topics.
-    pub fn open(project: &'a Project, directory: &'a Path, topics: Version) -> Result<Self> {
+    pub fn annotated(project: &'a Project, directory: &'a Path, topics: Version) -> Result<Self> {
+        Ok(Self {
+            changed: source_change(project)?,
+            topics: Some(Versions::read(project, topics)?),
+            ..Self::open(project, directory, ANNOTATED)?
+        })
+    }
+
+    /// The marks and the students are not on these sheets. A teacher can write
+    /// in these files: they only change if a page was read again, or if the
+    /// subject was prepared again.
+    pub fn anonymous(project: &'a Project, directory: &'a Path) -> Result<Self> {
+        let capture = project.current(Module::Capture)?;
+        let mut statement = capture.prepare(
+            "SELECT student,copy,CAST(MAX(MAX(ifnull(timestamp_auto,0),\
+             ifnull(timestamp_manual,0))) AS INTEGER) FROM capture_page GROUP BY student,copy",
+        )?;
+        let times = statement.query_map([], |row| Ok(((row.get(0)?, row.get(1)?), row.get(2)?)))?;
+        Ok(Self {
+            changed: seconds(&project.database_path(Module::Layout)),
+            own_changes: times.collect::<rusqlite::Result<_>>()?,
+            ..Self::open(project, directory, ANONYMOUS)?
+        })
+    }
+
+    fn open(project: &'a Project, directory: &'a Path, kind: i64) -> Result<Self> {
         project.create(Module::Report)?;
         let db = project.writable(Module::Report, &[])?;
         let registered = db
             .prepare("SELECT student,copy,file,timestamp FROM report_student WHERE type=?")?
-            .query_map([ANNOTATED], |row| {
+            .query_map([kind], |row| {
                 let sheet = (row.get(0)?, row.get(1)?);
                 let time: Option<i64> = row.get(3)?;
                 Ok((sheet, (row.get(2)?, time.unwrap_or(0))))
             })?
             .collect::<rusqlite::Result<_>>()?;
-        let changed = source_change(project)?;
         Ok(Self {
             project,
             directory,
+            kind,
             db,
             registered,
-            changed,
-            topics: Versions::read(project, topics)?,
+            changed: 0,
+            own_changes: HashMap::new(),
+            topics: None,
         })
     }
 
@@ -84,9 +116,12 @@ impl<'a> Files<'a> {
 
     /// Whether the file of a sheet has this name and is up to date.
     pub fn is_recent(&self, sheet: (i64, i64), name: &str, list: Option<&Path>) -> bool {
-        let changed = self.changed.max(list.map_or(0, seconds));
+        let own = self.own_changes.get(&sheet).copied().unwrap_or(0);
+        let changed = self.changed.max(own).max(list.map_or(0, seconds));
         let registered = self.registered.get(&sheet);
-        let recent = |time| time > changed && !self.topics.changed(sheet, time);
+        let topics = self.topics.as_ref();
+        let recent =
+            |time| time > changed && !topics.is_some_and(|topics| topics.changed(sheet, time));
         self.is_there(sheet, name) && registered.is_some_and(|(_, time)| recent(*time))
     }
 
@@ -104,7 +139,7 @@ impl<'a> Files<'a> {
             if owner.is_some_and(|owner| owner != sheet) {
                 db.execute(
                     "DELETE FROM report_student WHERE type=? AND student=? AND copy=?",
-                    params![ANNOTATED, sheet.0, sheet.1],
+                    params![self.kind, sheet.0, sheet.1],
                 )?;
             }
         }
@@ -121,7 +156,9 @@ impl<'a> Files<'a> {
         let keys: Vec<_> = written.clone().map(|s| (s.student, s.copy)).collect();
         let others = self.registered.iter();
         let others = others.map(|(sheet, (_, time))| (*sheet, *time));
-        self.topics.store(self.project, &keys, time, others)?;
+        if let Some(topics) = &self.topics {
+            topics.store(self.project, &keys, time, others)?;
+        }
         let db = self.db.transaction()?;
         let mut former = HashSet::new();
         for sheet in written {
@@ -131,7 +168,7 @@ impl<'a> Files<'a> {
                 "INSERT OR REPLACE INTO report_student \
                  (type,student,copy,file,timestamp,mail_status,mail_message,mail_timestamp) \
                  VALUES (?,?,?,?,?,0,'',0)",
-                params![ANNOTATED, key.0, key.1, name, time],
+                params![self.kind, key.0, key.1, name, time],
             )?;
             if let Some((file, _)) = self.registered.insert(key, (name, time)) {
                 former.insert(file);

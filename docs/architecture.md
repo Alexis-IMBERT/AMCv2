@@ -359,7 +359,32 @@ Différences voulues avec AMC :
 - un scan illisible, une page absente, une formule non reconnue ou un fichier impossible à écrire est signalé et n'arrête pas les autres copies ;
 - `--existing update` tient compte des changements des réglages, des thèmes et de la liste des étudiants. Un fichier inchangé garde son état d'envoi par courriel. AMCv2 garde une empreinte (SHA-256) des fichiers de thèmes de chaque copie dans `data/amcv2-annotated.sqlite`, qu'AMC ignore : un fichier de thèmes supprimé est donc remarqué. Si cette base est abîmée, toutes les copies sont à refaire et elle est recréée. Pour les copies annotées par AMC, seule la date des fichiers encore présents est connue.
 
-Pas encore repris : les copies anonymes, les préférences générales d'AMC (hors projet) et les options `--header-only` et `--verdict-allpages` de sa ligne de commande. Le corrigé individuel doit déjà exister (`amcv2 prepare --individual-solution`) ; sinon, son absence est signalée.
+Pas encore repris : les préférences générales d'AMC (hors projet). Le corrigé individuel doit déjà exister (`amcv2 prepare --individual-solution`) ; sinon, son absence est signalée.
+
+### Copies anonymes et scores externes
+
+```sh
+amcv2 anonymize PROJET                                # copies sans nom, dans `anonymous`
+amcv2 anonymize PROJET --model lddn --header "Copie %(aID)" --first-page
+amcv2 external PROJET anonymous/external.csv          # lit les scores saisis, puis calcule les notes
+amcv2 external PROJET scores.csv --replace            # remplace les scores déjà lus
+amcv2 external PROJET --delete                        # oublie tous les scores externes
+```
+
+Pour faire noter des questions sans cases par une autre personne : chaque copie scannée reçoit un identifiant au hasard, écrit en haut des pages et dans le nom du fichier. La zone du nom (`\namefield`, ou `\AMCzone[id]`) est remplacée par un rectangle blanc barré dans l'image elle-même : ce qu'elle cachait n'est pas dans le PDF. `external.csv` a une ligne par copie et une colonne par question sans case. Les notes ne sont pas nécessaires avant, et les identifiants ne changent plus.
+
+Seules les zones prévues par le sujet sont cachées. Un nom écrit ailleurs, ou un numéro d'étudiant coché dans des cases hors de ces zones, reste visible, comme avec AMC.
+
+Comparaison avec AMC sur les 13 mêmes projets, réglages tirés au hasard (46 tirages, une question sans case ajoutée) : mêmes copies, pages, textes, zones cachées, fichiers `external.csv` et scores lus.
+
+Différences voulues avec AMC :
+
+- une copie dont le sujet n'a pas de zone à cacher, ou dont le scan n'est pas repéré (la zone peut être mal placée ; AMC ne cache alors rien d'utile), est signalée. Une page sans scan d'un sujet imprimé au nom de l'étudiant est laissée de côté ;
+- le nom du fichier n'a pas le suffixe `-v2` des étudiants qui ont plusieurs copies, qui donne un indice ;
+- les thèmes, qui dépendent des scores, ne sont pas écrits en haut des copies ;
+- une copie n'est refaite que si ses pages ont été lues à nouveau ou si le sujet a été préparé à nouveau : un PDF annoté par le correcteur n'est pas remplacé à chaque calcul des notes. Après un changement d'en-tête, utiliser `--existing replace` ;
+- `external.csv` n'est jamais remplacé s'il contient un score : un autre fichier, `external-2.csv`, est écrit ;
+- un score négatif garde son signe (AMC l'enlève), et une valeur qui n'est pas un nombre, comme `12/20`, est signalée (AMC lit 1220). Les fichiers enregistrés par un tableur sont lus : points-virgules, virgules décimales, Windows-1252.
 
 ### Envoi par courriel
 
