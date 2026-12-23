@@ -260,6 +260,8 @@ impl From<Existing> for amc_report::Existing {
 enum Format {
     Csv,
     Ods,
+    /// Names and marks, to print
+    Pdf,
 }
 
 impl Format {
@@ -271,6 +273,7 @@ impl Format {
         Some(match amc_report::Format::from_project(project)? {
             amc_report::Format::Csv => Self::Csv,
             amc_report::Format::Ods => Self::Ods,
+            amc_report::Format::List => Self::Pdf,
         })
     }
 }
@@ -527,6 +530,7 @@ fn run(command: Command) -> Result<serde_json::Value, Box<dyn std::error::Error>
             let export = match format {
                 Format::Csv => amc_report::export_csv,
                 Format::Ods => amc_report::export_ods,
+                Format::Pdf => amc_report::export_list,
             };
             serde_json::json!(export(&project, &settings, output.as_deref())?)
         }

@@ -234,9 +234,10 @@ amcv2 associations PROJET                      # étudiant de chaque copie
 amcv2 set-association PROJET 12 --student 0042 # choix à la main
 amcv2 export PROJET                            # notes en tableur, dans le dossier `exports`
 amcv2 export PROJET --output notes.csv         # notes en CSV
+amcv2 export PROJET --format pdf               # liste des noms et des notes, à imprimer
 ```
 
-Les réglages sont ceux du projet. `--list`, `--key` et `--code` en donnent d'autres pour une commande, sans les enregistrer. Le format est celui du fichier demandé, sinon celui du projet (`format_export`, ODS par défaut) ; `--format` l'impose. La liste des notes en PDF n'est pas encore disponible.
+Les réglages sont ceux du projet. `--list`, `--key` et `--code` en donnent d'autres pour une commande, sans les enregistrer. Le format est celui du fichier demandé, sinon celui du projet (`format_export`, ODS par défaut) ; `--format` l'impose.
 
 Comparaison avec AMC sur 6 000 projets tirés au hasard (listes, codes, notes, cases, réglages), avec des noms en français :
 
@@ -277,6 +278,12 @@ Différences voulues avec AMC :
 - au-delà de 702 colonnes, les formules désignent les bonnes cellules.
 
 Les thèmes (`topics.yml`) ne sont pas encore exportés. Le résultat de la commande le signale.
+
+### Liste en PDF
+
+La liste des noms et des notes reprend la mise en page d'AMC : colonnes, taille du papier, titre, sens de lecture. Comparaison sur 200 projets tirés au hasard (19 361 étudiants, 310 pages) : mêmes pages, mêmes lignes à 0,6 point près en hauteur, mêmes textes quand aucun nom n'est coupé, sauf un nom juste à la limite dont AMC retire une lettre. Les noms longs sont un peu moins larges, parce que Pango arrondit la largeur des lettres : l'écart atteint 11 points.
+
+Différences voulues avec AMC : un nom trop long finit par « … » au lieu d'être coupé sans le dire, un titre trop long continue à la ligne, et un nombre de colonnes trop grand pour le papier est refusé.
 
 ### Copies annotées
 
@@ -337,4 +344,4 @@ Ordre proposé, chaque point étant comparé à AMC :
 3. `amc-omr` : tous les scans des tests, avec mesures de vitesse, puis l'import des PDF et des formulaires. Fait.
 4. `amc-latex` et `amc-txt`. Fait.
 5. `amc-association`. Fait.
-6. `amc-report` : exports CSV et ODS, copies annotées faits ; restent la liste des notes en PDF, l'envoi par courriel et l'impression.
+6. `amc-report` : exports CSV, ODS et PDF, copies annotées faits ; restent l'envoi par courriel et l'impression.

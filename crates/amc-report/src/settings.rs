@@ -1,6 +1,6 @@
 use amc_project::Project;
 
-use crate::{Error, Result};
+use crate::{Error, Font, Result};
 
 /// Language of the titles.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -37,6 +37,8 @@ pub enum Ticked {
 pub enum Format {
     Csv,
     Ods,
+    /// Names and marks, in a PDF file.
+    List,
 }
 
 impl Format {
@@ -45,6 +47,7 @@ impl Format {
         match project.options().text("format_export") {
             None | Some("" | "ods") => Some(Self::Ods),
             Some("CSV") => Some(Self::Csv),
+            Some("List") => Some(Self::List),
             Some(_) => None,
         }
     }
@@ -73,8 +76,11 @@ pub struct Settings {
     pub order: Order,
     /// Whether to add the students of the list without a sheet.
     pub absent: bool,
+    /// Replaces the point in the CSV and PDF files.
+    pub decimal_separator: String,
     pub csv: Csv,
     pub ods: Ods,
+    pub list: List,
 }
 
 /// Settings of the CSV files.
@@ -85,7 +91,6 @@ pub struct Csv {
     pub columns: Vec<String>,
     pub ticked: Option<Ticked>,
     pub separator: String,
-    pub decimal_separator: String,
     pub encoding: String,
 }
 
@@ -107,6 +112,27 @@ pub struct Ods {
     pub group_separator: String,
     /// Whether to add a row to filter the students.
     pub filter: bool,
+}
+
+/// Settings of the lists in PDF.
+#[derive(Debug, Clone, PartialEq)]
+pub struct List {
+    /// Name of the exam.
+    pub title: String,
+    /// Number of columns of students on a page.
+    pub columns: u32,
+    pub paper: Paper,
+    pub right_to_left: bool,
+    pub font: Font,
+}
+
+/// Size of the pages.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Paper {
+    A3,
+    A4,
+    Letter,
+    Legal,
 }
 
 impl Settings {
@@ -144,6 +170,25 @@ impl Settings {
                 _ => return Err(invalid("export_sort", order)),
             },
             absent: boolean("export_include_abs"),
+            decimal_separator: text("delimiteur_decimal").unwrap_or(",").into(),
+            list: List {
+                title: text("nom_examen").unwrap_or_default().into(),
+                columns: match text("export_ncols") {
+                    None => List::default().columns,
+                    Some(value) => {
+                        let columns = value.trim().parse();
+                        columns.map_err(|_| invalid("export_ncols", value))?
+                    }
+                },
+                paper: match text("export_pagesize").unwrap_or("a4") {
+                    size if size.eq_ignore_ascii_case("a3") => Paper::A3,
+                    size if size.eq_ignore_ascii_case("letter") => Paper::Letter,
+                    size if size.eq_ignore_ascii_case("legal") => Paper::Legal,
+                    _ => Paper::A4,
+                },
+                right_to_left: boolean("annote_rtl"),
+                ..List::default()
+            },
             csv: Csv {
                 columns: columns("export_csv_columns"),
                 ticked: match text("export_csv_ticked") {
@@ -156,7 +201,6 @@ impl Settings {
                     name if name.eq_ignore_ascii_case("tab") => "\t".into(),
                     separator => separator.into(),
                 },
-                decimal_separator: text("delimiteur_decimal").unwrap_or(",").into(),
                 encoding: text("encodage_csv").unwrap_or("UTF-8").into(),
             },
             ods: Ods {

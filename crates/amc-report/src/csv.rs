@@ -25,7 +25,7 @@ pub fn export_csv(project: &Project, settings: &Settings, file: Option<&Path>) -
     let Exam { codes, questions } = Exam::read(project, &scoring, csv.ticked.is_some())?;
     let thresholds = Thresholds::read(&scoring)?;
 
-    let mut table = Table::new(csv);
+    let mut table = Table::new(csv, &settings.decimal_separator);
     let mut columns = csv.columns.clone();
     if marks.several_sheets {
         columns.push("copy.version".into());
@@ -92,15 +92,17 @@ pub fn export_csv(project: &Project, settings: &Settings, file: Option<&Path>) -
 /// Text of the file.
 struct Table<'a> {
     settings: &'a Csv,
+    decimal: &'a str,
     content: String,
     /// Whether the current row is still empty.
     start: bool,
 }
 
 impl<'a> Table<'a> {
-    fn new(settings: &'a Csv) -> Self {
+    fn new(settings: &'a Csv, decimal: &'a str) -> Self {
         Self {
             settings,
+            decimal,
             content: String::new(),
             start: true,
         }
@@ -117,8 +119,7 @@ impl<'a> Table<'a> {
     }
 
     fn number(&mut self, number: &Value) {
-        let decimal = &self.settings.decimal_separator;
-        self.text(&number.to_string().replacen('.', decimal, 1));
+        self.text(&number.to_string().replacen('.', self.decimal, 1));
     }
 
     fn end_row(&mut self) {

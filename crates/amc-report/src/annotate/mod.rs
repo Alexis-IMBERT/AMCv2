@@ -6,7 +6,7 @@ mod files;
 mod geometry;
 mod plan;
 mod settings;
-mod text;
+pub(crate) mod text;
 mod texts;
 
 use std::path::PathBuf;

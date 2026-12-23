@@ -19,11 +19,11 @@ pub enum Error {
     Zip(#[from] zip::result::ZipError),
     #[error("cannot read {path}: {reason}")]
     Read { path: PathBuf, reason: String },
-    #[error("cannot make the annotated sheets: {0}")]
+    #[error("cannot make the PDF file: {0}")]
     Pdf(String),
     #[error("the positions of the boxes are unknown: prepare the subject first")]
     NoLayout,
-    #[error("no font is installed for the texts of the annotated sheets")]
+    #[error("no font is installed for the texts")]
     NoFont,
     #[error("no sheet was scanned")]
     NoSheets,

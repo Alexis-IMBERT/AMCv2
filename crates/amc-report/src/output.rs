@@ -8,7 +8,7 @@ use serde::Serialize;
 
 use crate::{Error, Result, marks::Marks};
 
-/// Result of [`crate::export_csv`] and [`crate::export_ods`].
+/// Result of the exports.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Report {
     pub file: PathBuf,
@@ -16,8 +16,8 @@ pub struct Report {
     pub sheets: usize,
     /// Students of the list who were added without a sheet.
     pub absent: usize,
-    /// Characters that the encoding does not have, replaced with `?`. An ODS
-    /// file can contain all of them.
+    /// Characters that the encoding does not have, replaced with `?`. Only a
+    /// CSV file has an encoding.
     pub replaced: usize,
     /// Whether no sheet was scanned: the marks are those of perfect sheets.
     pub fake: bool,

@@ -8,7 +8,8 @@ use std::{
 
 use amc_project::{Module, Project};
 use amc_report::{
-    Csv, Flow, Format, GroupTotal, Ods, Order, Settings, Ticked, export_csv, export_ods,
+    Csv, Flow, Format, GroupTotal, List, Ods, Order, Paper, Settings, Ticked, export_csv,
+    export_list, export_ods,
 };
 use rusqlite::Connection;
 use tempfile::TempDir;
@@ -82,9 +83,9 @@ fn exports_like_amc() {
         let settings = Settings {
             order,
             absent,
+            decimal_separator: decimal.into(),
             csv: Csv {
                 ticked,
-                decimal_separator: decimal.into(),
                 ..project_settings.csv.clone()
             },
             ..project_settings.clone()
@@ -319,7 +320,8 @@ fn chooses_the_format_of_the_project() {
     for (format, expected) in [
         ("", Some(Format::Ods)),
         ("<format_export>CSV</format_export>", Some(Format::Csv)),
-        ("<format_export>List</format_export>", None),
+        ("<format_export>List</format_export>", Some(Format::List)),
+        ("<format_export>other</format_export>", None),
     ] {
         let directory = tempfile::tempdir().unwrap();
         let options = format!("<project>{format}</project>");
@@ -348,4 +350,35 @@ fn does_not_take_an_unknown_student_for_one() {
         !marks.contains("version") && !marks.contains("NONE"),
         "{marks}"
     );
+}
+
+#[test]
+fn makes_a_list_to_print() {
+    let (directory, project) = project();
+    associate(&project);
+    let settings = Settings::from_project(&project).unwrap();
+    let report = export_list(&project, &settings, None).unwrap();
+    assert_eq!(report.file.extension().unwrap(), "pdf");
+    assert!(report.file.starts_with(directory.path().join("exports")));
+    assert_eq!(report.sheets, 5);
+    let pdf = hayro::hayro_syntax::Pdf::new(fs::read(&report.file).unwrap()).unwrap();
+    assert_eq!(pdf.pages().len(), 1);
+}
+
+#[test]
+fn reads_the_settings_of_the_list() {
+    let directory = tempfile::tempdir().unwrap();
+    let options = "<project><export_ncols>3</export_ncols><annote_rtl>1</annote_rtl>\
+        <export_pagesize>letter</export_pagesize><nom_examen>Exam</nom_examen></project>";
+    fs::write(directory.path().join("options.xml"), options).unwrap();
+    let project = Project::open(directory.path()).unwrap();
+    let list = Settings::from_project(&project).unwrap().list;
+    let expected = List {
+        title: "Exam".into(),
+        columns: 3,
+        paper: Paper::Letter,
+        right_to_left: true,
+        ..List::default()
+    };
+    assert_eq!(list, expected);
 }
