@@ -31,4 +31,5 @@ pub use image::{ImageFormat, RgbImage};
 pub use import::{Import, ImportProblem, ImportedFile, import};
 pub use layout::Page;
 pub use read::diagnose;
+pub use scan::open as open_scan;
 pub use settings::{Grouping, Settings};

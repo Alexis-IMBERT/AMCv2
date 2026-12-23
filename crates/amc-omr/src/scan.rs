@@ -13,7 +13,7 @@ use tiff::encoder::{Compression, DeflateLevel, TiffEncoder, colortype};
 use crate::{Error, Result, Settings, bitmap::Bitmap, tiff_file};
 
 /// Reads the first image of a file, in the direction it must be seen.
-pub(crate) fn open(path: &Path) -> std::result::Result<DynamicImage, String> {
+pub fn open(path: &Path) -> std::result::Result<DynamicImage, String> {
     decode(&std::fs::read(path).map_err(|error| error.to_string())?)
 }
 

@@ -1,0 +1,158 @@
+//! Files of the annotated sheets that AMC knows.
+
+use std::{
+    collections::{HashMap, HashSet},
+    path::{Path, PathBuf},
+    time::{SystemTime, UNIX_EPOCH},
+};
+
+use amc_project::{Module, Project};
+use rusqlite::{Connection, OptionalExtension, params};
+
+use super::{Sheet, State};
+use crate::Result;
+
+/// Type of the annotated sheets among the reports.
+const ANNOTATED: i64 = 1;
+
+pub struct Files<'a> {
+    directory: &'a Path,
+    db: Connection,
+    /// Name and time of the file of each sheet.
+    registered: HashMap<(i64, i64), (String, i64)>,
+    /// When the marks, the associations or the subject last changed.
+    changed: i64,
+}
+
+impl<'a> Files<'a> {
+    pub fn open(project: &Project, directory: &'a Path) -> Result<Self> {
+        project.create(Module::Report)?;
+        let db = project.writable(Module::Report, &[])?;
+        let registered = db
+            .prepare("SELECT student,copy,file,timestamp FROM report_student WHERE type=?")?
+            .query_map([ANNOTATED], |row| {
+                let sheet = (row.get(0)?, row.get(1)?);
+                let time: Option<i64> = row.get(3)?;
+                Ok((sheet, (row.get(2)?, time.unwrap_or(0))))
+            })?
+            .collect::<rusqlite::Result<_>>()?;
+        let changed = project
+            .current(Module::Capture)?
+            .query_row(
+                "SELECT CAST(value AS INTEGER) FROM capture_variables \
+                 WHERE name='annotate_source_change'",
+                [],
+                |row| row.get::<_, Option<i64>>(0),
+            )
+            .optional()?;
+        let options = seconds(&project.options_path());
+        Ok(Self {
+            directory,
+            db,
+            registered,
+            changed: changed.flatten().unwrap_or(0).max(options),
+        })
+    }
+
+    /// Gives a different name to each sheet. Those of the other sheets are
+    /// already used. With `keep`, so are the names of all the files that are
+    /// there, except for their own sheet: nothing else says whose they are.
+    pub fn choose(&self, wanted: Vec<((i64, i64), String)>, keep: bool) -> Vec<String> {
+        let sheets: HashSet<_> = wanted.iter().map(|(sheet, _)| *sheet).collect();
+        // Some systems do not distinguish the case.
+        let others = self.registered.iter();
+        let others = others.filter(|(sheet, _)| !sheets.contains(sheet));
+        let mut used: HashSet<_> = others.map(|(_, (name, _))| name.to_lowercase()).collect();
+        let free = |(sheet, name): ((i64, i64), String)| {
+            let stem = name.strip_suffix(".pdf").unwrap_or(&name);
+            let numbered = (1..).map(|i| format!("{stem}_{i:04}.pdf"));
+            let mut names = std::iter::once(name.clone()).chain(numbered);
+            names.find(|name| {
+                let kept = keep && !self.has(sheet, name) && self.directory.join(name).exists();
+                !kept && used.insert(name.to_lowercase())
+            })
+        };
+        wanted.into_iter().filter_map(free).collect()
+    }
+
+    /// Whether this is the name of the file of a sheet.
+    fn has(&self, sheet: (i64, i64), name: &str) -> bool {
+        let registered = self.registered.get(&sheet);
+        registered.is_some_and(|(file, _)| file == name)
+    }
+
+    /// Whether the file of a sheet has this name, and is there.
+    pub fn is_there(&self, sheet: (i64, i64), name: &str) -> bool {
+        self.has(sheet, name) && self.directory.join(name).is_file()
+    }
+
+    /// Whether the file of a sheet has this name and is up to date.
+    pub fn is_recent(&self, sheet: (i64, i64), name: &str, list: Option<&Path>) -> bool {
+        let changed = self.changed.max(list.map_or(0, seconds));
+        let registered = self.registered.get(&sheet);
+        self.is_there(sheet, name) && registered.is_some_and(|(_, time)| *time > changed)
+    }
+
+    /// Forgets the files that will be replaced by those of other sheets. This
+    /// is done before anything is written: whatever happens next, no sheet is
+    /// registered with the file of another one.
+    pub fn release(&mut self, sheets: &[Sheet]) -> Result<()> {
+        let mut owners = HashMap::new();
+        for sheet in sheets {
+            owners.insert(sheet.name().to_lowercase(), (sheet.student, sheet.copy));
+        }
+        let db = self.db.transaction()?;
+        for (sheet, (name, _)) in &self.registered {
+            let owner = owners.get(&name.to_lowercase());
+            if owner.is_some_and(|owner| owner != sheet) {
+                db.execute(
+                    "DELETE FROM report_student WHERE type=? AND student=? AND copy=?",
+                    params![ANNOTATED, sheet.0, sheet.1],
+                )?;
+            }
+        }
+        Ok(db.commit()?)
+    }
+
+    /// Registers the files that were written. Returns the former ones that are
+    /// not used anymore.
+    pub fn store(mut self, sheets: &[Sheet]) -> Result<Vec<PathBuf>> {
+        let time = SystemTime::now().duration_since(UNIX_EPOCH);
+        let time = time.map_or(0, |time| time.as_secs() as i64);
+        let db = self.db.transaction()?;
+        let mut former = HashSet::new();
+        for sheet in sheets {
+            if sheet.state != State::Written {
+                continue;
+            }
+            let (name, key) = (sheet.name(), (sheet.student, sheet.copy));
+            // This also forgets that the former file was sent by email.
+            db.execute(
+                "INSERT OR REPLACE INTO report_student \
+                 (type,student,copy,file,timestamp,mail_status,mail_message,mail_timestamp) \
+                 VALUES (?,?,?,?,?,0,'',0)",
+                params![ANNOTATED, key.0, key.1, name, time],
+            )?;
+            if let Some((file, _)) = self.registered.insert(key, (name, time)) {
+                former.insert(file);
+            }
+        }
+        db.commit()?;
+        for (name, _) in self.registered.values() {
+            former.remove(name);
+        }
+        let former = former.into_iter().map(|name| self.directory.join(name));
+        let mut former: Vec<_> = former.filter(|path| path.is_file()).collect();
+        former.sort();
+        Ok(former)
+    }
+}
+
+/// When a file was modified.
+fn seconds(path: &Path) -> i64 {
+    let time = std::fs::metadata(path).and_then(|metadata| metadata.modified());
+    let time = time
+        .ok()
+        .and_then(|time| time.duration_since(UNIX_EPOCH).ok());
+    time.map_or(0, |time| time.as_secs() as i64)
+}

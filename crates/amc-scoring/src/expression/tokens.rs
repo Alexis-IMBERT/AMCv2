@@ -158,7 +158,14 @@ fn read_text(source: &str, quote: char) -> Result<(String, usize)> {
     while let Some((i, c)) = characters.next() {
         match c {
             _ if c == quote => return Ok((text, i + 1)),
-            '\\' | '$' | '@' if quote == '"' => {
+            '\\' if quote == '"' => match characters.next() {
+                Some((_, 'n')) => text.push('\n'),
+                Some((_, 't')) => text.push('\t'),
+                Some((_, c)) if c.is_ascii_punctuation() => text.push(c),
+                Some((_, c)) => return Err(Unsupported(format!("\\{c} in a text"))),
+                None => break,
+            },
+            '$' | '@' if quote == '"' => {
                 return Err(Unsupported(format!("character {c:?} in a text")));
             }
             '\\' => match characters.next() {

@@ -74,6 +74,11 @@ impl Value {
     pub fn is_defined(&self) -> bool {
         *self != Self::Undef
     }
+
+    /// The number, rounded to some significant digits.
+    pub fn rounded(&self, digits: usize) -> String {
+        significant(self.number(), digits)
+    }
 }
 
 impl FromSql for Value {
@@ -161,6 +166,12 @@ fn number_prefix(text: &str) -> &str {
 
 /// Formats like Perl, that is C's `%.15g`.
 pub(crate) fn format_number(number: f64) -> String {
+    significant(number, 15)
+}
+
+/// C's `%.*g`.
+fn significant(number: f64, digits: usize) -> String {
+    let digits = digits.max(1);
     if number == 0.0 {
         return "0".into();
     }
@@ -170,9 +181,9 @@ pub(crate) fn format_number(number: f64) -> String {
     if number.is_infinite() {
         return if number > 0.0 { "Inf" } else { "-Inf" }.into();
     }
-    let scientific = format!("{number:.14e}");
-    let (digits, exponent) = scientific.split_once('e').unwrap_or((&scientific, "0"));
-    let exponent: i32 = exponent.parse().unwrap_or(0);
+    let scientific = format!("{number:.*e}", digits - 1);
+    let (mantissa, exponent) = scientific.split_once('e').unwrap_or((&scientific, "0"));
+    let exponent: i64 = exponent.parse().unwrap_or(0);
     let trim = |s: &str| -> String {
         if s.contains('.') {
             s.trim_end_matches('0').trim_end_matches('.').into()
@@ -180,14 +191,13 @@ pub(crate) fn format_number(number: f64) -> String {
             s.into()
         }
     };
-    if (-4..15).contains(&exponent) {
-        trim(&format!(
-            "{number:.*}",
-            usize::try_from(14 - exponent).unwrap_or(0)
-        ))
+    let last = digits as i64 - 1;
+    if (-4..=last).contains(&exponent) {
+        let decimals = usize::try_from(last - exponent).unwrap_or(0);
+        trim(&format!("{number:.decimals$}"))
     } else {
         let sign = if exponent < 0 { '-' } else { '+' };
-        format!("{}e{sign}{:02}", trim(digits), exponent.abs())
+        format!("{}e{sign}{:02}", trim(mantissa), exponent.abs())
     }
 }
 

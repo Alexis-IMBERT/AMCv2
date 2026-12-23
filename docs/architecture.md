@@ -278,6 +278,40 @@ Différences voulues avec AMC :
 
 Les thèmes (`topics.yml`) ne sont pas encore exportés. Le résultat de la commande le signale.
 
+### Copies annotées
+
+```sh
+amcv2 annotate PROJET                          # toutes les copies notées, dans `cr/corrections/pdf`
+amcv2 annotate PROJET --sheet 12 --sheet 15:2  # certaines copies
+amcv2 annotate PROJET --existing update        # seulement celles dont le PDF n'est plus à jour
+```
+
+Chaque PDF contient les scans, avec les cases entourées ou barrées, les scores des questions et la note. Les pages sans scan viennent du sujet. Les réglages sont ceux du projet : symboles, couleurs, police, place des scores, textes, noms des fichiers, corrigé individuel, fichier unique. Aucun programme externe n'est utilisé ; le texte est écrit avec les polices du système, sans retouche des pages du sujet.
+
+Comparaison avec AMC sur 13 projets de sa suite de tests, avec des réglages tirés au hasard : noms des fichiers, base `report`, nombre de pages, mots et positions, pixels colorés à 60 points par pouce.
+
+Sur 290 tirages (957 fichiers, 1 382 pages), dont 130 avec le corrigé individuel, une zone réservée à la note ou un seuil haut quand le projet le permet :
+
+- les noms des fichiers, la base et le nombre de pages sont toujours identiques ;
+- les textes sont à moins de 2 points de ceux d'AMC. Seule la coupure des lignes de l'en-tête peut différer d'un mot, quand il touche le bord. Sur les pages du sujet, `pdftotext` ne relit pas toujours les PDF d'AMC : seuls les pixels y sont comparés ;
+- les symboles et les couleurs concordent, à la coupure des lignes et à quelques pixels près. Le fond blanc de la note est un peu plus petit et cache moins le scan ;
+- les traits du sujet sont ceux du PDF d'origine ; ils paraissent un peu plus fins que chez AMC, qui les redessine.
+
+AMC a été corrigé pour cette comparaison sur les deux premiers points ci-dessous.
+
+Différences voulues avec AMC :
+
+- l'en-tête a toujours la taille demandée ; celle d'AMC dépend par erreur de l'échelle du scan ;
+- un champ inconnu de la liste des étudiants (`%(ID)`, `(ID)`) est retiré du texte ou du nom du fichier ; AMC l'écrit tel quel ;
+- les seuils des cases cochées sont ceux du calcul des notes, même si le réglage du projet a changé depuis ;
+- si les associations de deux copies sont échangées, leurs noms de fichiers le sont aussi ; AMC ajoute `_0001`. Une copie n'est jamais enregistrée avec le fichier d'une autre, même si l'écriture est interrompue. Les noms qui ne diffèrent que par la casse, ou interdits sous Windows, sont évités ;
+- `--existing keep` ne garde que les fichiers enregistrés pour la même copie. Si un autre fichier porte déjà ce nom, il n'est pas touché et la copie reçoit un nom en `_0001` ; AMC garde tout fichier qui porte le bon nom ;
+- les anciens fichiers qui ne servent plus sont signalés, pas supprimés ;
+- un scan illisible, une page absente, une formule non reconnue ou un fichier impossible à écrire est signalé et n'arrête pas les autres copies ;
+- `--existing update` tient compte des changements des réglages et de la liste des étudiants. Un fichier inchangé garde son état d'envoi par courriel.
+
+Pas encore repris : les thèmes (le résultat le signale), les copies anonymes, les préférences générales d'AMC (hors projet) et les options `--header-only` et `--verdict-allpages` de sa ligne de commande. Le corrigé individuel doit déjà exister (`amcv2 prepare --individual-solution`) ; sinon, son absence est signalée.
+
 ## 8. Traductions
 
 - Application : fichiers Fluent, un dossier par langue. L'anglais est la langue de repli.
@@ -303,4 +337,4 @@ Ordre proposé, chaque point étant comparé à AMC :
 3. `amc-omr` : tous les scans des tests, avec mesures de vitesse, puis l'import des PDF et des formulaires. Fait.
 4. `amc-latex` et `amc-txt`. Fait.
 5. `amc-association`. Fait.
-6. `amc-report` : export CSV fait ; restent l'export ODS, l'annotation, l'envoi par courriel et l'impression.
+6. `amc-report` : exports CSV et ODS, copies annotées faits ; restent la liste des notes en PDF, l'envoi par courriel et l'impression.
