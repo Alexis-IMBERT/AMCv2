@@ -1,13 +1,25 @@
 :root {
   color-scheme: light dark;
-  --ground: light-dark(#ffffff, #12151b);
-  --ink: light-dark(#161a21, #e9ecf1);
-  --muted: light-dark(#4f5865, #a9b2bf);
-  --rule: light-dark(#d5dbe4, #333a46);
-  --tint: light-dark(#e9f0fb, #1b2433);
-  --blue: light-dark(#1f5fbf, #8bb6ff);
-  --field: light-dark(#1f5fbf, #173f80);
-  --tick: light-dark(#c62828, #ff8f87);
+  --ground: #ffffff;
+  --ink: #161a21;
+  --muted: #4f5865;
+  --rule: #d5dbe4;
+  --tint: #e9f0fb;
+  --blue: #1f5fbf;
+  --field: #1f5fbf;
+  --tick: #c62828;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ground: #12151b;
+    --ink: #e9ecf1;
+    --muted: #a9b2bf;
+    --rule: #333a46;
+    --tint: #1b2433;
+    --blue: #8bb6ff;
+    --field: #173f80;
+    --tick: #ff8f87;
+  }
 }
 * {
   box-sizing: border-box;

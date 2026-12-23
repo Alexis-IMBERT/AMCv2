@@ -12,13 +12,13 @@ Réécriture d'[Auto Multiple Choice](https://gitlab.com/auto-multiple-choice/au
 
 - **Pas d'import.** Les fichiers du projet sont lus et écrits directement. Si ses bases sont au format actuel d'AMC, le projet reste utilisable dans AMC.
 - **Anciens projets.** Ils ne sont mis à niveau qu'à votre demande, après une sauvegarde.
-- **Mêmes sources et mêmes réglages.** LaTeX et AMC-TXT sont acceptés sans changement ; les préférences d'AMC sont lues, jamais modifiées.
+- **Mêmes sources et mêmes réglages.** LaTeX et AMC-TXT sont acceptés sans changement (un sujet qui utilise LuaLaTeX, latexmk ou d'autres programmes demande votre accord) ; les préférences d'AMC sont lues, jamais modifiées.
 
 Chaque partie est comparée au vrai AMC, sur sa suite de tests et sur des données tirées au hasard :
 
 | Partie | Comparé à AMC | Résultat |
 |---|---|---|
-| Lecture des scans | 11 891 cases de sa suite de tests | aucun écart, au pixel près |
+| Lecture des scans | 11 891 cases de sa suite de tests et 13 014 cases de scans en couleur déformés au hasard | aucun écart, au pixel près |
 | Notes | 800 projets au hasard | mêmes scores et mêmes notes, hors du défaut de formule décrit plus bas |
 | Sources AMC-TXT | 27 000 sources au hasard | même code LaTeX, ou refus aux mêmes lignes, hors écarts voulus |
 | Sujets LaTeX | 65 cas de sa suite de tests | 55 identiques, 8 refusés par les deux, 2 différents et expliqués |
@@ -53,7 +53,7 @@ Limites connues :
 - les extensions d'AMC écrites en Perl ne fonctionnent pas ([#24](https://github.com/Alexis-IMBERT/AMCv2/issues/24)) ;
 - les sujets LaTeX dépendent encore du paquet d'AMC, dont AMCv2 contient une copie ([#25](https://github.com/Alexis-IMBERT/AMCv2/issues/25)) ;
 - pas d'impression directe sous Windows ; MiKTeX n'a pas été essayé ;
-- l'application est compilée et testée automatiquement sur les trois systèmes, mais les essais complets ont été faits sous Linux.
+- l'application est compilée et testée automatiquement sur les trois systèmes, et a été essayée sous Linux et macOS, pas encore sous Windows.
 
 ## Essayer
 
@@ -100,7 +100,7 @@ cargo test --workspace
 
 - [Architecture et comparaisons avec AMC](docs/architecture.md)
 - [Inventaire des fonctionnalités d'AMC](docs/inventaire.md)
-- Site : fichiers de `site/`, sans compilation, en français et en anglais. Il est publié à chaque changement sur `main`.
+- Site : fichiers de `site/`, sans compilation, en français et en anglais. Il est publié quand ces fichiers changent sur `main`.
 
 ## Contribuer
 
