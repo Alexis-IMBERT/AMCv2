@@ -578,18 +578,7 @@ fn keeps_a_subject_once_after_an_interruption() {
     assert!(kept.join("cr/corrections/pdf/1.pdf").is_file());
 
     // As if the program had been stopped before the subject was replaced.
-    for entry in fs::read_dir(&kept).unwrap() {
-        let entry = entry.unwrap();
-        if entry.path().is_file() {
-            fs::copy(entry.path(), exam.path("").join(entry.file_name())).unwrap();
-        }
-    }
-    let version = Project::open(&kept).unwrap();
-    for module in Module::ALL {
-        fs::remove_file(exam.project().database_path(module)).unwrap();
-        let copy = exam.project().database_path(module);
-        version.copy_database(module, &copy).unwrap();
-    }
+    make_again(&exam, &Project::open(&kept).unwrap());
     assert_eq!(sheets(&exam.project()), (1, 2));
     capture(&exam.project(), 1);
     let previous = exam.prepare(&settings).unwrap().previous.unwrap();
@@ -602,4 +591,61 @@ fn keeps_a_subject_once_after_an_interruption() {
     fs::create_dir(exam.path("versions/2")).unwrap();
     let previous = exam.prepare(&settings).unwrap().previous.unwrap();
     assert_eq!(previous.directory, exam.path("versions").join("3"));
+}
+
+/// Copies the databases of a subject that was kept to the project, as if AMC had
+/// made the same subject again.
+fn make_again(exam: &Exam, kept: &Project) {
+    for entry in fs::read_dir(kept.directory()).unwrap() {
+        let entry = entry.unwrap();
+        if entry.path().is_file() {
+            fs::copy(entry.path(), exam.path("").join(entry.file_name())).unwrap();
+        }
+    }
+    for module in Module::ALL {
+        let copy = exam.project().database_path(module);
+        fs::remove_file(&copy).unwrap();
+        kept.copy_database(module, &copy).unwrap();
+    }
+}
+
+#[test]
+fn never_replaces_the_scans_of_a_subject_that_was_kept() {
+    let exam = Exam::new("");
+    let mut settings = exam.settings();
+    settings.keep_previous = true;
+    exam.prepare(&settings).unwrap();
+    capture(&exam.project(), 1);
+    let previous = exam.prepare(&settings).unwrap().previous.unwrap();
+    let kept = Project::open(&previous.directory).unwrap();
+    make_again(&exam, &kept);
+    let clear = || {
+        let path = exam.project().database_path(Module::Capture);
+        let db = rusqlite::Connection::open(path).unwrap();
+        db.execute("DELETE FROM capture_page", []).unwrap();
+    };
+    clear();
+
+    // An error leaves the subject that was kept.
+    let source = fs::read_to_string(exam.path("exam.tex")).unwrap();
+    let options = settings.clone();
+    exam.source("error=SujetExterne");
+    exam.prepare(&settings).unwrap_err();
+    fs::write(exam.path("exam.tex"), source).unwrap();
+    assert_eq!(rows(&kept, "capture_page").len(), 1);
+
+    // The new one is empty: the former one is enough.
+    let previous = exam.prepare(&options).unwrap().previous.unwrap();
+    assert_eq!(previous.directory, kept.directory());
+    assert_eq!(rows(&kept, "capture_page").len(), 1);
+    assert_eq!(sheets(&exam.project()), (3, 4));
+
+    // Both have scans: nothing tells which ones are the right ones.
+    make_again(&exam, &kept);
+    clear();
+    capture(&exam.project(), 2);
+    let error = exam.prepare(&options).unwrap_err();
+    assert!(matches!(error, Error::SameSubject(_)), "{error}");
+    assert_eq!(rows(&kept, "capture_page").len(), 1);
+    assert_eq!(rows(&exam.project(), "capture_page").len(), 1);
 }
