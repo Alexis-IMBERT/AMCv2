@@ -487,7 +487,9 @@ Première version : ouvrir un projet, le mettre à niveau, créer ses documents,
 
 Les notes affichées sont comparées à celles qu'un nouveau calcul donnerait, sans l'enregistrer : un avertissement signale celles qui ne sont plus à jour. Si le barème n'a jamais été lu, `mark` refuse de noter, et l'application le lit d'abord dans la source, avec LaTeX.
 
-L'application demande avant de lancer d'autres programmes que LaTeX, avant d'effacer des scans déjà lus et, au premier import, si des copies ont été photocopiées. Les chemins des documents viennent du projet : seuls des fichiers `.pdf`, `.tex` et `.txt` sont ouverts avec le programme habituel du système.
+L'application demande avant de lancer d'autres programmes que LaTeX, avant d'effacer des scans déjà lus et, au premier import, si des copies ont été photocopiées. Les chemins des documents viennent du projet : seuls des fichiers `.pdf`, `.tex` et `.txt` sont ouverts avec le programme habituel du système, après avoir suivi les liens, et un document doit être dans le dossier du projet.
+
+Un clic sur une case ne change qu'elle : les autres gardent leur état dans la base, même si l'écran est en retard. Un seul travail long (documents, import, notes) tourne à la fois sur un projet, et il continue si l'on change d'onglet.
 
 La fenêtre n'a accès ni au réseau ni aux fichiers : elle passe par les commandes de `commands.rs` et par le sélecteur de dossier du système.
 

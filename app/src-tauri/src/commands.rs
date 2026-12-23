@@ -152,16 +152,22 @@ fn jpeg(image: &DynamicImage) -> Result<Vec<u8>> {
     Ok(file.into_inner())
 }
 
+/// Changes a box by hand. The window may show a former state of the others:
+/// they stay as they are in the project.
 #[tauri::command(async)]
-pub fn set_ticked(
+pub fn set_box(
     project: PathBuf,
     student: i64,
     page: i64,
     copy: i64,
-    ticked: Vec<(i64, i64)>,
+    question: i64,
+    answer: i64,
+    ticked: bool,
 ) -> Result<()> {
+    let project = open(&project)?;
     let page = sheet_page(student, page, copy);
-    amc_omr::set_ticked(&open(&project)?, page, &ticked).map_err(text)
+    let thresholds = thresholds(&project)?;
+    amc_omr::set_box(&project, page, (question, answer), ticked, thresholds).map_err(text)
 }
 
 #[tauri::command(async)]
@@ -370,6 +376,13 @@ pub fn subject(project: PathBuf) -> Result<Subject> {
     })
 }
 
+#[derive(Serialize)]
+pub struct Prepared {
+    subject: Subject,
+    /// Why the scoring strategy could not be read. The documents are there.
+    strategy_error: Option<String>,
+}
+
 /// Makes the documents, reads the scoring strategy, and sends each line of
 /// LaTeX to the window.
 #[tauri::command(async)]
@@ -378,7 +391,7 @@ pub fn prepare(
     allow_commands: bool,
     erase_captures: bool,
     log: Channel<String>,
-) -> std::result::Result<Subject, Failure> {
+) -> std::result::Result<Prepared, Failure> {
     let opened = open(&project)?;
     let mut settings = amc_latex::Settings::from_project(&opened)?;
     settings.allow_commands = allow_commands;
@@ -388,24 +401,74 @@ pub fn prepare(
         let _ = log.send(line.to_owned());
     };
     amc_latex::prepare(&opened, &settings, &mut send)?;
-    amc_latex::update_strategy(&opened, &settings, &mut send)?;
-    Ok(subject(project)?)
+    let strategy = amc_latex::update_strategy(&opened, &settings, &mut send);
+    Ok(Prepared {
+        subject: subject(project)?,
+        strategy_error: strategy.err().map(text),
+    })
 }
 
 /// Opens a document, or the source if none is given, with the usual program of
-/// the system. The project chooses these paths: programs must not be started.
+/// the system.
 #[tauri::command(async)]
 pub fn open_document(project: PathBuf, document: Option<usize>) -> Result<()> {
-    let settings = amc_latex::Settings::from_project(&open(&project)?).map_err(text)?;
-    let kind = document.and_then(|index| DOCUMENTS.get(index));
-    let (path, extensions): (_, &[&str]) = match kind {
-        Some(kind) => (settings.document(*kind), &["pdf"]),
-        None => (Some(settings.source.as_path()), &["tex", "txt"]),
+    let project = open(&project)?;
+    let settings = amc_latex::Settings::from_project(&project).map_err(text)?;
+    let Some(index) = document else {
+        // It may be anywhere.
+        return open_file(&settings.source, &["tex", "txt"], None);
     };
+    let kind = DOCUMENTS.get(index).ok_or("unknown document")?;
+    let path = settings.document(*kind);
     let path = path.ok_or("the project has no such document")?;
-    let extension = path.extension().unwrap_or_default().to_ascii_lowercase();
-    if !path.is_file() || !extensions.iter().any(|allowed| extension == *allowed) {
-        return Err(format!("{} cannot be opened", path.display()));
+    open_file(path, &["pdf"], Some(project.directory()))
+}
+
+fn open_file(path: &Path, extensions: &[&str], folder: Option<&Path>) -> Result<()> {
+    tauri_plugin_opener::open_path(checked(path, extensions, folder)?, None::<&str>).map_err(text)
+}
+
+/// The project, which can come from somebody else, chooses the path: it must
+/// not start a program. A link can have another extension than its file, so the
+/// file itself is checked and opened.
+fn checked(path: &Path, extensions: &[&str], folder: Option<&Path>) -> Result<PathBuf> {
+    let refused = || format!("{} cannot be opened", path.display());
+    let file = dunce::canonicalize(path).map_err(|_| refused())?;
+    let extension = file.extension().unwrap_or_default().to_ascii_lowercase();
+    let known = extensions.iter().any(|allowed| extension == *allowed);
+    let inside = match folder {
+        Some(folder) => file.starts_with(dunce::canonicalize(folder).map_err(text)?),
+        None => true,
+    };
+    if file.is_file() && known && inside {
+        Ok(file)
+    } else {
+        Err(refused())
     }
-    tauri_plugin_opener::open_path(path, None::<&str>).map_err(text)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::checked;
+
+    #[test]
+    fn opens_only_documents() {
+        let folder = tempfile::tempdir().unwrap();
+        let project = folder.path().join("exam");
+        std::fs::create_dir(&project).unwrap();
+        for file in ["exam/a.PDF", "exam/run.command", "other.pdf"] {
+            std::fs::write(folder.path().join(file), "").unwrap();
+        }
+        let check = |name: &str| checked(&project.join(name), &["pdf"], Some(&project));
+        assert!(check("a.PDF").is_ok());
+        assert!(check("run.command").is_err());
+        assert!(check("missing.pdf").is_err());
+        assert!(check("../other.pdf").is_err());
+        assert!(checked(&folder.path().join("other.pdf"), &["pdf"], None).is_ok());
+        #[cfg(unix)]
+        for (target, link) in [("run.command", "b.pdf"), ("../other.pdf", "c.pdf")] {
+            std::os::unix::fs::symlink(target, project.join(link)).unwrap();
+            assert!(check(link).is_err(), "{link}");
+        }
+    }
 }

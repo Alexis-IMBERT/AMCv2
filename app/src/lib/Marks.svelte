@@ -1,9 +1,10 @@
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { onMount, untrack } from "svelte";
   import { settled } from "./changes";
   import * as core from "./core";
   import { number, t } from "./i18n.svelte";
   import { sheetName } from "./pages";
+  import { exclusive, isBusy } from "./work.svelte";
 
   let { project }: { project: string } = $props();
 
@@ -18,7 +19,9 @@
     error = "";
     try {
       await settled();
-      result = await action(project);
+      const work = () => action(project);
+      // Reading the marks changes nothing.
+      result = await (action === core.marks ? work() : exclusive(project, work));
     } catch (reason) {
       error = String(reason);
     } finally {
@@ -26,15 +29,26 @@
     }
   }
   onMount(() => run("marks", core.marks));
+  // Work that began before this tab was shown may change the marks.
+  let working = false;
+  $effect(() => {
+    const ended = working && !isBusy(project);
+    working = isBusy(project);
+    if (ended && untrack(() => busy) === null) void run("marks", core.marks);
+  });
 </script>
 
 <section>
   <div class="actions">
-    <button class="primary" disabled={busy !== null} onclick={() => run("marks", core.computeMarks)}>
+    <button
+      class="primary"
+      disabled={busy !== null || isBusy(project)}
+      onclick={() => run("marks", core.computeMarks)}
+    >
       {busy === "marks" ? t("computing") : t("compute-marks")}
     </button>
     <button
-      disabled={busy !== null}
+      disabled={busy !== null || isBusy(project)}
       aria-describedby="strategy-hint"
       onclick={() => run("strategy", core.updateStrategy)}
     >

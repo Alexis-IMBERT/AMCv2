@@ -1,3 +1,5 @@
+# En français, « one » vaut aussi pour 0 : écrire le nombre, pas « 1 ».
+
 open-project = Ouvrir un projet
 open-hint = Choisissez le dossier d'un projet AMC existant. L'ouvrir ne le modifie pas.
 recent-projects = Projets récents
@@ -5,6 +7,7 @@ close-project = Fermer
 language = Langue
 forget = Retirer de la liste
 loading = Chargement…
+busy = Un travail est déjà en cours sur ce projet : attendez la fin.
 retry = Réessayer
 
 tab-overview = Vue d'ensemble
@@ -29,9 +32,12 @@ import-scans = Importer des scans
 import-hint = Images, fichiers PDF ou formulaires PDF remplis. Ils sont copiés : les fichiers ne changent pas.
 importing = Lecture des scans…
 import-result = { $read ->
-    [one] 1 page lue
+    [one] { $read } page lue
    *[other] { $read } pages lues
-}, dont { $replaced } en remplacement ; { $unrecognized } non reconnues.
+}, dont { $replaced } en remplacement ; { $unrecognized ->
+    [one] { $unrecognized } non reconnue
+   *[other] { $unrecognized } non reconnues
+}.
 photocopies-question = Des copies ont-elles été photocopiées, si bien que plusieurs étudiants ont le même numéro de copie ?
 photocopies-no = Non, chaque copie est différente
 photocopies-yes = Oui, certaines ont été photocopiées
@@ -41,7 +47,7 @@ source = Fichier source
 open-source = Ouvrir la source
 sheets-count = { $count ->
     [0] Le nombre de copies est écrit dans la source.
-    [one] 1 copie
+    [one] { $count } copie
    *[other] { $count } copies
 }
 documents = Documents
@@ -53,6 +59,7 @@ document-missing = pas encore créé
 open = Ouvrir
 prepare = Créer les documents
 preparing = LaTeX travaille…
+strategy-error = Les documents sont créés, mais leur barème n'a pas pu être lu : { $error }
 prepared = Les documents sont prêts.
 log = Messages de LaTeX
 commands-question = Cette source doit lancer d'autres programmes sur votre ordinateur. N'acceptez que si vous faites confiance à la personne qui l'a écrite.
@@ -68,7 +75,7 @@ state-corrected = corrigée
 state-doubtful = à vérifier
 state-missing = manquante
 unrecognized-title = { $count ->
-    [one] 1 scan non reconnu
+    [one] { $count } scan non reconnu
    *[other] { $count } scans non reconnus
 }
 choose-page = Choisissez une page dans la liste.
@@ -94,6 +101,6 @@ sheet-number = Copie
 score = Points
 mark = Note
 average = Moyenne de { $count ->
-    [one] 1 copie
+    [one] { $count } copie
    *[other] { $count } copies
 } : { $average }
