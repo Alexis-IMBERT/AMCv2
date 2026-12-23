@@ -5,6 +5,7 @@
 
 mod database;
 mod error;
+mod legacy;
 mod options;
 mod paths;
 mod preferences;

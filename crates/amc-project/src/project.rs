@@ -6,6 +6,7 @@ use serde::Serialize;
 use crate::{
     Error, Module, Options, Preferences, Result, Shortcuts, Status,
     database::{create, open, version},
+    legacy,
     upgrade::{self, Upgraded},
 };
 
@@ -100,7 +101,26 @@ impl Project {
 
     /// Opens a database in read-only mode, whatever its version.
     pub fn database(&self, module: Module) -> Result<Connection> {
+        self.check_converted(module)?;
         open(module, &self.database_path(module), false)
+    }
+
+    /// Fails if the content of a database is still in the XML files of the
+    /// first versions of AMC: it must not be used as if it was empty.
+    fn check_converted(&self, module: Module) -> Result<()> {
+        if self.legacy_files(module)?.is_empty() {
+            Ok(())
+        } else {
+            Err(Error::TooOld(module))
+        }
+    }
+
+    /// XML files to convert to a database that does not exist.
+    fn legacy_files(&self, module: Module) -> Result<Vec<PathBuf>> {
+        if self.database_path(module).is_file() {
+            return Ok(Vec::new());
+        }
+        legacy::sources(module, &self.data_directory())
     }
 
     /// Opens a database in read-only mode, in the supported version only.
@@ -117,6 +137,7 @@ impl Project {
         if path.is_file() {
             return Ok(());
         }
+        self.check_converted(module)?;
         let directory = self.data_directory();
         std::fs::create_dir_all(&directory).map_err(Error::io(directory))?;
         create(module, &path)
@@ -127,8 +148,10 @@ impl Project {
     ///
     /// They must all be in the supported version.
     pub fn writable(&self, main: Module, attached: &[Module]) -> Result<Connection> {
+        self.check_converted(main)?;
         let connection = open(main, &self.database_path(main), true)?;
         for module in attached {
+            self.check_converted(*module)?;
             let path = self.database_path(*module);
             if !path.is_file() {
                 return Err(Error::Missing(*module));
@@ -143,8 +166,16 @@ impl Project {
         Ok(connection)
     }
 
-    /// State of a database, or `None` if it does not exist.
+    /// State of a database, or `None` if it does not exist. The version is 0 if
+    /// the content is still in XML files.
     pub fn module(&self, module: Module) -> Result<Option<ModuleSummary>> {
+        if !self.legacy_files(module)?.is_empty() {
+            return Ok(Some(ModuleSummary {
+                module,
+                version: 0,
+                status: Status::Older,
+            }));
+        }
         let connection = match self.database(module) {
             Err(Error::Missing(_)) => return Ok(None),
             connection => connection?,
@@ -185,7 +216,7 @@ impl Project {
 
     fn count(&self, module: Module, sql: &str) -> Result<u64> {
         let connection = match self.database(module) {
-            Err(Error::Missing(_)) => return Ok(0),
+            Err(Error::Missing(_) | Error::TooOld(_)) => return Ok(0),
             connection => connection?,
         };
         let count: i64 = connection
@@ -199,7 +230,7 @@ impl Project {
         let mut copies = Vec::new();
         for module in Module::ALL {
             match self.database(module) {
-                Err(Error::Missing(_)) => {}
+                Err(Error::Missing(_) | Error::TooOld(_)) => {}
                 connection => {
                     let path = self.database_path(module);
                     copies.push(upgrade::back_up(module, &path, &connection?)?);
@@ -211,7 +242,9 @@ impl Project {
 
     /// Upgrades the databases written by an older AMC, as AMC itself does.
     ///
-    /// Each database is first copied to `amcv2-backup` in the data folder.
+    /// Each database is first copied to `amcv2-backup` in the data folder. Those
+    /// that do not exist are made from the XML files of the first versions of
+    /// AMC, if there are some.
     /// Nothing is modified if one of them is newer than the supported version.
     /// After an upgrade, older versions of AMC may no longer use the project.
     pub fn upgrade(&self) -> Result<Vec<Upgraded>> {
@@ -227,7 +260,20 @@ impl Project {
         }
         older
             .into_iter()
-            .map(|module| upgrade::run(module, &self.database_path(module)))
+            .map(|module| {
+                let path = self.database_path(module);
+                let files = self.legacy_files(module)?;
+                if files.is_empty() {
+                    return upgrade::run(module, &path);
+                }
+                legacy::convert(module, &path, &files)?;
+                Ok(Upgraded {
+                    module,
+                    from: 0,
+                    to: module.current_version(),
+                    backup: None,
+                })
+            })
             .collect()
     }
 }

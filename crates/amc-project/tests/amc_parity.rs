@@ -201,7 +201,7 @@ fn upgrades_a_real_project_like_amc() {
     assert_same_as_amc(&project, Module::Capture, "mult-copies-capture");
 
     let original = Connection::open(fixtures().join("mult-copies/data/capture.sqlite")).unwrap();
-    let backup = Connection::open(&upgraded[0].backup).unwrap();
+    let backup = Connection::open(upgraded[0].backup.as_ref().unwrap()).unwrap();
     assert_eq!(content(&backup), content(&original));
 
     assert_eq!(project.upgrade().unwrap(), []);

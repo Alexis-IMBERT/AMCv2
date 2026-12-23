@@ -22,7 +22,9 @@ pub struct Upgraded {
     pub module: Module,
     pub from: u32,
     pub to: u32,
-    pub backup: PathBuf,
+    /// Copy of the database. There was none if it was made from XML files, which
+    /// are left as they are.
+    pub backup: Option<PathBuf>,
 }
 
 pub(crate) fn run(module: Module, path: &Path) -> Result<Upgraded> {
@@ -53,7 +55,7 @@ pub(crate) fn run(module: Module, path: &Path) -> Result<Upgraded> {
         module,
         from,
         to: module.current_version(),
-        backup,
+        backup: Some(backup),
     })
 }
 
@@ -166,8 +168,7 @@ fn upgrade_step(module: Module, from: u32, db: &Transaction, path: &Path) -> Res
             "INSERT OR REPLACE INTO report_directory (type,directory) VALUES (4,'anonymous');"
         }
 
-        // Version 0 is an empty database, filled from the XML files of the
-        // very first versions of AMC. This is not supported yet.
+        // AMC was stopped while it made the database.
         _ => {
             return Err(Error::NoUpgradePath {
                 module,

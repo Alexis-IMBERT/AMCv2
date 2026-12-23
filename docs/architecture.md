@@ -101,7 +101,7 @@ Pas repris : le nombre de processus, les programmes pour ouvrir ou modifier les 
 - **Écart volontaire.** Dans AMC, une formule `X*2` ou `X*1` dont la variable `X` n'a pas de valeur devient `undef*2`, ce qui détruit une variable interne de Perl et fausse toutes les notes calculées ensuite. AMCv2 ne reproduit pas ce défaut.
 - **Verdicts d'annotation.** Ils sont aussi évalués en Perl et suivront la même règle.
 - **Extensions Perl.** Elles ne pourront pas être exécutées. C'est la principale exception à « tout projet AMC fonctionne ».
-- **Projets antérieurs à SQLite.** Les tout premiers projets, au format XML, ne sont pas encore convertis.
+- **Projets antérieurs à SQLite.** `amcv2 upgrade` convertit les fichiers XML des premières versions (`mep/`, `cr/`, `bareme.xml`, `notes.xml`, `association.xml`) en bases, sans les modifier. D'ici là, les autres commandes demandent cette conversion. Aucun projet réel de cette époque n'était disponible : la comparaison porte sur 104 projets réécrits dans ce format, d'après le code qui les lit dans AMC. Bases et notes sont identiques à celles d'AMC, à deux choix près : les images des cases sont mises dans la base, et la date de saisie est celle des fichiers.
 - **LaTeX.** Il doit rester installé pour préparer un sujet, comme avec AMC. Il n'est pas nécessaire pour lire et noter des copies déjà préparées.
 
 ## 5. Lecture optique
