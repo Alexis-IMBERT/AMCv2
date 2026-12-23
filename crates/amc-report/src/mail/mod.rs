@@ -111,6 +111,9 @@ pub enum NotSentReason {
     NotAnnotated,
     /// Print the subject to files first.
     NotPrinted,
+    /// The file was written again since the subject was printed, perhaps with
+    /// that of another exam.
+    Replaced,
     /// The marks, the associations, the list, the subject or the options changed
     /// since then: the file can have the name of another student.
     Outdated,
@@ -383,12 +386,20 @@ impl Files {
             Err(NotSentReason::AlreadySent)
         } else if !possible {
             Err(missing())
+        } else if is_replaced(mailing.kind, &file, registered.time) {
+            Err(NotSentReason::Replaced)
         } else if registered.time <= self.changed && !mailing.outdated {
             Err(NotSentReason::Outdated)
         } else {
             Ok((file, registered.time))
         }
     }
+}
+
+/// Whether something else wrote the file of a subject. Its folder can be used by
+/// several projects, unlike that of the annotated sheets.
+fn is_replaced(kind: MailKind, file: &Path, registered: i64) -> bool {
+    kind == MailKind::Subject && files::seconds(file) > registered
 }
 
 /// Whether the content of a file is a PDF document: a project of someone else
@@ -510,6 +521,9 @@ fn read(file: &Path) -> Result<(String, Vec<u8>)> {
 
 /// Whether the file of an email is still registered for the same sheet.
 fn is_current(db: &Connection, kind: MailKind, mail: &Mail) -> Result<bool> {
+    if is_replaced(kind, &mail.file, mail.time) {
+        return Ok(false);
+    }
     Ok(db.query_row(
         "SELECT EXISTS (SELECT 1 FROM report_student \
          WHERE type=? AND student=? AND copy=? AND IFNULL(timestamp,0)=?)",

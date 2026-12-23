@@ -45,6 +45,10 @@ pub enum Error {
     InvalidCommand(String),
     #[error("sheet {0} is not in the subject")]
     UnknownSheet(i64),
+    #[error(
+        "{0} exists and is not a printed sheet of this project: choose another folder, or replace it"
+    )]
+    OtherFile(PathBuf),
     #[error("{0} does not have all the sheets: prepare the subject again")]
     OtherSubject(PathBuf),
     #[error("no sheet was scanned")]

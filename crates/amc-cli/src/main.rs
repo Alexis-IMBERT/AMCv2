@@ -409,6 +409,10 @@ struct PrintOptions {
     /// What to do with the pages where the students answer
     #[arg(long, default_value = "standard")]
     answer_sheet: AnswerSheet,
+    /// Replace the files of the folder that this project did not print. They
+    /// can be the sheets of another exam
+    #[arg(long, requires = "folder")]
+    replace: bool,
     /// Start of the names of the files, that of the project by default
     #[arg(long)]
     prefix: Option<String>,
@@ -462,7 +466,10 @@ impl PrintOptions {
             PrintDestination {
                 folder: Some(folder),
                 ..
-            } => amc_report::Destination::Folder(folder),
+            } => amc_report::Destination::Folder {
+                path: folder,
+                replace: self.replace,
+            },
             PrintDestination {
                 command: Some(command),
                 ..

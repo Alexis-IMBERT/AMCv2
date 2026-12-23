@@ -59,7 +59,10 @@ impl Exam {
     }
 
     fn printing(&self) -> Printing {
-        let folder = Destination::Folder(self.folder());
+        let folder = Destination::Folder {
+            path: self.folder(),
+            replace: false,
+        };
         Printing::from_project(&self.project, folder, Language::English)
     }
 
@@ -237,6 +240,56 @@ fn makes_files_for_given_students() {
     fs::write(file, "secret").unwrap();
     let ready = mails(&exam.project, &settings, &mailing, None).unwrap();
     assert_eq!(ready.not_sent[0].reason, NotSentReason::NotPrinted);
+}
+
+/// Two exams that are printed to the same folder.
+#[test]
+fn does_not_mix_two_exams() {
+    let (a, b) = (Exam::new("", RECEIVERS), Exam::new("", RECEIVERS));
+    let printed = a.print(&a.printing());
+    let mut printing = b.printing();
+    let mut print_b = |replace| {
+        let path = a.folder();
+        printing.destination = Destination::Folder { path, replace };
+        print(&b.project, &printing, |_| {})
+    };
+    let file = &printed.sheets[0].files[0];
+    let content = fs::read(file).unwrap();
+    assert!(matches!(print_b(false), Err(Error::OtherFile(_))));
+    assert_eq!(fs::read(file).unwrap(), content);
+    // The same exam can be printed again.
+    a.print(&a.printing());
+
+    let settings = Settings::from_project(&a.project).unwrap();
+    let mut mailing = Mailing::from_project(&a.project, MailKind::Subject, Language::English);
+    mailing.outdated = true;
+    let ready = || mails(&a.project, &settings, &mailing, None).unwrap();
+    assert_eq!(ready().mails.len(), 2);
+    print_b(true).unwrap();
+    // As if the second exam was printed later.
+    let later = std::time::SystemTime::now() + std::time::Duration::from_secs(10);
+    let written = fs::File::options().write(true).open(file).unwrap();
+    written.set_modified(later).unwrap();
+    let ready = ready();
+    assert_eq!(ready.mails.len(), 1);
+    assert_eq!(ready.not_sent[0].reason, NotSentReason::Replaced);
+}
+
+/// The file of a sheet can have the name of a part of another one.
+#[test]
+fn forgets_the_files_that_are_replaced() {
+    let names = "INSERT INTO layout_association (student,id,filename) VALUES
+        (1,'10','A'), (2,'20','A-0S');";
+    let exam = Exam::new("", names);
+    let mut printing = exam.printing();
+    exam.print(&printing);
+    assert_eq!(exam.registered().len(), 3);
+    printing.sheets = Some(BTreeSet::from([1]));
+    printing.answer_sheet = AnswerSheet::Separate;
+    exam.print(&printing);
+    let registered = exam.registered();
+    let sheets: Vec<_> = registered.iter().map(|(sheet, _)| *sheet).collect();
+    assert_eq!(sheets, [1, 3]);
 }
 
 #[test]

@@ -361,9 +361,12 @@ Différences voulues avec AMC :
 - l'impression s'arrête à la première erreur et le dit ; AMC continue ;
 - une copie demandée qui n'existe pas est une erreur ;
 - avec des noms choisis par le sujet, deux copies n'ont jamais le même fichier, et les parties d'une copie imprimée séparément non plus : AMC écrase la première ;
+- un fichier du dossier que ce projet n'a pas enregistré n'est pas écrasé, sauf avec `--replace` : ce peut être le sujet d'un autre examen. Il faut aussi `--replace` pour imprimer dans le même dossier après une nouvelle préparation du sujet ;
+- un sujet dont le fichier a été réécrit après l'impression n'est jamais envoyé ;
 - une partie de copie n'est pas enregistrée, pour ne pas l'envoyer à l'étudiant à la place du sujet entier ;
 - le mot de passe du projet ne sert que pour les fichiers : une imprimante ne pourrait pas les ouvrir. Le chiffrement est toujours AES-256 ;
 - dans le courriel d'un sujet, `%(nom)` vient de l'étudiant pour qui le sujet a été fait ; AMC ne le connaît pas avant l'association des copies ;
+- l'adresse est cherchée dans la liste actuelle, avec l'identifiant écrit dans le sujet : une adresse corrigée après l'impression est donc utilisée, mais un identifiant ne doit pas changer d'étudiant ;
 - seul un fichier PDF peut être envoyé. Son chemin peut être n'importe où : le vérifier dans l'aperçu d'un projet reçu de quelqu'un.
 
 ## 8. Traductions

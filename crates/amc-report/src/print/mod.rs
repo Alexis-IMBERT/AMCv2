@@ -19,7 +19,10 @@ use serde::Serialize;
 
 pub use printer::{Printer, PrinterOption, printers};
 
-use crate::{Error, Language, Result, annotate::texts::clean};
+use crate::{
+    Error, Language, Result,
+    annotate::{files::seconds, texts::clean},
+};
 use pdf::{Passwords, Subject};
 
 /// Type of the printed sheets among the reports.
@@ -46,7 +49,12 @@ pub struct Printing {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Destination {
     /// One PDF file for each sheet, in this folder.
-    Folder(PathBuf),
+    Folder {
+        path: PathBuf,
+        /// Whether to replace the files that this project did not register:
+        /// they can be the sheets of another exam.
+        replace: bool,
+    },
     Printer {
         /// That of the system by default.
         name: Option<String>,
@@ -177,6 +185,7 @@ pub fn print(
         return Err(Error::OtherSubject(printing.subject.clone()));
     }
     let output = Output::new(project, printing)?;
+    output.check(&sheets, printing)?;
     let mut printed = Printed {
         sheets: Vec::new(),
         stopped: None,
@@ -215,6 +224,7 @@ enum Output<'a> {
     Folder {
         path: PathBuf,
         report: Connection,
+        replace: bool,
         /// Passwords of the students, by identifier.
         passwords: HashMap<String, String>,
     },
@@ -228,7 +238,7 @@ enum Output<'a> {
 impl<'a> Output<'a> {
     fn new(project: &Project, printing: &'a Printing) -> Result<Self> {
         Ok(match &printing.destination {
-            Destination::Folder(path) => {
+            Destination::Folder { path, replace } => {
                 let failed = |source| Error::Io {
                     path: path.clone(),
                     source,
@@ -239,6 +249,7 @@ impl<'a> Output<'a> {
                     // AMC reads it from another folder.
                     path: std::path::absolute(path).map_err(failed)?,
                     report: project.writable(Module::Report, &[])?,
+                    replace: *replace,
                     passwords: passwords(printing)?,
                 }
             }
@@ -254,6 +265,31 @@ impl<'a> Output<'a> {
         })
     }
 
+    /// Refuses to replace files that can be those of another exam.
+    fn check(&self, sheets: &[Sheet], printing: &Printing) -> Result<()> {
+        let Self::Folder {
+            path,
+            report,
+            replace: false,
+            ..
+        } = self
+        else {
+            return Ok(());
+        };
+        let mut statement = report.prepare("SELECT file FROM report_student WHERE type=?")?;
+        let registered = statement.query_map([PRINTED], |row| row.get(0))?;
+        let registered: HashSet<String> = registered.collect::<rusqlite::Result<_>>()?;
+        for sheet in sheets {
+            for (suffix, _) in sheet.parts(printing.answer_sheet) {
+                let file = path.join(format!("{}{suffix}.pdf", sheet.name));
+                if file.exists() && !registered.contains(&*file.to_string_lossy()) {
+                    return Err(Error::OtherFile(file));
+                }
+            }
+        }
+        Ok(())
+    }
+
     fn print(&self, subject: &Subject, sheet: &Sheet, printing: &Printing) -> Result<Vec<PathBuf>> {
         let parts = sheet.parts(printing.answer_sheet);
         let mut files = Vec::new();
@@ -261,7 +297,10 @@ impl<'a> Output<'a> {
             let name = format!("{}{suffix}", sheet.name);
             match self {
                 Self::Folder {
-                    path, passwords, ..
+                    path,
+                    passwords,
+                    report,
+                    ..
                 } => {
                     let own = sheet.identifier.as_ref().and_then(|id| passwords.get(id));
                     let passwords = printing.password.as_ref().map(|password| Passwords {
@@ -270,6 +309,7 @@ impl<'a> Output<'a> {
                     });
                     let bytes = subject.extract(pages, passwords.as_ref())?;
                     let file = path.join(format!("{name}.pdf"));
+                    forget(report, &file)?;
                     replace(&file, &bytes)?;
                     files.push(file);
                 }
@@ -331,21 +371,26 @@ fn replace(path: &Path, bytes: &[u8]) -> Result<()> {
     })
 }
 
-/// Stores the file of a sheet. Another sheet that had the same one loses it.
-fn register(report: &Connection, student: i64, file: &Path) -> Result<()> {
-    let file = file.to_string_lossy();
-    let transaction = report.unchecked_transaction()?;
-    transaction.execute(
+/// Forgets the sheet that has this file, before writing another content.
+fn forget(report: &Connection, file: &Path) -> Result<()> {
+    report.execute(
         "DELETE FROM report_student WHERE type=? AND file=?",
-        params![PRINTED, file],
+        params![PRINTED, file.to_string_lossy()],
     )?;
-    transaction.execute(
+    Ok(())
+}
+
+/// Stores the file of a sheet.
+fn register(report: &Connection, student: i64, file: &Path) -> Result<()> {
+    // The clock of a network folder can be late or early.
+    let time = seconds(file).max(now());
+    report.execute(
         "INSERT OR REPLACE INTO report_student \
          (type,student,copy,file,timestamp,mail_status,mail_message,mail_timestamp) \
          VALUES (?,?,0,?,?,0,'',0)",
-        params![PRINTED, student, file, now()],
+        params![PRINTED, student, file.to_string_lossy(), time],
     )?;
-    Ok(transaction.commit()?)
+    Ok(())
 }
 
 fn now() -> i64 {
