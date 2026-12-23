@@ -27,6 +27,7 @@ hayro = "0.10"
 icu_collator = "2.4"
 image = { version = "0.25.10", default-features = false, features = ["bmp", "gif", "jpeg", "png", "pnm", "tiff", "webp"] }
 krilla = { version = "0.8.2", default-features = false, features = ["pdf", "raster-images"] }
+lettre = { version = "0.11.26", default-features = false, features = ["builder", "hostname", "pool", "ring", "rustls", "rustls-platform-verifier", "sendmail-transport", "smtp-transport"] }
 parley = "0.14"
 rayon = "1.12"
 regex = "1"

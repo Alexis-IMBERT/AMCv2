@@ -13,7 +13,7 @@ use super::{Sheet, State};
 use crate::Result;
 
 /// Type of the annotated sheets among the reports.
-const ANNOTATED: i64 = 1;
+pub const ANNOTATED: i64 = 1;
 
 pub struct Files<'a> {
     directory: &'a Path,
@@ -36,21 +36,13 @@ impl<'a> Files<'a> {
                 Ok((sheet, (row.get(2)?, time.unwrap_or(0))))
             })?
             .collect::<rusqlite::Result<_>>()?;
-        let changed = project
-            .current(Module::Capture)?
-            .query_row(
-                "SELECT CAST(value AS INTEGER) FROM capture_variables \
-                 WHERE name='annotate_source_change'",
-                [],
-                |row| row.get::<_, Option<i64>>(0),
-            )
-            .optional()?;
+        let changed = source_change(project)?;
         let options = seconds(&project.options_path());
         Ok(Self {
             directory,
             db,
             registered,
-            changed: changed.flatten().unwrap_or(0).max(options),
+            changed: changed.max(options),
         })
     }
 
@@ -146,6 +138,25 @@ impl<'a> Files<'a> {
         former.sort();
         Ok(former)
     }
+}
+
+/// Where the annotated sheets are.
+pub fn directory(project: &Project) -> PathBuf {
+    project.report_directory().join("corrections").join("pdf")
+}
+
+/// When the marks, the associations or the subject last changed.
+pub fn source_change(project: &Project) -> Result<i64> {
+    let changed = project
+        .current(Module::Capture)?
+        .query_row(
+            "SELECT CAST(value AS INTEGER) FROM capture_variables \
+             WHERE name='annotate_source_change'",
+            [],
+            |row| row.get::<_, Option<i64>>(0),
+        )
+        .optional()?;
+    Ok(changed.flatten().unwrap_or(0))
 }
 
 /// When a file was modified.

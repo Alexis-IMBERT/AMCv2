@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-pub type Result<T> = std::result::Result<T, Error>;
+pub type Result<T, E = Error> = std::result::Result<T, E>;
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
@@ -25,6 +25,18 @@ pub enum Error {
     NoLayout,
     #[error("no font is installed for the texts")]
     NoFont,
+    #[error("no email address in the list of students")]
+    NoAddresses,
+    #[error("invalid email address: {0:?}")]
+    InvalidAddress(String),
+    #[error("cannot attach {0}: this file does not exist")]
+    MissingAttachment(PathBuf),
+    #[error("the program sendmail is not installed: use an SMTP server")]
+    NoSendmail,
+    #[error("the password would be sent without encryption: use TLS or STARTTLS")]
+    VisiblePassword,
+    #[error("cannot send the email: {0}")]
+    Mail(String),
     #[error("no sheet was scanned")]
     NoSheets,
     #[error("there are no marks: compute them first")]

@@ -2,12 +2,12 @@
 
 mod color;
 mod draw;
-mod files;
+pub(crate) mod files;
 mod geometry;
 mod plan;
 mod settings;
 pub(crate) mod text;
-mod texts;
+pub(crate) mod texts;
 
 use std::path::PathBuf;
 
@@ -147,7 +147,7 @@ pub fn annotate(
         solution,
     };
 
-    let directory = project.report_directory().join("corrections").join("pdf");
+    let directory = files::directory(project);
     let mut files = files::Files::open(project, &directory)?;
     let mut result = Annotated {
         sheets: Vec::new(),
