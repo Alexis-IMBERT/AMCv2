@@ -144,11 +144,11 @@ pub fn create_project(
         (None, Some(file)) => amc_latex::Origin::File(file),
         (None, None) => return Err("choose an example or a file".to_owned().into()),
     };
-    // With a separator, the folder would be elsewhere.
-    if name.trim().is_empty() || name.contains(['/', '\\']) {
+    let name = name.trim();
+    if !amc_latex::is_portable(name) {
         return Err(amc_latex::Error::InvalidName(name.into()).into());
     }
-    let project = amc_latex::create(&folder.join(name.trim()), origin)?;
+    let project = amc_latex::create(&folder.join(name), origin)?;
     Ok(project.directory().to_owned())
 }
 

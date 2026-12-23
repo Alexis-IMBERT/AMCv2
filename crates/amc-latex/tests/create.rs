@@ -2,7 +2,7 @@
 
 use std::{fs, io::Write, path::Path};
 
-use amc_latex::{Error, Origin, Settings, create, models};
+use amc_latex::{Error, Origin, Settings, create, is_portable, models};
 use tempfile::TempDir;
 
 fn folder() -> TempDir {
@@ -49,9 +49,13 @@ fn copies_a_source() {
 
     let error = create(&directory, Origin::File(&source)).unwrap_err();
     assert!(matches!(error, Error::AlreadyThere(_)), "{error}");
-    for name in ["a:b", "a.", ".hidden"] {
+    for name in ["a*b", "a.", ".hidden"] {
         let error = create(&folder.path().join(name), Origin::File(&source)).unwrap_err();
         assert!(matches!(error, Error::InvalidName(_)), "{error}");
+    }
+    // On Windows, the first one is in the current folder of another disk.
+    for name in ["a:b", "a/b", r"a\b", "", "..", "a "] {
+        assert!(!is_portable(name), "{name}");
     }
     let image = folder.path().join("image.png");
     let error = create(&folder.path().join("b"), Origin::File(&image)).unwrap_err();
