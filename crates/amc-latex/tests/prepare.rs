@@ -162,6 +162,18 @@ fn keeps_the_previous_documents_after_an_error() {
 }
 
 #[test]
+fn finds_the_documents_of_an_interrupted_preparation() {
+    let exam = Exam::new("");
+    for name in [".amcv2-a", ".amcv2-b"] {
+        fs::create_dir(exam.path(name)).unwrap();
+    }
+    fs::write(exam.path(".amcv2-b/previous-0-DOC-sujet.pdf"), "").unwrap();
+    let prepared = exam.prepare(&exam.settings()).unwrap();
+    assert_eq!(prepared.interrupted, [exam.path(".amcv2-b")]);
+    assert!(exam.path(".amcv2-b/previous-0-DOC-sujet.pdf").exists());
+}
+
+#[test]
 fn erases_scans_only_when_asked() {
     let exam = Exam::new("");
     exam.prepare(&exam.settings()).unwrap();
@@ -184,7 +196,10 @@ fn erases_scans_only_when_asked() {
     assert_eq!(rows(&project, "capture_page").len(), 1);
 
     settings.erase_captures = true;
-    exam.prepare(&settings).unwrap();
+    // A folder cannot be removed as an image: the subject is stored anyway.
+    fs::create_dir(exam.path("cr/name-1.jpg")).unwrap();
+    let prepared = exam.prepare(&settings).unwrap();
+    assert_eq!(prepared.not_removed, [exam.path("cr/name-1.jpg")]);
     assert_eq!(rows(&project, "capture_page").len(), 0);
     assert!(!exam.path("cr/zooms").exists() && !exam.path("cr/page-1.jpg").exists());
     assert!(exam.path("cr/other.txt").exists());
@@ -226,12 +241,21 @@ fn never_replaces_other_files() {
         "<doc_solution>data/layout.sqlite</doc_solution>",
         "<doc_solution>folder.pdf</doc_solution>",
         "<jobname>exam</jobname><texsrc>exam-config.tex</texsrc>",
+        // Files that LaTeX writes.
+        "<jobname>exam</jobname><doc_question>exam.pdf</doc_question>",
+        "<jobname>Exam</jobname><doc_setting>exam.xy</doc_setting>",
+        "<jobname>exam</jobname><build_dir>out</build_dir><doc_catalog>out/exam.pdf</doc_catalog>",
+        "<jobname>exam</jobname><doc_solution>given/exam.pdf</doc_solution>",
+        "<doc_solution>amc-compiled.pdf</doc_solution>",
     ] {
         let exam = Exam::new("");
         exam.options(options);
         fs::create_dir(exam.path("folder.pdf")).unwrap();
         fs::copy(exam.path("exam.tex"), exam.path("exam-config.tex")).unwrap();
         let mut settings = exam.settings();
+        if options.contains("given") {
+            settings.engine = engine("-output-directory=given");
+        }
         if options.contains("exam-config") {
             settings.source = exam.path("exam-config.tex");
         }

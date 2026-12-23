@@ -10,11 +10,13 @@ use std::{
 
 use serde::Serialize;
 
-use crate::{Error, Result, files::regex};
+use crate::{Error, Result, files::regex, paths};
 
-/// Engines that neither run any program nor write in any folder, unless their
-/// arguments say so. With `lualatex`, the Lua code of a document can write any
-/// file.
+/// Engines that do not run any program, unless their arguments say so.
+///
+/// A document can still write files with `\openout`: TeX Live only accepts
+/// those below the current folder if `openout_any` is `p`. The Lua code of a
+/// document ignores this setting, so `lualatex` is not here.
 const SAFE_ENGINES: [&str; 6] = [
     "latex",
     "pdflatex",
@@ -78,6 +80,16 @@ impl Engine {
             })
     }
 
+    /// The program, which TeX Live lets write files only below the current
+    /// folder, unless `write_anywhere` is set.
+    fn program(&self, write_anywhere: bool) -> Command {
+        let mut program = Command::new(&self.command);
+        if !write_anywhere {
+            program.env("openout_any", "p");
+        }
+        program
+    }
+
     /// Folder that the arguments give for the files, instead of the current one.
     pub(crate) fn output_directory(&self) -> Option<&str> {
         let mut arguments = self.arguments.iter();
@@ -86,8 +98,10 @@ impl Engine {
             let name = argument.trim_start_matches('-');
             directory = match name.split_once('=') {
                 _ if !argument.starts_with('-') => directory,
-                Some(("output-directory", value)) => Some(value),
-                None if name == "output-directory" => arguments.next().map(String::as_str),
+                Some(("output-directory" | "outdir", value)) => Some(value),
+                None if matches!(name, "output-directory" | "outdir") => {
+                    arguments.next().map(String::as_str)
+                }
                 _ => directory,
             };
         }
@@ -152,6 +166,8 @@ pub(crate) struct Compiler<'a> {
     /// Folder where the engine writes its files, if it is not `directory`.
     pub build_directory: PathBuf,
     pub engine: Engine,
+    /// Whether the document may write files in any folder.
+    pub write_anywhere: bool,
     /// Definitions given to the LaTeX package.
     pub definitions: Vec<(&'static str, String)>,
     pub log: &'a mut dyn FnMut(&str),
@@ -204,7 +220,9 @@ impl Compiler<'_> {
 
     /// Compiles a document, again if LaTeX asks for it.
     pub fn compile(&mut self, document: Document) -> Result<Output> {
-        for directory in [&self.directory, &self.build_directory] {
+        let directories =
+            paths::output_directories(&self.directory, &self.build_directory, &self.engine);
+        for directory in directories {
             for extension in OUTPUTS {
                 remove(&directory.join(format!("{}.{extension}", self.job)))?;
             }
@@ -274,7 +292,9 @@ impl Compiler<'_> {
     fn run(&mut self, document: Document) -> Result<Run> {
         let command = self.command_line();
         (self.log)(&format!("% {document}: {}", command.join(" ")));
-        let mut child = Command::new(&command[0])
+        let mut child = self
+            .engine
+            .program(self.write_anywhere)
             .args(&command[1..])
             .current_dir(&self.directory)
             // Keeps long paths on one line.
@@ -408,6 +428,15 @@ mod tests {
     use super::*;
 
     #[test]
+    fn limits_the_files_of_the_document() {
+        let engine = Engine::new("pdflatex");
+        let limited = engine.program(false);
+        let expected = ("openout_any".as_ref(), Some("p".as_ref()));
+        assert_eq!(limited.get_envs().collect::<Vec<_>>(), [expected]);
+        assert_eq!(engine.program(true).get_envs().count(), 0);
+    }
+
+    #[test]
     fn splits_engines() {
         for text in [
             "pdflatex",
@@ -451,6 +480,7 @@ mod tests {
             ("pdflatex", None),
             ("pdflatex -output-directory=.. -recorder", Some("..")),
             ("pdflatex --output-directory a", Some("a")),
+            ("latexmk -pdflua -outdir=_build", Some("_build")),
             (
                 "pdflatex -output-directory a -output-directory=/b",
                 Some("/b"),

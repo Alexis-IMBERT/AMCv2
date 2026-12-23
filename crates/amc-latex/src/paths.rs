@@ -10,13 +10,20 @@ use std::{
 
 use amc_project::Project;
 
-use crate::{Error, Result, Settings, compile::OUTPUTS};
+use crate::{Engine, Error, Result, Settings, compile::OUTPUTS};
 
 /// Name of the files written by LaTeX.
 pub(crate) const DEFAULT_JOB: &str = "amc-compiled";
 
+/// Folders where the files of a compilation may be.
+pub(crate) fn output_directories(source: &Path, build: &Path, engine: &Engine) -> Vec<PathBuf> {
+    let given = engine.output_directory().map(|path| source.join(path));
+    let known = [source.to_owned(), build.to_owned()];
+    known.into_iter().chain(given).collect()
+}
+
 /// Checks the paths of all the files to write.
-pub(crate) fn check(project: &Project, settings: &Settings) -> Result<()> {
+pub(crate) fn check(project: &Project, settings: &Settings, engine: &Engine) -> Result<()> {
     let refused = |path: &Path| Err(Error::ForbiddenOutput(path.to_owned()));
     let job = &settings.job;
     if job.is_empty() || job.contains(['/', '\\', ':']) || job.starts_with(['.', '-']) {
@@ -48,12 +55,16 @@ pub(crate) fn check(project: &Project, settings: &Settings) -> Result<()> {
         used.push(identity);
     }
 
-    // Files that LaTeX writes, then deleted or moved.
+    // Files that LaTeX writes, deleted before each compilation.
     for source in [&settings.source, &settings.filtered_source] {
-        let names = OUTPUTS.iter().map(|extension| format!("{job}.{extension}"));
-        for name in names.chain([format!("{job}-config.tex")]) {
-            let path = source.with_file_name(name);
-            if identity(&path) == identity(source) {
+        let source = source.parent().unwrap_or(Path::new(""));
+        let outputs = output_directories(source, &settings.build_directory, engine)
+            .into_iter()
+            .flat_map(|directory| {
+                OUTPUTS.map(|extension| directory.join(format!("{job}.{extension}")))
+            });
+        for path in outputs.chain([source.join(format!("{job}-config.tex"))]) {
+            if used.contains(&identity(&path)) {
                 return refused(&path);
             }
         }

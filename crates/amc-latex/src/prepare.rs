@@ -20,6 +20,10 @@ use crate::{
 
 /// Printed sheets, in the `report_student` table.
 const PRINTED: i64 = 3;
+/// Start of the names of the temporary folders, and of the previous documents
+/// that they receive.
+const KEPT: &str = ".amcv2-";
+const PREVIOUS: &str = "previous-";
 
 /// Choices for the preparation of a project.
 #[derive(Debug, Clone)]
@@ -116,6 +120,11 @@ pub struct Prepared {
     /// Values given by the source. Those that start with `project:` are
     /// options that AMC adds to the project.
     pub variables: BTreeMap<String, String>,
+    /// Images made from the previous scans that could not be removed.
+    pub not_removed: Vec<PathBuf>,
+    /// Folders with the documents that an interrupted preparation was
+    /// replacing.
+    pub interrupted: Vec<PathBuf>,
 }
 
 /// Options for AMC, at the top of the source.
@@ -171,7 +180,6 @@ impl<'a> Builder<'a> {
         if !settings.source.is_file() {
             return Err(Error::MissingSource(settings.source.clone()));
         }
-        paths::check(project, settings)?;
         let header = if settings.header {
             Header::read(&settings.source)?
         } else {
@@ -179,6 +187,7 @@ impl<'a> Builder<'a> {
         };
         let engine = header.engine.as_deref().map(Engine::new);
         let engine = engine.unwrap_or_else(|| settings.engine.clone());
+        paths::check(project, settings, &engine)?;
         if !settings.allow_commands {
             if !header.preprocess.is_empty() {
                 return Err(Error::CommandNotAllowed(header.preprocess.join(" ")));
@@ -217,6 +226,7 @@ impl<'a> Builder<'a> {
                 job: settings.job.clone(),
                 build_directory: settings.build_directory.clone(),
                 engine,
+                write_anywhere: settings.allow_commands,
                 definitions,
                 log,
             },
@@ -285,8 +295,9 @@ pub fn prepare(
     }
     let mut builder = Builder::new(project, settings, log)?;
     let directory = project.directory();
+    let interrupted = interrupted(directory);
     let kept = tempfile::Builder::new()
-        .prefix(".amcv2-")
+        .prefix(KEPT)
         .tempdir_in(directory)
         .map_err(Error::write(directory))?;
     // Next compilations use the same names.
@@ -371,9 +382,12 @@ pub fn prepare(
             return Err(error);
         }
     };
-    if captured {
-        remove_reports(&project.report_directory())?;
-    }
+    // The new subject is already stored: this must not be an error.
+    let not_removed = if captured {
+        remove_reports(&project.report_directory())
+    } else {
+        Vec::new()
+    };
     Ok(Prepared {
         documents: files
             .into_keys()
@@ -382,6 +396,8 @@ pub fn prepare(
         layout,
         unusual_names,
         variables,
+        not_removed,
+        interrupted,
     })
 }
 
@@ -459,23 +475,42 @@ fn erase(db: &Transaction) -> Result<()> {
     Ok(())
 }
 
-/// Removes the images made from the previous scans, not the scans.
-fn remove_reports(directory: &Path) -> Result<()> {
+/// Removes the images made from the previous scans, not the scans. Returns
+/// those that are still there.
+fn remove_reports(directory: &Path) -> Vec<PathBuf> {
     let zooms = directory.join("zooms");
-    match fs::remove_dir_all(&zooms) {
-        Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
-            return Err(Error::write(zooms)(error));
-        }
-        _ => {}
+    let mut left = Vec::new();
+    if fs::remove_dir_all(&zooms).is_err() && zooms.symlink_metadata().is_ok() {
+        left.push(zooms);
     }
-    for entry in fs::read_dir(directory).into_iter().flatten().flatten() {
-        let name = entry.file_name();
-        let name = name.to_string_lossy();
-        if name.starts_with("name-") || name.starts_with("page-") {
-            remove(&entry.path())?;
+    for path in entries(directory, &["name-", "page-"]) {
+        if remove(&path).is_err() {
+            left.push(path);
         }
     }
-    Ok(())
+    left
+}
+
+/// Finds the previous documents left by a preparation that was stopped.
+fn interrupted(directory: &Path) -> Vec<PathBuf> {
+    let mut folders = entries(directory, &[KEPT]);
+    folders.retain(|folder| !entries(folder, &[PREVIOUS]).is_empty());
+    folders
+}
+
+/// Files of a folder whose names start with one of the given texts.
+fn entries(directory: &Path, prefixes: &[&str]) -> Vec<PathBuf> {
+    let entries = fs::read_dir(directory).into_iter().flatten().flatten();
+    let mut paths: Vec<_> = entries
+        .filter(|entry| {
+            let name = entry.file_name();
+            let name = name.to_string_lossy();
+            prefixes.iter().any(|prefix| name.starts_with(prefix))
+        })
+        .map(|entry| entry.path())
+        .collect();
+    paths.sort();
+    paths
 }
 
 fn variables(path: &Path) -> Result<BTreeMap<String, String>> {
@@ -522,7 +557,8 @@ impl<'a> Replaced<'a> {
     fn replace(&mut self, path: &Path, new: Option<&Path>) -> Result<()> {
         let exists = path.symlink_metadata().is_ok();
         let previous = exists.then(|| {
-            let name = format!("previous-{}", self.files.len());
+            let name = path.file_name().unwrap_or_default().to_string_lossy();
+            let name = format!("{PREVIOUS}{}-{name}", self.files.len());
             self.directory.join(name)
         });
         if let Some(previous) = &previous {

@@ -164,9 +164,14 @@ Un projet peut venir d'une autre personne. AMC lance sans demander tout ce que l
 - `lualatex` : le code Lua d'un document peut écrire hors du projet ;
 - un dossier de sortie hors du projet.
 
-Essais faits avec TeX Live 2023 et Ghostscript 10.02 : `lualatex` a créé un fichier hors du projet. `pdflatex`, `xelatex`, `dvipdfmx`, `xdvipdfmx` et `dvipdf` ne l'ont pas fait, sauf dans le dossier temporaire, que Ghostscript laisse ouvert. Aucun n'a lancé de programme donné par le document.
+Ce n'est pas un bac à sable. Un document compilé par `pdflatex` peut écrire des fichiers avec `\openout`. TeX Live n'accepte que le dossier courant et ses sous-dossiers quand `openout_any` vaut `p`. C'est sa valeur par défaut, et `amc-latex` l'impose sans `--allow-commands`. Deux limites restent :
 
-Les documents ne peuvent remplacer ni la source, ni un autre document, ni un fichier hors du dossier du projet, liens symboliques compris.
+- un sous-dossier qui est un lien symbolique mène ailleurs, et TeX le suit ;
+- les autres distributions, comme MiKTeX, n'ont pas été essayées.
+
+Essais faits avec TeX Live 2023 et Ghostscript 10.02 : `lualatex` a créé un fichier hors du projet. `latex`, `pdflatex` et `xelatex` ne l'ont fait qu'à travers un tel lien, ou avec `openout_any=a`. `dvipdfmx`, `xdvipdfmx` et `dvipdf` ne l'ont fait que dans le dossier temporaire, que Ghostscript laisse ouvert. Aucun n'a lancé de programme donné par le document.
+
+Les documents ne peuvent remplacer ni la source, ni un autre document, ni un fichier de travail de LaTeX, ni un fichier hors du dossier du projet, liens symboliques compris.
 
 ### Comparaison avec AMC
 
@@ -189,7 +194,7 @@ Les deux différences : les accents (voir ci-dessous), et un projet déjà noté
 
 Différences voulues avec AMC :
 
-- les documents et les données ne sont remplacés qu'une fois tout compilé ; AMC supprime les anciens documents dès le début ; si un remplacement échoue, les anciens sont remis en place ;
+- les documents et les données ne sont remplacés qu'une fois tout compilé ; AMC supprime les anciens documents dès le début ; si un remplacement échoue, les anciens sont remis en place ; après un arrêt brutal, la préparation suivante indique le dossier où ils se trouvent ;
 - si des scans ont déjà été lus, la préparation est refusée ; avec `--erase-captures`, les bases sont copiées avant d'être effacées ;
 - les accents des noms de questions et des lettres des cases sont lus en UTF-8 ; dans la base du barème, AMC enregistre `dÃ©jÃ ` pour `déjà` ;
 - la fin d'une question qui n'a pas commencé est ignorée ; AMC ajoute une question sans numéro.
