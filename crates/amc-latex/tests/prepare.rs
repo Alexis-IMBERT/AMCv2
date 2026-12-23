@@ -122,6 +122,52 @@ fn runs_again_for_references() {
 }
 
 #[test]
+fn removes_the_documents_of_the_previous_subject() {
+    let exam = Exam::new("");
+    exam.prepare(&exam.settings()).unwrap();
+    let others = [
+        "DOC-corrige.pdf",
+        "DOC-catalog.pdf",
+        "DOC-indiv-solution.pdf",
+    ];
+    assert!(others.iter().all(|name| exam.path(name).exists()));
+    let mut settings = exam.settings();
+    settings.solution = false;
+    settings.catalog = false;
+    settings.individual_solution = false;
+    exam.prepare(&settings).unwrap();
+    assert!(exam.path("DOC-sujet.pdf").exists());
+    assert!(!others.iter().any(|name| exam.path(name).exists()));
+}
+
+#[test]
+fn stores_the_options_given_by_the_source() {
+    let exam = Exam::new("");
+    let read = || fs::read_to_string(exam.path("options.xml")).unwrap();
+    exam.options("<!-- note --><annote_position>marges</annote_position><pdfform>1</pdfform>");
+    // An error changes nothing.
+    exam.source("error=CorrigeIndivExterne");
+    let before = read();
+    exam.prepare(&exam.settings()).unwrap_err();
+    assert_eq!(read(), before);
+
+    let engine = exam.settings().engine;
+    exam.source(&format!("%%AMC:latex_engine={engine}"));
+    let prepared = exam.prepare(&exam.settings()).unwrap();
+    assert_eq!(prepared.options.len(), 3);
+    let project = exam.project();
+    let options = project.options();
+    assert_eq!(options.text("pdfform"), Some("0"));
+    assert_eq!(options.text("annote_position"), Some("cases"));
+    assert_eq!(options.text("moteur_latex_b"), Some(&*engine.to_string()));
+    assert_eq!(options.text("texsrc"), Some("%PROJET/exam.tex"));
+    let after = read();
+    assert!(after.contains("<!-- note -->"));
+    exam.prepare(&exam.settings()).unwrap();
+    assert_eq!(read(), after);
+}
+
+#[test]
 fn keeps_the_previous_documents_after_an_error() {
     let exam = Exam::new("");
     exam.prepare(&exam.settings()).unwrap();
@@ -205,6 +251,25 @@ fn erases_scans_only_when_asked() {
     assert!(exam.path("cr/other.txt").exists());
     let backups = fs::read_dir(exam.path("data/amcv2-backup")).unwrap();
     assert_eq!(backups.count(), 5);
+}
+
+#[test]
+fn keeps_images_out_of_the_project() {
+    let (exam, other) = (Exam::new(""), tempfile::tempdir().unwrap());
+    exam.prepare(&exam.settings()).unwrap();
+    let db = exam.project().writable(Module::Capture, &[]).unwrap();
+    let sql = "INSERT INTO capture_page (src,student,page) VALUES ('a',1,1)";
+    db.execute(sql, []).unwrap();
+    drop(db);
+    let images = ["page-1.jpg", "zooms"].map(|name| other.path().join(name));
+    fs::write(&images[0], "").unwrap();
+    fs::create_dir(&images[1]).unwrap();
+    exam.options(&format!("<cr>{}</cr>", other.path().display()));
+    let mut settings = exam.settings();
+    settings.erase_captures = true;
+    let prepared = exam.prepare(&settings).unwrap();
+    assert_eq!(prepared.not_removed, images);
+    assert!(images.iter().all(|path| path.exists()));
 }
 
 #[test]

@@ -24,6 +24,11 @@ const PRINTED: i64 = 3;
 /// that they receive.
 const KEPT: &str = ".amcv2-";
 const PREVIOUS: &str = "previous-";
+/// Start of the names of the variables that are options of the project.
+const OPTION: &str = "project:";
+/// Options that the LaTeX package or the top of the source may give. The others
+/// could move the folders of the project, or make it unusable.
+const SOURCE_OPTIONS: [&str; 2] = ["moteur_latex_b", "pdfform"];
 
 /// Choices for the preparation of a project.
 #[derive(Debug, Clone)]
@@ -117,10 +122,12 @@ pub struct Prepared {
     pub layout: Layout,
     /// Names that some systems may change, because of their accents.
     pub unusual_names: Vec<String>,
-    /// Values given by the source. Those that start with `project:` are
-    /// options that AMC adds to the project.
+    /// Values given by the source.
     pub variables: BTreeMap<String, String>,
-    /// Images made from the previous scans that could not be removed.
+    /// Options of the project that the source chooses.
+    pub options: BTreeMap<String, String>,
+    /// Images made from the previous scans that were not removed, as when
+    /// they are not in the project.
     pub not_removed: Vec<PathBuf>,
     /// Folders with the documents that an interrupted preparation was
     /// replacing.
@@ -226,7 +233,7 @@ impl<'a> Builder<'a> {
                 job: settings.job.clone(),
                 build_directory: settings.build_directory.clone(),
                 engine,
-                write_anywhere: settings.allow_commands,
+                trusted: settings.allow_commands,
                 definitions,
                 log,
             },
@@ -317,6 +324,9 @@ pub fn prepare(
     files.insert(Document::Subject, keep(&output, "pdf", "subject.pdf")?);
     let positions = keep(&output, "xy", "subject.xy")?;
     let mut variables = variables(&subject)?;
+    if let Some(engine) = &builder.header.engine {
+        variables.insert(format!("{OPTION}moteur_latex_b"), engine.clone());
+    }
     variables.extend(output.package.map(|v| ("styversion".to_owned(), v)));
 
     if settings.solution {
@@ -348,6 +358,7 @@ pub fn prepare(
         Module::Association,
         Module::Report,
     ];
+    let options = project_options(&variables);
     let mut replaced = Replaced::new(kept.path());
     let result = update(project, Module::Layout, &others, |db| {
         erase(db)?;
@@ -370,6 +381,7 @@ pub fn prepare(
             replaced.replace(path, files.get(document).map(PathBuf::as_path))?;
         }
         replaced.replace(&settings.positions, Some(&positions))?;
+        store_options(project, &options, kept.path(), &mut replaced)?;
         Ok(layout)
     });
     // The files must stay with the data that match them.
@@ -383,10 +395,14 @@ pub fn prepare(
         }
     };
     // The new subject is already stored: this must not be an error.
-    let not_removed = if captured {
-        remove_reports(&project.report_directory())
-    } else {
+    let reports = project.report_directory();
+    let not_removed = if !captured {
         Vec::new()
+    } else if paths::is_inside(project, &reports) {
+        remove_reports(&reports)
+    } else {
+        // These files may belong to something else.
+        report_images(&reports)
     };
     Ok(Prepared {
         documents: files
@@ -396,9 +412,63 @@ pub fn prepare(
         layout,
         unusual_names,
         variables,
+        options,
         not_removed,
         interrupted,
     })
+}
+
+/// Options that the source gives to the project, chosen as AMC does.
+fn project_options(variables: &BTreeMap<String, String>) -> BTreeMap<String, String> {
+    let is_set = |name: &str| {
+        let value = variables.get(name).map_or("", String::as_str);
+        !matches!(value, "" | "0")
+    };
+    // Where to write the scores of the questions on the corrected sheets.
+    let position = if is_set("scorezones") {
+        "zones"
+    } else if is_set("ensemble") {
+        "cases"
+    } else {
+        "marges"
+    };
+    variables
+        .iter()
+        .filter_map(|(name, value)| Some((name.strip_prefix(OPTION)?, value.as_str())))
+        .filter(|(name, _)| SOURCE_OPTIONS.contains(name))
+        .chain([("annote_position", position)])
+        .map(|(name, value)| (name.to_owned(), value.to_owned()))
+        .collect()
+}
+
+/// Changes the options of the project, only if some values are different.
+fn store_options(
+    project: &Project,
+    options: &BTreeMap<String, String>,
+    directory: &Path,
+    replaced: &mut Replaced,
+) -> Result<()> {
+    let changed: Vec<_> = options
+        .iter()
+        .filter(|(name, value)| project.options().text(name) != Some(value))
+        .map(|(name, value)| (name.as_str(), value.as_str()))
+        .collect();
+    if changed.is_empty() {
+        return Ok(());
+    }
+    let path = project.options_path();
+    // The file may have changed since the project was opened.
+    let content = fs::read_to_string(&path).map_err(|source| Error::Read {
+        path: path.clone(),
+        source,
+    })?;
+    let edited = Options::edit(&content, &changed).map_err(|source| {
+        let path = path.clone();
+        Error::Project(amc_project::Error::Xml { path, source })
+    })?;
+    let new = directory.join("options.xml");
+    fs::write(&new, edited).map_err(Error::write(&new))?;
+    replaced.overwrite(&path, &new)
 }
 
 /// Reads again the questions and the strategies of the source, which may
@@ -478,17 +548,25 @@ fn erase(db: &Transaction) -> Result<()> {
 /// Removes the images made from the previous scans, not the scans. Returns
 /// those that are still there.
 fn remove_reports(directory: &Path) -> Vec<PathBuf> {
-    let zooms = directory.join("zooms");
-    let mut left = Vec::new();
-    if fs::remove_dir_all(&zooms).is_err() && zooms.symlink_metadata().is_ok() {
-        left.push(zooms);
-    }
-    for path in entries(directory, &["name-", "page-"]) {
-        if remove(&path).is_err() {
-            left.push(path);
-        }
-    }
+    let mut left = report_images(directory);
+    left.retain(|path| {
+        let removed = if path.ends_with("zooms") {
+            fs::remove_dir_all(path).is_ok()
+        } else {
+            remove(path).is_ok()
+        };
+        !removed
+    });
     left
+}
+
+fn report_images(directory: &Path) -> Vec<PathBuf> {
+    let mut paths = entries(directory, &["name-", "page-"]);
+    let zooms = directory.join("zooms");
+    if zooms.symlink_metadata().is_ok() {
+        paths.push(zooms);
+    }
+    paths
 }
 
 /// Finds the previous documents left by a preparation that was stopped.
@@ -568,6 +646,16 @@ impl<'a> Replaced<'a> {
         new.map_or(Ok(()), |new| move_file(new, path))
     }
 
+    /// Replaces a file that must exist at any time.
+    fn overwrite(&mut self, path: &Path, new: &Path) -> Result<()> {
+        let previous = self
+            .directory
+            .join(format!("{PREVIOUS}{}", self.files.len()));
+        fs::copy(path, &previous).map_err(Error::write(&previous))?;
+        self.files.push((path.to_owned(), Some(previous)));
+        move_file(new, path)
+    }
+
     /// Puts the previous files back.
     fn undo(self) -> Result<()> {
         for (path, previous) in self.files.into_iter().rev() {
@@ -593,6 +681,32 @@ fn move_file(from: &Path, to: &Path) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn accepts_only_some_options_from_the_source() {
+        let names = [
+            "pdfform",
+            "moteur_latex_b",
+            "data",
+            "cr",
+            "texsrc",
+            "filter",
+        ];
+        let mut variables: BTreeMap<_, _> = names
+            .iter()
+            .map(|name| (format!("{OPTION}{name}"), "1".to_owned()))
+            .collect();
+        variables.insert("ensemble".to_owned(), "1".to_owned());
+        variables.insert("scorezones".to_owned(), "0".to_owned());
+        let options = project_options(&variables);
+        let options: Vec<_> = options.iter().map(|(n, v)| (&**n, &**v)).collect();
+        let expected = [
+            ("annote_position", "cases"),
+            ("moteur_latex_b", "1"),
+            ("pdfform", "1"),
+        ];
+        assert_eq!(options, expected);
+    }
 
     #[test]
     fn puts_files_back() {

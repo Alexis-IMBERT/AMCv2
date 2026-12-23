@@ -153,6 +153,9 @@ Pendant la compilation, l'extension LaTeX `automultiplechoice` écrit deux fichi
 - LaTeX est relancé une fois si les références l'exigent. `latexmk` et les fichiers DVI sont acceptés.
 - Les options en tête de la source (`%%AMC:latex_engine=…`, `preprocess_command`) sont suivies.
 
+- Les documents qui ne sont pas demandés sont supprimés : ils ne correspondraient plus au nouveau sujet.
+- Comme l'interface d'AMC, `amcv2 prepare` écrit dans `options.xml` les options que la source choisit : formulaire PDF, moteur LaTeX, place des notes sur les copies corrigées. Le reste du fichier ne change pas. Les autres options demandées par la source sont ignorées, alors qu'AMC les accepte toutes : elles pourraient déplacer les dossiers du projet.
+
 Les sources AMC-TXT ne sont pas encore lues.
 
 ### Sécurité
@@ -164,12 +167,14 @@ Un projet peut venir d'une autre personne. AMC lance sans demander tout ce que l
 - `lualatex` : le code Lua d'un document peut écrire hors du projet ;
 - un dossier de sortie hors du projet.
 
-Ce n'est pas un bac à sable. Un document compilé par `pdflatex` peut écrire des fichiers avec `\openout`. TeX Live n'accepte que le dossier courant et ses sous-dossiers quand `openout_any` vaut `p`. C'est sa valeur par défaut, et `amc-latex` l'impose sans `--allow-commands`. Deux limites restent :
+Ce n'est pas un bac à sable. Un document compilé par `pdflatex` peut écrire des fichiers avec `\openout`. TeX Live n'accepte que le dossier courant et ses sous-dossiers quand `openout_any` vaut `p`. C'est sa valeur par défaut, et `amc-latex` l'impose sans `--allow-commands`. De même, si `shell_escape` permet tous les programmes sur la machine, il est ramené à la courte liste de TeX Live. Deux limites restent :
 
 - un sous-dossier qui est un lien symbolique mène ailleurs, et TeX le suit ;
 - les autres distributions, comme MiKTeX, n'ont pas été essayées.
 
 Essais faits avec TeX Live 2023 et Ghostscript 10.02 : `lualatex` a créé un fichier hors du projet. `latex`, `pdflatex` et `xelatex` ne l'ont fait qu'à travers un tel lien, ou avec `openout_any=a`. `dvipdfmx`, `xdvipdfmx` et `dvipdf` ne l'ont fait que dans le dossier temporaire, que Ghostscript laisse ouvert. Aucun n'a lancé de programme donné par le document.
+
+Les images tirées des scans précédents ne sont supprimées que dans le dossier du projet.
 
 Les documents ne peuvent remplacer ni la source, ni un autre document, ni un fichier de travail de LaTeX, ni un fichier hors du dossier du projet, liens symboliques compris.
 
@@ -222,5 +227,5 @@ Ordre proposé, chaque point étant comparé à AMC :
 1. `amc-project` : ouvrir les projets des tests `upgrade` et `mult-copies-upgrade`.
 2. `amc-scoring` : tests `scoring`, `scoringenv`, puis notes complètes.
 3. `amc-omr` : tous les scans des tests, avec mesures de vitesse, puis l'import des PDF et des formulaires. Fait.
-4. `amc-latex` et `amc-txt`. `amc-latex` est fait, sauf les options que la source ajoute au projet.
+4. `amc-latex` et `amc-txt`. `amc-latex` est fait.
 5. `amc-report`.
