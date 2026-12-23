@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project>
+  <assoc_code>number</assoc_code>
+  <data>data</data>
+  <encodage_liste>UTF-8</encodage_liste>
+  <export_csv_columns>student.copy,student.key,student.name,group</export_csv_columns>
+  <export_csv_separateur>;</export_csv_separateur>
+  <export_include_abs>1</export_include_abs>
+  <liste_key>id</liste_key>
+  <listeetudiants>%PROJET/students.csv</listeetudiants>
+</project>

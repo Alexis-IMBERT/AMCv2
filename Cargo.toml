@@ -10,14 +10,18 @@ license = "GPL-3.0-or-later"
 repository = "https://github.com/Alexis-IMBERT/AMCv2"
 
 [workspace.dependencies]
+amc-association = { path = "crates/amc-association" }
 amc-latex = { path = "crates/amc-latex" }
 amc-omr = { path = "crates/amc-omr" }
 amc-project = { path = "crates/amc-project" }
+amc-report = { path = "crates/amc-report" }
 amc-scoring = { path = "crates/amc-scoring" }
 amc-txt = { path = "crates/amc-txt" }
 clap = { version = "4.6", features = ["derive"] }
+encoding_rs = "0.8.44"
 fax = "0.2.7"
 hayro = "0.10"
+icu_collator = "2.4"
 image = { version = "0.25.10", default-features = false, features = ["bmp", "gif", "jpeg", "png", "pnm", "tiff", "webp"] }
 rayon = "1.12"
 regex = "1"

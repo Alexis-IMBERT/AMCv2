@@ -16,3 +16,4 @@ mod value;
 pub use error::{Error, Result, Unsupported, Warning};
 pub use marking::{Report, mark};
 pub use settings::{Rounding, Settings};
+pub use value::Value;

@@ -190,6 +190,9 @@ fn read_pages(options: &Values) -> Option<(String, String)> {
 }
 
 /// Year of the LaTeX package `bidi`, whose names changed in 2011.
+///
+/// `kpsewhich` is part of LaTeX and the project chooses neither this program
+/// nor its arguments: it runs even for a project that is not trusted.
 fn bidi_year() -> Option<u32> {
     let output = Command::new("kpsewhich")
         .arg("bidi.sty")

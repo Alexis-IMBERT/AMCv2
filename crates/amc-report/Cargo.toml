@@ -1,0 +1,26 @@
+[package]
+name = "amc-report"
+description = "Marks and annotated sheets for the students and the teachers"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+amc-association.workspace = true
+amc-project.workspace = true
+amc-scoring.workspace = true
+encoding_rs.workspace = true
+icu_collator.workspace = true
+rusqlite.workspace = true
+serde.workspace = true
+tempfile.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true
+
+[lints]
+workspace = true

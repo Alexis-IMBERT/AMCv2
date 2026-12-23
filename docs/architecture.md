@@ -34,7 +34,8 @@ flowchart LR
 | `amc-source` | interface des langages et format commun | aucun équivalent direct |
 | `amc-latex`, `amc-txt` | compilation LaTeX, lecture des fichiers `.xy` et `.amc`, conversion AMC-TXT | `AMC-prepare`, `AMC-meptex`, `Filter` |
 | `amc-omr` | import des scans, repérage, mesure des cases | `AMC-getimages`, `AMC-analyse`, `AMC-detect` |
-| `amc-scoring` | barèmes, formules, thèmes, association | `Scoring`, `ScoringEnv`, `Topics` |
+| `amc-scoring` | barèmes, formules, thèmes | `Scoring`, `ScoringEnv`, `Topics` |
+| `amc-association` | liste d'étudiants, association des copies | `NamesFile`, `AMC-association` |
 | `amc-report` | annotation, ODS, CSV, courriel, impression | `Annotate`, `Export`, `AMC-mailing`, `AMC-imprime` |
 | `amc-cli`, `app` | ligne de commande et application | `auto-multiple-choice`, `Gui` |
 
@@ -183,6 +184,8 @@ Un projet peut venir d'une autre personne. AMC lance sans demander tout ce que l
 - `lualatex` : le code Lua d'un document peut écrire hors du projet ;
 - un dossier de sortie hors du projet.
 
+`kpsewhich`, qui vient avec LaTeX, est lancé dans tous les cas : AMCv2 choisit ce programme et ses arguments, pas le projet.
+
 Ce n'est pas un bac à sable. Un document compilé par `pdflatex` peut écrire des fichiers avec `\openout`. TeX Live n'accepte que le dossier courant et ses sous-dossiers quand `openout_any` vaut `p`. C'est sa valeur par défaut, et `amc-latex` l'impose sans `--allow-commands`. De même, si `shell_escape` permet tous les programmes sur la machine, il est ramené à la courte liste de TeX Live. Deux limites restent :
 
 - un sous-dossier qui est un lien symbolique mène ailleurs, et TeX le suit ;
@@ -222,23 +225,55 @@ Différences voulues avec AMC :
 - les accents des noms de questions et des lettres des cases sont lus en UTF-8 ; dans la base du barème, AMC enregistre `dÃ©jÃ ` pour `déjà` ;
 - la fin d'une question qui n'a pas commencé est ignorée ; AMC ajoute une question sans numéro.
 
-## 7. Traductions
+## 7. Association et export des notes
+
+```sh
+amcv2 students PROJET                          # liste des étudiants, colonnes qui peuvent les identifier
+amcv2 associate PROJET                         # association automatique, d'après les codes lus
+amcv2 associations PROJET                      # étudiant de chaque copie
+amcv2 set-association PROJET 12 --student 0042 # choix à la main
+amcv2 export PROJET                            # notes en CSV, dans le dossier `exports`
+```
+
+Les réglages sont ceux du projet. `--list`, `--key` et `--code` en donnent d'autres pour une commande, sans les enregistrer.
+
+Comparaison avec AMC sur 6 000 projets tirés au hasard (listes, codes, notes, cases, réglages), avec des noms en français :
+
+| Opération | Projets comparés | Identiques |
+|---|---|---|
+| Association automatique | 5 840 | 5 839 |
+| Export CSV, octet par octet | 5 315 | 5 315 |
+
+AMCv2 refuse les 160 autres listes, qui sont mal formées ou vides. L'unique association différente vient d'un identifiant vide dans la liste. Les 524 projets dont la liste contient un identifiant vide n'ont pas été comptés pour l'export. Pour 621 autres, où des identifiants manquent ou sont en double, les lignes des étudiants absents ne sont pas comparées (voir ci-dessous). L'association à la main donne aussi le même résultat qu'AMC après chacun des 150 choix essayés.
+
+Différences voulues avec AMC :
+
+- une liste mal formée (guillemet jamais fermé, par exemple) est refusée, avec le numéro de la ligne ; `AMC-association-auto` s'arrête à cette ligne et ignore les étudiants suivants, sans le dire ;
+- une liste annoncée en UTF-8 qui ne l'est pas est lue comme un fichier de Windows ; AMC remplace les accents par des codes ;
+- un étudiant sans identifiant n'est associé à aucune copie ;
+- un étudiant absent garde son nom dans l'export, même si son identifiant est vide ou en double ; AMC écrit une ligne vide ;
+- si des copies ont été associées à la main avec une autre colonne de la liste, l'association est refusée ; `AMC-association-auto` efface ces choix ;
+- les noms sont triés de la même façon sur tous les systèmes, comme AMC le fait sous Linux en français : les accents, les espaces et la ponctuation ne servent qu'à départager.
+
+Les thèmes (`topics.yml`) ne sont pas encore exportés. Le résultat de la commande le signale.
+
+## 8. Traductions
 
 - Application : fichiers Fluent, un dossier par langue. L'anglais est la langue de repli.
 - Les traductions d'AMC (dix fichiers `.po`) pourront être réutilisées après la V1.
 - Un contrôle automatique signalera les clés manquantes en français ou en anglais.
 
-## 8. Site
+## 9. Site
 
 GitHub Pages est disponible, car le dépôt est public. Proposition **à valider** : un dossier `site/` avec Astro Starlight, qui gère nativement plusieurs langues, publié par GitHub Actions. Contenu initial, en français et en anglais : présentation, téléchargement, prise en main, passage depuis AMC. La mise en ligne attendra une première version utilisable.
 
-## 9. Maintenance et versions
+## 10. Maintenance et versions
 
 - **Dependabot** suit GitHub Actions et Cargo. npm sera ajouté avec l'application.
 - **release-please** prépare une pull request de version à partir des commits, avec une version unique pour tous les composants.
 - **Installateurs** : une compilation par système à chaque version. La signature pour macOS et Windows reste à décider ; sans elle, ces systèmes affichent un avertissement.
 
-## 10. Suite : étape 2
+## 11. Suite : étape 2
 
 Ordre proposé, chaque point étant comparé à AMC :
 
@@ -246,4 +281,5 @@ Ordre proposé, chaque point étant comparé à AMC :
 2. `amc-scoring` : tests `scoring`, `scoringenv`, puis notes complètes.
 3. `amc-omr` : tous les scans des tests, avec mesures de vitesse, puis l'import des PDF et des formulaires. Fait.
 4. `amc-latex` et `amc-txt`. Fait.
-5. `amc-report`.
+5. `amc-association`. Fait.
+6. `amc-report` : export CSV fait ; restent l'export ODS, l'annotation, l'envoi par courriel et l'impression.

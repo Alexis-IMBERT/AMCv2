@@ -28,6 +28,8 @@ cargo run -- upgrade /chemin/vers/un/projet-amc  # met ses bases à niveau, apr�
 cargo run -- mark /chemin/vers/un/projet-amc     # calcule les notes, avec les réglages du projet
 cargo run -- import /chemin/vers/un/projet-amc copies.pdf  # lit des scans ou des formulaires (PDF, TIFF, images)
 cargo run -- capture /chemin/vers/un/projet-amc copies/*.png  # lit des scans sur place, une page par fichier
+cargo run -- associate /chemin/vers/un/projet-amc  # associe les copies aux étudiants
+cargo run -- export /chemin/vers/un/projet-amc   # écrit les notes en CSV
 cargo run -- diagnose /chemin/vers/un/projet-amc page.png resultat.png  # dessine ce qui est reconnu
 ```
 
