@@ -5,7 +5,7 @@ mod formula;
 mod results;
 mod yaml;
 
-use std::{collections::HashMap, path::PathBuf};
+use std::collections::HashMap;
 
 use amc_project::{Module, Project};
 use amc_scoring::Value;
@@ -25,8 +25,18 @@ pub struct Topics {
     preferences: Preferences,
     /// What is wrong in the files.
     pub problems: Vec<String>,
+    pub version: Version,
     scoring: Connection,
     layout: Connection,
+}
+
+/// Tells whether the files of the topics changed.
+#[derive(Clone)]
+pub struct Version {
+    /// When those that are there were modified: 0 without topics. This does not
+    /// tell that a file was removed.
+    pub time: i64,
+    pub fingerprint: Vec<u8>,
 }
 
 pub struct Topic {
@@ -144,6 +154,10 @@ impl Pattern {
         Ok(Self(expressions))
     }
 
+    fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+
     fn matches(&self, name: &str) -> bool {
         self.0.iter().any(|expression| expression.is_match(name))
     }
@@ -199,14 +213,7 @@ impl Topics {
     pub fn read(project: &Project) -> Result<Self> {
         let scoring = project.current(Module::Scoring)?;
         let layout = project.current(Module::Layout)?;
-        let mut loader = Loader::default();
-        let file = project.directory().join(FILE);
-        let node = if file.is_file() {
-            loader.load(&file)
-        } else {
-            Node::Null
-        };
-        let mut problems = loader.problems;
+        let (node, mut problems, version) = load(project);
         let questions = match node {
             Node::Null => Vec::new(),
             _ => Exam::read(project, &scoring, false)?.questions,
@@ -217,6 +224,7 @@ impl Topics {
             all,
             preferences,
             problems,
+            version,
             scoring,
             layout,
         })
@@ -255,17 +263,26 @@ impl Topics {
     }
 }
 
-/// When the topics of a project last changed.
-pub fn last_change(project: &Project) -> i64 {
-    let file = project.directory().join(FILE);
-    if !file.is_file() {
-        return 0;
-    }
+/// Version of the topics that a project has now.
+pub fn version(project: &Project) -> Version {
+    load(project).2
+}
+
+/// Reads the files, with their problems.
+fn load(project: &Project) -> (Node, Vec<String>, Version) {
     let mut loader = Loader::default();
-    loader.load(&file);
-    let files: Vec<PathBuf> = loader.files;
-    let times = files.iter().map(|file| files::seconds(file));
-    times.max().unwrap_or(0)
+    let file = project.directory().join(FILE);
+    let node = if file.is_file() {
+        loader.load(&file)
+    } else {
+        Node::Null
+    };
+    let times = loader.files.iter().map(|file| files::seconds(file));
+    let version = Version {
+        time: times.max().unwrap_or(0),
+        fingerprint: loader.fingerprint(),
+    };
+    (node, loader.problems, version)
 }
 
 fn interpret(
@@ -297,18 +314,45 @@ fn interpret(
     };
     for (index, topic) in list.iter().enumerate() {
         let mut found = Vec::new();
-        let topic = with_configurations(topic, node, &mut found);
+        let completed = with_configurations(topic, node, &mut found);
+        let (topic, failure) = match completed {
+            Ok(completed) => (completed, None),
+            Err(reason) => (topic.clone(), Some(reason)),
+        };
         let id = topic.get("id").and_then(Node::text);
         let id = id.filter(|id| !id.is_empty());
         let id = id.unwrap_or_else(|| format!("_topic{}", index + 1));
         let owner = format!("topic {id}");
         problems.extend(found.iter().map(|problem| format!("{owner}: {problem}")));
-        match Topic::read(&topic, id, questions, problems) {
+        let topic = match failure {
+            None => Topic::read(&topic, id, questions, problems),
+            Some(reason) => Err(reason),
+        };
+        match topic {
             Ok(topic) => topics.push(topic),
             Err(reason) => problems.push(format!("{owner} is left out: {reason}")),
         }
     }
+    check_subtopics(&topics, problems);
     (topics, preferences)
+}
+
+/// Only the topics that come first can be the subtopics of another one.
+fn check_subtopics(topics: &[Topic], problems: &mut Vec<String>) {
+    for (index, topic) in topics.iter().enumerate() {
+        let is_subtopic = |other: &&Topic| topic.subtopics.matches(&other.id);
+        let late: Vec<_> = topics[index + 1..].iter().filter(is_subtopic).collect();
+        let owner = format!("topic {}", topic.id);
+        if !late.is_empty() {
+            let names: Vec<_> = late.iter().map(|other| other.id.as_str()).collect();
+            let names = names.join(", ");
+            problems.push(format!(
+                "{owner}: these subtopics are ignored, because they come after it: {names}"
+            ));
+        } else if !topic.subtopics.is_empty() && !topics[..index].iter().any(|t| is_subtopic(&t)) {
+            problems.push(format!("{owner}: its subtopics are not found"));
+        }
+    }
 }
 
 impl Preferences {
@@ -698,15 +742,22 @@ mod tests {
             topic(&[("id", "a"), ("aggregate", "mean")]),
             topic(&[("id", "b"), ("color", "reddish"), ("other", "1")]),
             topic(&[("conf", "missing")]),
+            topic(&[("id", "c"), ("subtopics", "?")]),
+            topic(&[("id", "d"), ("subtopics", "e*")]),
+            topic(&[("id", "e1")]),
+            topic(&[("id", "f"), ("subtopics", "x")]),
         ]);
         let (topics, _) = interpret(&node, &[], &mut problems);
         let ids: Vec<_> = topics.iter().map(|topic| topic.id.as_str()).collect();
-        assert_eq!(ids, ["b", "_topic3"]);
+        assert_eq!(ids, ["b", "_topic3", "c", "d", "e1", "f"]);
         let expected = [
             "topic a is left out: unknown aggregate \"mean\"",
             "topic b: \"other\" is unknown",
             "topic b: invalid value for \"color\"",
             "topic _topic3: configuration \"missing\" is unknown",
+            "topic c: these subtopics are ignored, because they come after it: d, f",
+            "topic d: these subtopics are ignored, because they come after it: e1",
+            "topic f: its subtopics are not found",
         ];
         assert_eq!(problems, expected);
     }

@@ -9,23 +9,26 @@ use std::{
 use amc_project::{Module, Project};
 use rusqlite::{Connection, OptionalExtension, params};
 
-use super::{Sheet, State};
-use crate::{Result, topics};
+use super::{Sheet, State, versions::Versions};
+use crate::{Result, topics::Version};
 
 /// Type of the annotated sheets among the reports.
 pub const ANNOTATED: i64 = 1;
 
 pub struct Files<'a> {
+    project: &'a Project,
     directory: &'a Path,
     db: Connection,
     /// Name and time of the file of each sheet.
     registered: HashMap<(i64, i64), (String, i64)>,
     /// See [`source_change`].
     changed: i64,
+    topics: Versions,
 }
 
 impl<'a> Files<'a> {
-    pub fn open(project: &Project, directory: &'a Path) -> Result<Self> {
+    /// The sheets are annotated with this version of the topics.
+    pub fn open(project: &'a Project, directory: &'a Path, topics: Version) -> Result<Self> {
         project.create(Module::Report)?;
         let db = project.writable(Module::Report, &[])?;
         let registered = db
@@ -38,10 +41,12 @@ impl<'a> Files<'a> {
             .collect::<rusqlite::Result<_>>()?;
         let changed = source_change(project)?;
         Ok(Self {
+            project,
             directory,
             db,
             registered,
             changed,
+            topics: Versions::read(project, topics)?,
         })
     }
 
@@ -81,7 +86,8 @@ impl<'a> Files<'a> {
     pub fn is_recent(&self, sheet: (i64, i64), name: &str, list: Option<&Path>) -> bool {
         let changed = self.changed.max(list.map_or(0, seconds));
         let registered = self.registered.get(&sheet);
-        self.is_there(sheet, name) && registered.is_some_and(|(_, time)| *time > changed)
+        let recent = |time| time > changed && !self.topics.changed(sheet, time);
+        self.is_there(sheet, name) && registered.is_some_and(|(_, time)| recent(*time))
     }
 
     /// Forgets the files that will be replaced by those of other sheets. This
@@ -110,12 +116,13 @@ impl<'a> Files<'a> {
     pub fn store(mut self, sheets: &[Sheet]) -> Result<Vec<PathBuf>> {
         let time = SystemTime::now().duration_since(UNIX_EPOCH);
         let time = time.map_or(0, |time| time.as_secs() as i64);
+        let written = sheets.iter().filter(|sheet| sheet.state == State::Written);
+        // If the files are not registered after that, this time is not theirs.
+        let keys: Vec<_> = written.clone().map(|s| (s.student, s.copy)).collect();
+        self.topics.store(self.project, &keys, time)?;
         let db = self.db.transaction()?;
         let mut former = HashSet::new();
-        for sheet in sheets {
-            if sheet.state != State::Written {
-                continue;
-            }
+        for sheet in written {
             let (name, key) = (sheet.name(), (sheet.student, sheet.copy));
             // This also forgets that the former file was sent by email.
             db.execute(
@@ -144,8 +151,8 @@ pub fn directory(project: &Project) -> PathBuf {
     project.report_directory().join("corrections").join("pdf")
 }
 
-/// When the marks, the associations, the subject, the options or the topics last
-/// changed.
+/// When the marks, the associations, the subject or the options last changed.
+/// See [`Versions`] for the topics.
 ///
 /// AMC does not store the time of the associations made by hand. That of the
 /// file can only be too recent, and the sheets are then annotated again.
@@ -161,13 +168,11 @@ pub fn source_change(project: &Project) -> Result<i64> {
         .optional()?;
     let associations = seconds(&project.database_path(Module::Association));
     let options = seconds(&project.options_path());
-    let topics = topics::last_change(project);
     Ok(changed
         .flatten()
         .unwrap_or(0)
         .max(associations)
-        .max(options)
-        .max(topics))
+        .max(options))
 }
 
 /// When a file was modified.
