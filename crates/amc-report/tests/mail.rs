@@ -12,8 +12,8 @@ use std::{
 use amc_association::{Target, set_association};
 use amc_project::{Module, Project};
 use amc_report::{
-    Error, Language, Mail, MailState, Mailing, Mails, NotSentReason, Security, Server, Settings,
-    Smtp, mails, send,
+    Error, Language, Mail, MailKind, MailState, Mailing, Mails, NotSentReason, Security, Server,
+    Settings, Smtp, mails, send,
 };
 use rusqlite::Connection;
 use tempfile::TempDir;
@@ -94,7 +94,7 @@ impl Exam {
         for name in ["options.xml", "students.csv", "data/association.sqlite"] {
             touch(&path(name), 1000);
         }
-        let mut mailing = Mailing::from_project(&project, Language::English);
+        let mut mailing = Mailing::from_project(&project, MailKind::Annotated, Language::English);
         mailing.sender = "Prof <prof@example.org>".into();
         Self {
             settings: Settings::from_project(&project).unwrap(),
@@ -293,16 +293,21 @@ fn leaves_out_the_sheets_annotated_before_a_change() {
 #[test]
 fn stops_if_the_sheets_are_annotated_again() {
     let exam = Exam::new();
+    let change = |_: &Mail| {
+        let change = "UPDATE report_student SET timestamp=3000 WHERE student=1";
+        exam.report().execute(change, []).unwrap();
+    };
+    let (server, received) = server("nobody", usize::MAX);
     let mails = exam.mails();
-    let change = "UPDATE report_student SET timestamp=3000,mail_status=0";
-    exam.report().execute(change, []).unwrap();
-    let (server, _) = server("nobody", usize::MAX);
-    let result = send(&exam.project, &exam.mailing, &server, mails, |_| {}).unwrap();
+    let result = send(&exam.project, &exam.mailing, &server, mails, change).unwrap();
     assert!(result.stopped.is_some());
+    // The first email was sent before the change, and the other one was not.
     assert_eq!(result.mails[0].state, MailState::Sent);
     assert_eq!(result.mails[1].state, MailState::Ready);
-    // The new files were not sent.
-    assert_eq!(exam.statuses(), [0; 6]);
+    assert_eq!(exam.statuses(), [0, 1, 0, 0, 1, 0]);
+    let received = received.lock().unwrap();
+    let sent = received.iter().filter(|line| line.starts_with("MAIL"));
+    assert_eq!(sent.count(), 1);
 }
 
 #[test]
@@ -411,7 +416,7 @@ fn has_default_texts() {
     let directory = tempfile::tempdir().unwrap();
     fs::write(directory.path().join("options.xml"), "<project/>").unwrap();
     let project = Project::open(directory.path()).unwrap();
-    let mailing = Mailing::from_project(&project, Language::French);
+    let mailing = Mailing::from_project(&project, MailKind::Annotated, Language::French);
     assert_eq!(mailing.subject, "Résultat de l'examen");
     assert!(!mailing.html && !mailing.again && !mailing.outdated);
     assert_eq!(mailing.delay, Duration::ZERO);

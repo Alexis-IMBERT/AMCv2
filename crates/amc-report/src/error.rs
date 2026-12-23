@@ -25,6 +25,8 @@ pub enum Error {
     NoLayout,
     #[error("no font is installed for the texts")]
     NoFont,
+    #[error("the subject does not say which student receives each sheet")]
+    NoReceivers,
     #[error("no email address in the list of students")]
     NoAddresses,
     #[error("invalid email address: {0:?}")]
@@ -37,6 +39,18 @@ pub enum Error {
     VisiblePassword,
     #[error("cannot send the email: {0}")]
     Mail(String),
+    #[error("cannot print with {program}: {reason}")]
+    Print { program: String, reason: String },
+    #[error("the command must be a program with the file to print as %f: {0:?}")]
+    InvalidCommand(String),
+    #[error("sheet {0} is not in the subject")]
+    UnknownSheet(i64),
+    #[error(
+        "{0} exists and is not a printed sheet of this project: choose another folder, or replace it"
+    )]
+    OtherFile(PathBuf),
+    #[error("{0} does not have all the sheets: prepare the subject again")]
+    OtherSubject(PathBuf),
     #[error("no sheet was scanned")]
     NoSheets,
     #[error("there are no marks: compute them first")]

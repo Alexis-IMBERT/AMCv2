@@ -1,5 +1,5 @@
 //! What is made from the marks of a project: CSV, ODS and PDF exports,
-//! annotated sheets and their emails.
+//! annotated sheets and their emails. Also prints the subject.
 
 mod annotate;
 mod csv;
@@ -9,6 +9,7 @@ mod mail;
 mod marks;
 mod ods;
 mod output;
+mod print;
 mod questions;
 mod settings;
 mod spreadsheet;
@@ -21,10 +22,15 @@ pub use csv::export_csv;
 pub use error::{Error, Result};
 pub use list::export_list;
 pub use mail::{
-    Mail, MailState, Mailing, Mails, NotSent, NotSentReason, Security, Server, Smtp, mails, send,
+    Mail, MailKind, MailState, Mailing, Mails, NotSent, NotSentReason, Security, Server, Smtp,
+    mails, send,
 };
 pub use ods::export_ods;
 pub use output::Report;
+pub use print::{
+    AnswerSheet, Destination, Printed, PrintedSheet, Printer, PrinterOption, Printing, Stopped,
+    print, printers,
+};
 pub use settings::{
     Csv, Flow, Format, GroupTotal, Language, List, Ods, Order, Paper, Settings, Ticked,
 };
