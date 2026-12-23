@@ -510,3 +510,77 @@ fn uses_the_preferences_but_not_the_server_of_a_project() {
     );
     assert_eq!(mailing.delay, Duration::from_millis(1500));
 }
+
+#[test]
+fn sends_the_sheets_of_all_the_subjects() {
+    let exam = Exam::new();
+    let path = |name: &str| exam.directory.path().join(name);
+    let kept = path("versions/1");
+    fs::create_dir_all(kept.join("data")).unwrap();
+    fs::create_dir_all(kept.join("cr/corrections/pdf")).unwrap();
+    fs::copy(path("options.xml"), kept.join("options.xml")).unwrap();
+    fs::copy(
+        path("cr/corrections/pdf/1.pdf"),
+        kept.join("cr/corrections/pdf/1.pdf"),
+    )
+    .unwrap();
+    for module in Module::ALL {
+        let database = kept.join(format!("data/{module}.sqlite"));
+        exam.project.copy_database(module, &database).unwrap();
+        for (database, sheet, other) in [
+            (database, "WHERE student<>1", "SET student=11"),
+            (
+                exam.project.database_path(module),
+                "WHERE student<>5",
+                "SET student=5",
+            ),
+        ] {
+            let db = Connection::open(database).unwrap();
+            let tables = match module {
+                Module::Capture => {
+                    let sql = "INSERT INTO capture_page (student,page,copy) VALUES (0,1,0)";
+                    db.execute(sql, []).unwrap();
+                    db.execute("UPDATE capture_page SET student=5", []).unwrap();
+                    db.execute(&format!("UPDATE capture_page {other}"), [])
+                        .unwrap();
+                    continue;
+                }
+                Module::Scoring => "scoring_mark",
+                Module::Association => "association_association",
+                Module::Report => "report_student",
+                Module::Layout => continue,
+            };
+            db.execute(&format!("DELETE FROM {tables} {sheet}"), [])
+                .unwrap();
+            db.execute(&format!("UPDATE {tables} {other}"), []).unwrap();
+        }
+    }
+    for folder in [exam.directory.path(), &kept] {
+        touch(&folder.join("options.xml"), 1000);
+        touch(&folder.join("data/association.sqlite"), 1000);
+    }
+
+    let (server, received) = server("nobody", usize::MAX);
+    let sent = exam.send(&server).unwrap();
+    assert_eq!(sheets(&sent.mails), [11, 5]);
+    assert!(sent.mails.iter().all(|mail| mail.state == MailState::Sent));
+    assert!(sent.mails[0].file.starts_with(&kept));
+    assert!(
+        received
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|text| text.contains("zoe@example.org"))
+    );
+    // Each subject knows what was sent.
+    let version = Project::open(&kept).unwrap();
+    for project in [&version, &exam.project] {
+        let db = Connection::open(project.database_path(Module::Report)).unwrap();
+        let sql = "SELECT mail_status FROM report_student";
+        assert_eq!(
+            db.query_row(sql, [], |row| row.get::<_, i64>(0)).unwrap(),
+            1
+        );
+    }
+    assert!(exam.mails().mails.is_empty());
+}

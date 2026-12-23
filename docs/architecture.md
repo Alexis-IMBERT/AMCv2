@@ -237,14 +237,14 @@ Avec AMC, un nouveau sujet remplace les positions et le barème du premier : ses
 
 `amcv2 import` lit le numéro de chaque page et range la page, ou le formulaire, avec son sujet : même commande pour des copies mélangées. Si AMC a refait un sujet entre-temps, deux sujets peuvent avoir le même code ; ces pages ne sont alors pas lues, et le problème est signalé. `amcv2 capture`, sans copie des fichiers, ne lit que le sujet actuel.
 
-La suite se fait dans le projet principal, pour toutes les copies à la fois. `mark`, `associate`, `associations`, `pages`, `boxes`, `tick`, `set-association` et `annotate`, comme l'application, traitent chaque copie avec son sujet, mais avec les réglages (seuils, note maximale, liste des étudiants) du projet principal. Un étudiant n'a qu'une copie, tous sujets confondus, sauf avec `--several-sheets`. Seule la copie du professeur, qui donne les bonnes réponses, est propre à chaque sujet.
+La suite se fait dans le projet principal, pour toutes les copies à la fois. `mark`, `associate`, `associations`, `pages`, `boxes`, `tick`, `set-association`, `annotate` et `mail`, comme l'application, traitent chaque copie avec son sujet, mais avec les réglages (seuils, note maximale, liste des étudiants) du projet principal. Un étudiant n'a qu'une copie, tous sujets confondus, sauf avec `--several-sheets`. Seule la copie du professeur, qui donne les bonnes réponses, est propre à chaque sujet.
 
 `export` réunit les notes dans un seul fichier. Deux questions de même titre partagent une colonne si leur type, leurs réponses et leur barème, y compris les barèmes par défaut et ceux de la copie entière, sont les mêmes. Sinon, la question de l'ancien sujet a sa propre colonne : « titre (sujet 1) ». L'export est refusé si les notes n'ont pas été calculées avec les mêmes réglages : il suffit de relancer `mark`.
 
 Limites :
 
 - les fichiers de la source placés hors du projet ne sont pas copiés, sauf le fichier principal ;
-- `mail`, `print`, `anonymize`, `external`, `gather` et `update-strategy` ne traitent que le sujet du dossier donné : `versions/1` pour le premier ;
+- `print`, `anonymize`, `external`, `gather` et `update-strategy` ne traitent que le sujet du dossier donné : `versions/1` pour le premier ;
 - les copies annotées d'un ancien sujet sont déplacées dans le dossier `cr/corrections` de sa version, et y sont mises à jour.
 
 ### Sources AMC-TXT

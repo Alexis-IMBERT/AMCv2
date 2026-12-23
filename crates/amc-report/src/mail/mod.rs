@@ -13,7 +13,7 @@ use std::{
 };
 
 use amc_association::Students;
-use amc_project::{Module, Project};
+use amc_project::{Module, Project, Subject};
 use amc_scoring::Value;
 use lettre::{
     Message,
@@ -83,6 +83,9 @@ pub struct Mail {
     /// When the file was registered in the project.
     #[serde(skip)]
     time: i64,
+    /// Number of the subject, if it was kept after another one was made.
+    #[serde(skip)]
+    subject_number: Option<u32>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -125,6 +128,9 @@ pub enum NotSentReason {
 }
 
 /// Prepares the emails without sending them, for all the sheets by default.
+///
+/// The annotated sheets are those of all the subjects. The subjects are those
+/// of the current one: the others were handed out.
 pub fn mails(
     project: &Project,
     settings: &Settings,
@@ -136,6 +142,35 @@ pub fn mails(
     if let Some(missing) = mailing.attachments.iter().find(|file| !file.is_file()) {
         return Err(Error::MissingAttachment(missing.clone()));
     }
+    let subjects = match mailing.kind {
+        MailKind::Annotated => project.captured_subjects()?,
+        MailKind::Subject => vec![Subject::Current(project)],
+    };
+    let mut mails = Mails {
+        sender: mailing.sender.clone(),
+        cc: mailing.cc.clone(),
+        bcc: mailing.bcc.clone(),
+        column,
+        attachments: mailing.attachments.clone(),
+        mails: Vec::new(),
+        not_sent: Vec::new(),
+        stopped: None,
+    };
+    for subject in &subjects {
+        add_subject(&mut mails, subject, settings, mailing, &list, sheets)?;
+    }
+    Ok(mails)
+}
+
+/// Adds the emails for the sheets of a subject.
+fn add_subject(
+    mails: &mut Mails,
+    project: &Subject,
+    settings: &Settings,
+    mailing: &Mailing,
+    list: &Students,
+    sheets: Option<&[(i64, i64)]>,
+) -> Result<()> {
     let scoring = match mailing.kind {
         MailKind::Annotated => Some(project.current(Module::Scoring)?),
         MailKind::Subject => None,
@@ -149,25 +184,23 @@ pub fn mails(
             let marks = Marks::read(project, &settings, false)?;
             (marks.rows, variable(scoring, "mark_max")?)
         }
-        None => (receivers(project, settings, &list)?, Value::Undef),
+        None => (receivers(project, settings, list)?, Value::Undef),
     };
     let files = Files::read(project, settings, mailing)?;
 
-    let mut mails = Vec::new();
-    let mut not_sent = Vec::new();
     for row in &rows {
         let Some(sheet) = row.sheet else { continue };
         if sheets.is_some_and(|sheets| !sheets.contains(&sheet)) {
             continue;
         }
-        let ready = match recipient(row, &column) {
+        let ready = match recipient(row, &mails.column) {
             Ok(to) => files.find(sheet, mailing)?.map(|file| (to, file)),
             Err(reason) => Err(reason),
         };
         let (to, (file, time)) = match ready {
             Ok(ready) => ready,
             Err(reason) => {
-                not_sent.push(NotSent {
+                mails.not_sent.push(NotSent {
                     student: sheet.0,
                     copy: sheet.1,
                     reason,
@@ -183,7 +216,7 @@ pub fn mails(
             let code = |name: &str| codes.get(name).cloned().unwrap_or_default();
             texts::header_text(model, row, &highest, &mailing.title, code, DIGITS)
         };
-        mails.push(Mail {
+        mails.mails.push(Mail {
             student: sheet.0,
             copy: sheet.1,
             name: row.name.clone(),
@@ -194,18 +227,10 @@ pub fn mails(
             state: MailState::Ready,
             time,
             identifier: row.key.clone().unwrap_or_default(),
+            subject_number: project.number(),
         });
     }
-    Ok(Mails {
-        sender: mailing.sender.clone(),
-        cc: mailing.cc.clone(),
-        bcc: mailing.bcc.clone(),
-        column,
-        attachments: mailing.attachments.clone(),
-        mails,
-        not_sent,
-        stopped: None,
-    })
+    Ok(())
 }
 
 /// Sends the emails of [`mails`], and writes in the project which ones were
@@ -221,17 +246,27 @@ pub fn send(
     let attachments = mails.attachments.iter().map(|file| read(file));
     let attachments = attachments.collect::<Result<Vec<_>>>()?;
     // Nothing is sent if the result cannot be stored.
-    let db = project.writable(Module::Report, &[])?;
-    let registry = registry(project, mailing.kind)?;
+    let mut subjects = HashMap::new();
+    for subject in project.subjects()? {
+        let number = subject.number();
+        if mails.mails.iter().any(|mail| mail.subject_number == number) {
+            let db = subject.writable(Module::Report, &[])?;
+            subjects.insert(number, (db, registry(&subject, mailing.kind)?));
+        }
+    }
     let transport = Transport::connect(server)?;
     for (index, mail) in mails.mails.iter_mut().enumerate() {
         if index > 0 {
             sleep(mailing.delay);
         }
         let message = message(&headers, mailing, mail, &attachments);
+        let Some((db, registry)) = subjects.get(&mail.subject_number) else {
+            mails.stopped = Some(CHANGED.into());
+            break;
+        };
         // The file was read just before: it can be that of another student if
         // the sheets were annotated again since the emails were prepared.
-        if !is_current(&db, registry.as_ref(), mailing.kind, mail)? {
+        if !is_current(db, registry.as_ref(), mailing.kind, mail)? {
             mails.stopped = Some(CHANGED.into());
             break;
         }
@@ -245,7 +280,7 @@ pub fn send(
                 reason: error.to_string(),
             },
         };
-        let stored = store(&db, mailing.kind, mail)?;
+        let stored = store(db, mailing.kind, mail)?;
         progress(mail);
         if !stored {
             mails.stopped = Some(CHANGED.into());
