@@ -12,6 +12,7 @@ use crate::{
     marks::{Marks, Thresholds},
     output::{Report, default_file, write},
     questions::{Exam, ZONE_BOX, code_values, letter},
+    topics::Topics,
 };
 
 /// Writes the marks of a project to `file`, by default in its `exports`
@@ -24,6 +25,8 @@ pub fn export_csv(project: &Project, settings: &Settings, file: Option<&Path>) -
     let capture = project.current(Module::Capture)?;
     let Exam { codes, questions } = Exam::read(project, &scoring, csv.ticked.is_some())?;
     let thresholds = Thresholds::read(&scoring)?;
+    let topics = Topics::read(project)?;
+    let exported = topics.in_exam();
 
     let mut table = Table::new(csv, &settings.decimal_separator);
     let mut columns = csv.columns.clone();
@@ -45,6 +48,15 @@ pub fn export_csv(project: &Project, settings: &Settings, file: Option<&Path>) -
     }
     for code in &codes {
         table.text(code);
+    }
+    for index in &exported {
+        let topic = &topics.all[*index];
+        for column in ["score", "max", "value"] {
+            table.text(&format!("{}:{column}", topic.id));
+        }
+        if !topic.levels.is_empty() {
+            table.text(&format!("{}:level", topic.id));
+        }
     }
     table.end_row();
 
@@ -74,6 +86,27 @@ pub fn export_csv(project: &Project, settings: &Settings, file: Option<&Path>) -
         for code in &codes {
             table.text(values.get(code).map_or("", String::as_str));
         }
+        let outcomes = match row.sheet {
+            Some(sheet) => topics.outcomes(sheet)?,
+            None => Vec::new(),
+        };
+        for index in &exported {
+            let topic = &topics.all[*index];
+            let outcome = outcomes.get(*index).and_then(Option::as_ref);
+            let score = outcome.map_or(Value::Undef, |o| Value::Number(o.score));
+            let maximum = outcome.map_or(Value::Undef, |o| Value::Number(o.maximum));
+            let value = outcome.map_or(Value::Undef, |o| Value::Text(o.text.clone()));
+            for number in [score, maximum, value] {
+                table.number(&number);
+            }
+            if !topic.levels.is_empty() {
+                let level = outcome.map(|outcome| match outcome.level {
+                    Some(level) => topic.levels[level].code.to_string(),
+                    None => "?".into(),
+                });
+                table.text(&level.unwrap_or_default());
+            }
+        }
         table.end_row();
     }
 
@@ -85,7 +118,8 @@ pub fn export_csv(project: &Project, settings: &Settings, file: Option<&Path>) -
     write(&file, &bytes)?;
     Ok(Report {
         replaced,
-        ..Report::new(project, &marks, file)
+        topic_problems: topics.problems,
+        ..Report::new(&marks, file)
     })
 }
 

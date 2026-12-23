@@ -13,6 +13,7 @@ mod print;
 mod questions;
 mod settings;
 mod spreadsheet;
+mod topics;
 
 pub use annotate::{
     Annotated, Annotation, Color, Existing, Font, Position, Problem, ProblemKind, ScanFormat,

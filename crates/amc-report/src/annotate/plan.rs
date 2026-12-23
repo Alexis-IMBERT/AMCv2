@@ -14,7 +14,8 @@ use super::{
 use crate::{
     Error, Result,
     marks::{Marks, Row, Thresholds, variable},
-    questions::{ZONE_BOX, code_values},
+    questions::{ZONE_BOX, code_values, strategy},
+    topics::Topics,
 };
 
 /// Size of the pages of the subject. All have the same.
@@ -60,6 +61,8 @@ pub enum DrawnKind {
 /// Score of a question.
 pub struct Text {
     pub content: String,
+    /// By default, that of the other texts.
+    pub color: Option<Color>,
     pub place: Place,
 }
 
@@ -79,7 +82,8 @@ pub enum Side {
 }
 
 pub struct Header {
-    pub content: String,
+    /// Paragraphs, with their color if it is not that of the other texts.
+    pub paragraphs: Vec<(String, Option<Color>)>,
     /// Area for the header on the page. By default, the top of the paper.
     pub area: Option<Area>,
 }
@@ -96,6 +100,9 @@ pub struct Reader<'a> {
     highest: Value,
     has_subject: bool,
     pub paper: Paper,
+    pub topics: Topics,
+    /// Colors of the scores.
+    colors: HashMap<i64, Color>,
 }
 
 struct AnswerBox {
@@ -136,7 +143,10 @@ impl<'a> Reader<'a> {
                     .all(|x| *x > 0.0)
             })
             .ok_or(Error::NoLayout)?;
+        let topics = Topics::read(project)?;
         Ok(Self {
+            colors: topics.question_colors(),
+            topics,
             project,
             annotation,
             capture: project.current(Module::Capture)?,
@@ -154,8 +164,8 @@ impl<'a> Reader<'a> {
         let Some(sheet) = row.sheet else {
             return Ok(Vec::new());
         };
-        let strategy = self.strategy(sheet.0)?;
-        let mut header = Some(self.header(row, sheet)?).filter(|text| !text.is_empty());
+        let strategy = strategy(&self.scoring, sheet.0)?;
+        let mut header = Some(self.header(row, sheet)?).filter(|header| !header.is_empty());
         let reserved: bool = self.layout.query_row(
             "SELECT EXISTS(SELECT 1 FROM layout_zone WHERE student=? AND zone='report')",
             [sheet.0],
@@ -191,7 +201,7 @@ impl<'a> Reader<'a> {
                 None
             };
             if area.is_some() || !reserved {
-                page.header = header.take().map(|content| Header { content, area });
+                page.header = header.take().map(|paragraphs| Header { paragraphs, area });
             }
             pages.push(page);
         }
@@ -212,17 +222,22 @@ impl<'a> Reader<'a> {
         Ok(pages)
     }
 
-    fn header(&self, row: &Row, sheet: (i64, i64)) -> Result<String> {
+    fn header(&self, row: &Row, sheet: (i64, i64)) -> Result<Vec<(String, Option<Color>)>> {
         let codes = code_values(&self.scoring, sheet)?;
         let code = |name: &str| codes.get(name).cloned().unwrap_or_default();
-        Ok(texts::header_text(
+        let verdict = texts::header_text(
             &self.annotation.verdict,
             row,
             &self.highest,
             "",
             code,
             self.annotation.digits,
-        ))
+        );
+        let mut paragraphs = self.topics.lines(sheet)?;
+        if !verdict.is_empty() {
+            paragraphs.insert(0, (verdict, None));
+        }
+        Ok(paragraphs)
     }
 
     /// Number, page in the subject, and whether the student writes on it.
@@ -269,26 +284,6 @@ impl<'a> Reader<'a> {
         }
         let drawn = self.has_subject && (has_fields || self.annotation.whole_subject);
         Ok(drawn.then_some(Background::Subject(subject_page)))
-    }
-
-    /// Sheet with the same questions, whose scoring strategies are stored.
-    fn strategy(&self, student: i64) -> Result<i64> {
-        let mut statement = self
-            .scoring
-            .prepare_cached("SELECT see FROM scoring_alias WHERE student=?")?;
-        let mut seen = vec![student];
-        let mut current = student;
-        while let Some(Some(next)) = statement
-            .query_row([current], |row| row.get::<_, Option<i64>>(0))
-            .optional()?
-        {
-            current = next;
-            if seen.contains(&next) {
-                break;
-            }
-            seen.push(next);
-        }
-        Ok(current)
     }
 
     fn is_indicative(&self, strategy: i64, question: i64) -> Result<bool> {
@@ -471,6 +466,7 @@ impl<'a> Reader<'a> {
             };
             page.texts.extend(places.into_iter().map(|place| Text {
                 content: content.clone(),
+                color: self.colors.get(&question).copied(),
                 place,
             }));
         }

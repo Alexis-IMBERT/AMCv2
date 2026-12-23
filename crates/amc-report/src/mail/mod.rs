@@ -155,7 +155,10 @@ pub fn mails(
         if sheets.is_some_and(|sheets| !sheets.contains(&sheet)) {
             continue;
         }
-        let ready = recipient(row, &column).and_then(|to| Ok((to, files.find(sheet, mailing)?)));
+        let ready = match recipient(row, &column) {
+            Ok(to) => files.find(sheet, mailing)?.map(|file| (to, file)),
+            Err(reason) => Err(reason),
+        };
         let (to, (file, time)) = match ready {
             Ok(ready) => ready,
             Err(reason) => {
@@ -211,7 +214,7 @@ pub fn send(
     let attachments = attachments.collect::<Result<Vec<_>>>()?;
     // Nothing is sent if the result cannot be stored.
     let db = project.writable(Module::Report, &[])?;
-    let registry = Registry::read(project)?;
+    let registry = registry(project, mailing.kind)?;
     let transport = Transport::connect(server)?;
     for (index, mail) in mails.mails.iter_mut().enumerate() {
         if index > 0 {
@@ -345,7 +348,7 @@ impl Files {
         let list = settings.students.list.as_deref().map_or(0, files::seconds);
         let mut files = Self {
             registered: HashMap::new(),
-            printed: Registry::read(project)?,
+            printed: registry(project, mailing.kind)?,
             directory: files::directory(project),
             changed: match mailing.kind {
                 MailKind::Annotated => files::source_change(project)?.max(list),
@@ -373,41 +376,59 @@ impl Files {
         Ok(files)
     }
 
-    fn find(&self, sheet: (i64, i64), mailing: &Mailing) -> Result<(PathBuf, i64), NotSentReason> {
+    /// File of a sheet, with its time.
+    fn find(
+        &self,
+        sheet: (i64, i64),
+        mailing: &Mailing,
+    ) -> Result<Result<(PathBuf, i64), NotSentReason>> {
         let missing = || match mailing.kind {
             MailKind::Annotated => NotSentReason::NotAnnotated,
             MailKind::Subject => NotSentReason::NotPrinted,
         };
-        let registered = self.registered.get(&sheet).ok_or_else(missing)?;
+        let Some(registered) = self.registered.get(&sheet) else {
+            return Ok(Err(missing()));
+        };
         let file = self.directory.join(&registered.file);
         let possible = match mailing.kind {
             MailKind::Annotated => is_name(&registered.file) && file.is_file(),
             // They can be in any folder.
             MailKind::Subject => Path::new(&registered.file).is_absolute() && is_pdf(&file),
         };
-        if registered.status == SENT && !mailing.again {
+        Ok(if registered.status == SENT && !mailing.again {
             Err(NotSentReason::AlreadySent)
         } else if !possible {
             Err(missing())
-        } else if is_replaced(self.printed.as_ref(), mailing.kind, &file, registered.time) {
+        } else if is_replaced(self.printed.as_ref(), mailing.kind, &file, registered.time)? {
             Err(NotSentReason::Replaced)
         } else if registered.time <= self.changed && !mailing.outdated {
             Err(NotSentReason::Outdated)
         } else {
             Ok((file, registered.time))
-        }
+        })
+    }
+}
+
+/// Fingerprints of the subjects. The annotated sheets do not have any.
+fn registry(project: &Project, kind: MailKind) -> Result<Option<Registry>> {
+    match kind {
+        MailKind::Subject => Registry::read(project),
+        MailKind::Annotated => Ok(None),
     }
 }
 
 /// Whether something else wrote the file of a subject. Its folder can be used by
 /// several projects, unlike that of the annotated sheets.
-fn is_replaced(printed: Option<&Registry>, kind: MailKind, file: &Path, time: i64) -> bool {
+fn is_replaced(printed: Option<&Registry>, kind: MailKind, file: &Path, time: i64) -> Result<bool> {
     if kind != MailKind::Subject {
-        return false;
+        return Ok(false);
     }
-    let same = printed.and_then(|printed| printed.is_same(file, Some(time)));
+    let same = match printed {
+        Some(printed) => printed.is_same(file, Some(time))?,
+        None => None,
+    };
     // Only the date is known for the files that AMC printed.
-    !same.unwrap_or_else(|| files::seconds(file) <= time)
+    Ok(!same.unwrap_or_else(|| files::seconds(file) <= time))
 }
 
 /// Whether the content of a file is a PDF document: a project of someone else
@@ -534,7 +555,7 @@ fn is_current(
     kind: MailKind,
     mail: &Mail,
 ) -> Result<bool> {
-    if is_replaced(printed, kind, &mail.file, mail.time) {
+    if is_replaced(printed, kind, &mail.file, mail.time)? {
         return Ok(false);
     }
     Ok(db.query_row(

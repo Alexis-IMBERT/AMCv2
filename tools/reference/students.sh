@@ -63,3 +63,10 @@ sums 1 -
 percentages 2 -
 statistics 0 v
 LIST
+
+# Thèmes, décrits dans deux fichiers.
+cp "$fixtures/topics.yml" "$fixtures/topics-common.yml" "$work"
+perl "$scripts/AMC-export.pl" --module CSV --project-dir "$work" $list \
+  --fich-noms "$work/students.csv" --association-key id --sort i --useall 0 \
+  --option-out separateur=';' --option-out decimal=. --option-out columns=student.copy \
+  --output "$fixtures/topics.csv"

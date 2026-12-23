@@ -14,8 +14,11 @@ use crate::{
     csv::title,
     marks::{Marks, Row, Thresholds, variable},
     output::{default_file, write},
-    questions::{Exam, Question, ZONE_BOX, code_values, letter},
-    spreadsheet::{Cell, Content, Document, Sheet, column_ranges, fixed, reference, row_ranges},
+    questions::{Exam, Question, ZONE_BOX, code_values, indicative, letter},
+    spreadsheet::{
+        Cell, Content, Document, Sheet, column_ranges, digits, escape, fixed, reference, row_ranges,
+    },
+    topics::{Outcome, Source, Topics},
 };
 
 const HEADERS: usize = 2;
@@ -31,6 +34,7 @@ pub fn export_ods(project: &Project, settings: &Settings, file: Option<&Path>) -
     let exam = Exam::read(project, &scoring, false)?;
     let marking = Marking::read(&scoring)?;
     let (counted, indicative) = split(&scoring, exam.questions)?;
+    let topics = Topics::read(project)?;
 
     let mut table = MarksTable {
         ods,
@@ -38,7 +42,8 @@ pub fn export_ods(project: &Project, settings: &Settings, file: Option<&Path>) -
         marks: &marks,
         marking: &marking,
         scoring: &scoring,
-        columns: columns(ods, &counted, &indicative, &exam.codes, &marks),
+        columns: columns(ods, &topics, &counted, &indicative, &exam.codes, &marks),
+        topics: &topics,
         sheet: Sheet::new(if ods.sheet.is_empty() {
             words.marks
         } else {
@@ -48,6 +53,7 @@ pub fn export_ods(project: &Project, settings: &Settings, file: Option<&Path>) -
         null_row: None,
     };
     table.fill(settings.language)?;
+    let (topic_styles, conditional_styles) = table.topic_styles();
     let mut sheets = vec![table.sheet];
 
     let flows = [
@@ -75,7 +81,10 @@ pub fn export_ods(project: &Project, settings: &Settings, file: Option<&Path>) -
     let decimals = marking.decimals().to_string();
     let document = Document {
         title: ods.title.clone(),
-        styles: include_str!("ods/styles.xml").replace("{decimals}", &decimals),
+        styles: include_str!("ods/styles.xml")
+            .replace("{decimals}", &decimals)
+            .replace("{topics}", &topic_styles),
+        conditional_styles,
         sheets,
     };
     let file = match file {
@@ -83,7 +92,10 @@ pub fn export_ods(project: &Project, settings: &Settings, file: Option<&Path>) -
         None => default_file(project, marks.fake, "ods"),
     };
     write(&file, &document.to_bytes()?)?;
-    Ok(Report::new(project, &marks, file))
+    Ok(Report {
+        topic_problems: topics.problems,
+        ..Report::new(&marks, file)
+    })
 }
 
 /// The code of the exam may be the name of another sheet.
@@ -153,8 +165,6 @@ impl Marking {
 
     /// Result of the formula of a mark.
     fn mark(&self, total: f64, maximum: f64) -> f64 {
-        // Spreadsheets round this way: 2.4999999999999996 is 2.5.
-        let digits = |x: f64| format!("{x:.14e}").parse().unwrap_or(x);
         let points = if self.maximum > 0.0 {
             total / maximum * (self.maximum - self.null)
         } else {
@@ -241,6 +251,10 @@ enum Column {
     Mark,
     Total,
     Maximum,
+    /// Value of a topic, from its position.
+    Topic(usize),
+    /// Level of a topic.
+    Level(usize),
     Question {
         id: i64,
         title: String,
@@ -260,6 +274,7 @@ enum Column {
 
 fn columns(
     ods: &Ods,
+    topics: &Topics,
     counted: &[Question],
     indicative: &[Question],
     codes: &[String],
@@ -270,6 +285,12 @@ fn columns(
         columns.push(Column::Student("copy.version".into()));
     }
     columns.extend([Column::Mark, Column::Total, Column::Maximum]);
+    let exported = topics.in_exam();
+    columns.extend(exported.iter().copied().map(Column::Topic));
+    let with_levels = exported
+        .into_iter()
+        .filter(|topic| !topics.all[*topic].levels.is_empty());
+    columns.extend(with_levels.map(Column::Level));
 
     let group = |question: &Question| -> Option<String> {
         ods.group_total?;
@@ -323,14 +344,6 @@ impl Score {
     }
 }
 
-/// Questions that do not count in the mark of a sheet.
-fn indicative(scoring: &Connection, student: i64) -> Result<HashSet<i64>> {
-    let sql = "SELECT question FROM scoring_question WHERE student=? AND indicative<>0";
-    let mut statement = scoring.prepare_cached(sql)?;
-    let questions = statement.query_map([student], |row| row.get(0))?;
-    Ok(questions.collect::<rusqlite::Result<_>>()?)
-}
-
 /// What the students got in a column.
 #[derive(Default)]
 struct Results {
@@ -359,6 +372,7 @@ struct MarksTable<'a> {
     marks: &'a Marks,
     marking: &'a Marking,
     scoring: &'a Connection,
+    topics: &'a Topics,
     columns: Vec<Column>,
     sheet: Sheet,
     maximum_row: usize,
@@ -422,6 +436,10 @@ impl MarksTable<'_> {
             Column::Mark => ("Header", self.words.mark.into(), false),
             Column::Total => ("Header", self.words.total.into(), false),
             Column::Maximum => ("Header", self.words.best.into(), false),
+            Column::Topic(topic) | Column::Level(topic) => {
+                let title = self.topics.all[*topic].id.clone();
+                ("TopicHeader", title, true)
+            }
             Column::Question { title, .. } => ("VerticalHeader", title.clone(), true),
             Column::Group { name, .. } => ("GroupHeader", format!("<{name}>"), true),
             Column::Indicative { title, .. } => ("IndicativeHeader", title.clone(), true),
@@ -445,12 +463,16 @@ impl MarksTable<'_> {
                 Column::Mark => 1.5,
                 Column::Total => text_size(&title).max(1.2),
                 Column::Maximum => text_size(&title).max(1.0),
+                Column::Topic(_) => 1.5,
                 _ => QUESTION_WIDTH,
             };
             if vertical {
                 height = height.max(text_size(&title));
             }
             self.sheet.set_width(index, width);
+            if self.is_hidden(column) {
+                self.sheet.hide(index);
+            }
             self.sheet.set(row, index, Cell::text(style, title));
         }
         self.sheet.set_height(row, height);
@@ -466,11 +488,12 @@ impl MarksTable<'_> {
     }
 
     fn student(&mut self, row: usize, student: &Row, results: &mut [Results]) -> Result<()> {
-        let (scores, indicative, codes) = match student.sheet {
+        let (scores, indicative, codes, outcomes) = match student.sheet {
             Some(sheet) => (
                 Score::read(self.scoring, sheet)?,
                 indicative(self.scoring, sheet.0)?,
                 code_values(self.scoring, sheet)?,
+                self.topics.outcomes(sheet)?,
             ),
             None => Default::default(),
         };
@@ -495,6 +518,13 @@ impl MarksTable<'_> {
                     _ => not_applicable(),
                 },
                 Column::Maximum => Cell::new("Score", number(&student.maximum)),
+                Column::Topic(topic) | Column::Level(topic) => match &outcomes[*topic] {
+                    None => not_applicable(),
+                    Some(outcome) if matches!(column, Column::Topic(_)) => {
+                        self.topic(row, *topic, outcome)
+                    }
+                    Some(outcome) => self.level(row, *topic, outcome),
+                },
                 Column::Question { id, .. } | Column::Indicative { id, .. }
                     if indicative.contains(id) =>
                 {
@@ -583,6 +613,151 @@ impl MarksTable<'_> {
         self.sheet.set(row, position, mark);
         results[position].add(row, student.mark.number());
         Ok(())
+    }
+
+    fn topic(&self, row: usize, topic: usize, outcome: &Outcome) -> Cell {
+        let position = |source| {
+            let position = self.columns.iter().position(|column| match column {
+                Column::Question { id, .. } | Column::Indicative { id, .. } => {
+                    source == Source::Question(*id)
+                }
+                Column::Topic(topic) => source == Source::Topic(*topic),
+                _ => false,
+            })?;
+            let is_percentage = match source {
+                Source::Topic(topic) => self.topics.all[topic].is_percentage(),
+                Source::Question(_) => false,
+            };
+            Some((position, is_percentage))
+        };
+        let topic_read = &self.topics.all[topic];
+        let content = if topic_read.is_percentage() {
+            Content::Percentage(outcome.value / 100.0)
+        } else {
+            Content::Number(outcome.value)
+        };
+        let style = if topic_read.levels.is_empty() {
+            format!("Topic{topic}")
+        } else {
+            format!("TopicLevel{topic}")
+        };
+        Cell {
+            formula: topic_read.formula(outcome, row, position),
+            ..Cell::new(style, content)
+        }
+    }
+
+    fn level(&self, row: usize, topic: usize, outcome: &Outcome) -> Cell {
+        let value = self.columns.iter().position(|column| match column {
+            Column::Topic(other) => *other == topic,
+            _ => false,
+        });
+        let levels = &self.topics.all[topic].levels;
+        let content = match outcome.level.map(|level| &levels[level]) {
+            None => Content::Text("?".into()),
+            Some(level) => match level.code_number() {
+                Some(number) => Content::Number(number),
+                None => Content::Text(level.code.to_string()),
+            },
+        };
+        Cell {
+            formula: value.map(|column| {
+                let value = reference(row, column);
+                self.topics.all[topic].level_formula(&value)
+            }),
+            ..Cell::new(format!("Level{topic}"), content)
+        }
+    }
+
+    /// Whether the topics say to hide a column. The values are shown if there
+    /// is no level to replace them.
+    fn is_hidden(&self, column: &Column) -> bool {
+        let (values, levels) = self.topics.visible_columns();
+        match column {
+            Column::Topic(topic) => {
+                let has_levels = !self.topics.all[*topic].levels.is_empty();
+                !(values || (levels && !has_levels))
+            }
+            Column::Level(_) => !levels,
+            _ => false,
+        }
+    }
+
+    /// Styles of the topics, and those that depend on the values: the cells
+    /// have the color of the level.
+    fn topic_styles(&self) -> (String, String) {
+        let (mut styles, mut conditional) = (String::new(), String::new());
+        let background = |color: &str| {
+            format!("<style:table-cell-properties fo:background-color=\"{color}\"/></style:style>")
+        };
+        let start = |name: &str, parent: &str| {
+            format!(
+                "<style:style style:name=\"{name}\" style:family=\"table-cell\" \
+                 style:parent-style-name=\"{parent}\""
+            )
+        };
+        let first = self.sheet_row();
+        for (position, column) in self.columns.iter().enumerate() {
+            let (Column::Topic(index) | Column::Level(index)) = column else {
+                continue;
+            };
+            let topic = &self.topics.all[*index];
+            let is_value = matches!(column, Column::Topic(_));
+            let (name, all) = if is_value {
+                (format!("Topic{index}"), format!("TopicLevel{index}"))
+            } else {
+                ("Level".to_owned(), format!("Level{index}"))
+            };
+            if is_value {
+                let (kind, unit) = if topic.is_percentage() {
+                    ("percentage", "<number:text>%</number:text>")
+                } else {
+                    ("number", "")
+                };
+                styles += &format!(
+                    "<number:{kind}-style style:name=\"N-{name}\">\
+                     <number:number number:decimal-places=\"{0}\" \
+                     number:min-decimal-places=\"{0}\" number:min-integer-digits=\"1\"/>\
+                     {unit}</number:{kind}-style>",
+                    topic.value_decimals()
+                );
+                styles += &start(&name, "Topic");
+                styles += &format!(" style:data-style-name=\"N-{name}\"/>");
+            }
+            if topic.levels.is_empty() {
+                continue;
+            }
+            conditional += &start(&all, &name);
+            conditional.push('>');
+            let cell = reference(first, position);
+            let address = escape(&self.sheet.address((first, position)));
+            for (number, level) in topic.levels.iter().enumerate() {
+                let style = format!("{all}-{number}");
+                let color = level
+                    .color
+                    .map_or("#eaeaea".into(), |color| color.to_string());
+                styles += &start(&style, &name);
+                styles += &format!(">{}", background(&color));
+                let condition = if is_value {
+                    topic.level_condition(level, &cell)
+                } else {
+                    format!("{cell}={}", level.formula_code())
+                };
+                conditional += &format!(
+                    "<style:map style:condition=\"is-true-formula({})\" \
+                     style:apply-style-name=\"{style}\" \
+                     style:base-cell-address=\"{address}\"/>",
+                    escape(&condition)
+                );
+            }
+            conditional += "</style:style>";
+        }
+        (styles, conditional)
+    }
+
+    /// First row of the students.
+    fn sheet_row(&self) -> usize {
+        self.maximum_row + 2 + usize::from(self.ods.filter)
     }
 
     fn group(

@@ -460,3 +460,34 @@ fn reports_what_is_missing() {
     assert_eq!(exam.registered(), [""; 0]);
     assert!(!exam.file("0002.pdf").exists());
 }
+
+#[test]
+fn writes_the_topics() {
+    let exam = Exam::new();
+    let topics = exam.directory.path().join("topics.yml");
+    let text = "topics:
+  - {id: a, questions: \"*\", format: \"%{value} %{nums:c}\", annotate_color: \"#0000ff\",
+     levels: [{min: 70, color: \"#0000ff\"}, {color: \"#ff0000\"}]}
+  - {id: b, aggregate: mean}";
+    fs::write(&topics, text).unwrap();
+    let db = Connection::open(exam.project.database_path(Module::Scoring)).unwrap();
+    db.execute_batch("INSERT INTO scoring_title (question,title) VALUES (1,'x'), (2,'y');")
+        .unwrap();
+    let result = exam.annotate();
+    let problem = "topic b is left out: unknown aggregate \"mean\"";
+    assert_eq!(result.topic_problems, [problem]);
+    // The first sheet has 75 %, and the second one 0 %.
+    let blue = |file: &str| {
+        let page = &pages(&exam.file(file))[0].0;
+        let pixels = page.enumerate_pixels();
+        let blue = pixels.filter(|(_, _, p)| p[2] > 200 && p[0] < 80 && p[1] < 80);
+        blue.map(|(_, y, _)| y).collect::<Vec<_>>()
+    };
+    let (first, second) = (blue("0001-Elan_Zoe.pdf"), blue("0002.pdf"));
+    assert!(first.iter().any(|y| *y < 100), "header");
+    assert!(first.iter().any(|y| *y > 200), "score of a question");
+    assert!(
+        !second.iter().any(|y| *y < 100),
+        "header of the second sheet"
+    );
+}

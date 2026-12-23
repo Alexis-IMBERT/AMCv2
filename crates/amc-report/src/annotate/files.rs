@@ -10,7 +10,7 @@ use amc_project::{Module, Project};
 use rusqlite::{Connection, OptionalExtension, params};
 
 use super::{Sheet, State};
-use crate::Result;
+use crate::{Result, topics};
 
 /// Type of the annotated sheets among the reports.
 pub const ANNOTATED: i64 = 1;
@@ -20,8 +20,7 @@ pub struct Files<'a> {
     db: Connection,
     /// Name and time of the file of each sheet.
     registered: HashMap<(i64, i64), (String, i64)>,
-    /// When the marks, the associations, the subject or the options last
-    /// changed.
+    /// See [`source_change`].
     changed: i64,
 }
 
@@ -145,7 +144,8 @@ pub fn directory(project: &Project) -> PathBuf {
     project.report_directory().join("corrections").join("pdf")
 }
 
-/// When the marks, the associations, the subject or the options last changed.
+/// When the marks, the associations, the subject, the options or the topics last
+/// changed.
 ///
 /// AMC does not store the time of the associations made by hand. That of the
 /// file can only be too recent, and the sheets are then annotated again.
@@ -161,11 +161,13 @@ pub fn source_change(project: &Project) -> Result<i64> {
         .optional()?;
     let associations = seconds(&project.database_path(Module::Association));
     let options = seconds(&project.options_path());
+    let topics = topics::last_change(project);
     Ok(changed
         .flatten()
         .unwrap_or(0)
         .max(associations)
-        .max(options))
+        .max(options)
+        .max(topics))
 }
 
 /// When a file was modified.

@@ -393,3 +393,81 @@ fn only_the_list_needs_its_settings() {
     assert!(export_csv(&project, &settings, None).is_ok());
     assert!(export_list(&project, &settings, None).is_err());
 }
+
+fn with_topics() -> (TempDir, Project, Settings) {
+    let (directory, project, mut settings) = spreadsheet_project();
+    for file in ["topics.yml", "topics-common.yml"] {
+        fs::copy(fixture(file), directory.path().join(file)).unwrap();
+    }
+    settings.decimal_separator = ".".into();
+    settings.csv.columns = vec!["student.copy".into()];
+    settings.ods.columns = vec!["student.copy".into()];
+    (directory, project, settings)
+}
+
+#[test]
+fn exports_topics_like_amc() {
+    let (_directory, project, settings) = with_topics();
+    let report = export_csv(&project, &settings, None).unwrap();
+    assert_eq!(report.topic_problems, [""; 0]);
+    let marks = fs::read_to_string(report.file).unwrap();
+    // AMC writes the results of the topics without quotes.
+    let plain = |text: &str| text.replace('"', "");
+    assert_eq!(plain(&marks), plain(&expected("topics.csv")));
+}
+
+#[test]
+fn puts_topics_in_spreadsheets() {
+    let (_directory, project, settings) = with_topics();
+    let file = export_ods(&project, &settings, None).unwrap().file;
+    let has = |computed, expected: &[&str]| {
+        let cells = cells(&file, computed);
+        for expected in expected {
+            let found = cells.iter().any(|cell| cell == expected);
+            assert!(found, "{expected}: {cells:#?}");
+        }
+    };
+    // Topics, then the levels of `groups` and `total`, then the questions.
+    has(
+        false,
+        &[
+            "Marks|6|4|=ROUND(SUM([.N7:.O7])/3;3)",
+            "Marks|6|5|=0.25*ROUND((MAX(0;20*SUM([.L7:.M7];[.P7:.Q7])/4))/0.25;0)",
+            "Marks|6|6|=ROUND(MAX([.L7:.O7]);2)",
+            "Marks|6|7|1.000000",
+            "Marks|6|8|=ROUND(SUM([.G7];100*[.E7])/102;3)",
+            "Marks|6|9|=IF([.E7]>=0.5;\"A\";IF([.E7]>=0.2;2;IF(TRUE();\"C\";\"?\")))",
+            // The score of `g:a` is cancelled.
+            "Marks|8|4|=ROUND(SUM([.O9])/2;3)",
+        ],
+    );
+    has(
+        true,
+        &[
+            "Marks|6|4|0.417000",
+            "Marks|6|5|4.250000",
+            "Marks|6|8|0.419000",
+            "Marks|6|9|2.000000",
+            "Marks|8|9|A",
+        ],
+    );
+    let content = part(&file, "content.xml");
+    assert!(content.contains("is-true-formula([.E7]&gt;=0.5)"));
+    assert!(part(&file, "styles.xml").contains("fo:background-color=\"#00b935\""));
+}
+
+/// The scores of the other questions do not depend on the strategy.
+#[test]
+fn finds_the_indicative_questions_of_identical_sheets() {
+    let (_directory, project, settings) = with_topics();
+    let db = Connection::open(project.database_path(Module::Scoring)).unwrap();
+    db.execute_batch(
+        "DELETE FROM scoring_question WHERE student=3;
+         INSERT INTO scoring_alias (student,see) VALUES (3,1);",
+    )
+    .unwrap();
+    let report = export_csv(&project, &settings, None).unwrap();
+    let marks = fs::read_to_string(report.file).unwrap();
+    let plain = |text: &str| text.replace('"', "");
+    assert_eq!(plain(&marks), plain(&expected("topics.csv")));
+}

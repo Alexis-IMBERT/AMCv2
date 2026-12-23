@@ -54,7 +54,7 @@ pub fn export_list(project: &Project, settings: &Settings, file: Option<&Path>) 
         None => default_file(project, marks.fake, "pdf"),
     };
     write(&file, &bytes)?;
-    Ok(Report::new(project, &marks, file))
+    Ok(Report::new(&marks, file))
 }
 
 /// A text at the position of its top left corner.

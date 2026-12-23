@@ -34,9 +34,9 @@ flowchart LR
 | `amc-source` | interface des langages et format commun | aucun équivalent direct |
 | `amc-latex`, `amc-txt` | compilation LaTeX, lecture des fichiers `.xy` et `.amc`, conversion AMC-TXT | `AMC-prepare`, `AMC-meptex`, `Filter` |
 | `amc-omr` | import des scans, repérage, mesure des cases | `AMC-getimages`, `AMC-analyse`, `AMC-detect` |
-| `amc-scoring` | barèmes, formules, thèmes | `Scoring`, `ScoringEnv`, `Topics` |
+| `amc-scoring` | barèmes, formules | `Scoring`, `ScoringEnv` |
 | `amc-association` | liste d'étudiants, association des copies | `NamesFile`, `AMC-association` |
-| `amc-report` | annotation, ODS, CSV, courriel, impression | `Annotate`, `Export`, `AMC-mailing`, `AMC-imprime` |
+| `amc-report` | thèmes, annotation, ODS, CSV, courriel, impression | `Topics`, `Annotate`, `Export`, `AMC-mailing`, `AMC-imprime` |
 | `amc-cli`, `app` | ligne de commande et application | `auto-multiple-choice`, `Gui` |
 
 L'application et la ligne de commande n'ont aucune logique métier : tout passe par le noyau.
@@ -277,7 +277,27 @@ Différences voulues avec AMC :
 - les colonnes de total des groupes de questions indicatives, toujours vides, sont retirées, comme les tableaux de statistiques vides des groupes ;
 - au-delà de 702 colonnes, les formules désignent les bonnes cellules.
 
-Les thèmes (`topics.yml`) ne sont pas encore exportés. Le résultat de la commande le signale.
+### Thèmes
+
+Le fichier `topics.yml` du projet, et ceux qu'il inclut, regroupent des questions par thème. Les résultats sont ajoutés à la fin du CSV, dans le tableur (valeurs, niveaux et couleurs, avec leurs formules) et dans l'en-tête des copies annotées. Toutes les options d'AMC sont reprises. `topic_problems` donne les erreurs du fichier : un thème incompréhensible est laissé de côté, les autres sont gardés.
+
+Comparaison avec AMC sur 13 projets de sa suite de tests, avec des scores et des thèmes tirés au hasard :
+
+- CSV : 260 tirages, environ 7 000 cellules de thèmes, identiques aux différences voulues près ;
+- tableur : sur les mêmes tirages, LibreOffice recalcule toutes les formules et retrouve les valeurs du CSV (environ 3 000 cellules de thèmes) ;
+- copies annotées : 86 tirages, mêmes textes et mêmes couleurs, aux différences voulues près. Excel n'a pas été essayé.
+
+Différences voulues avec AMC :
+
+- le tableur, le CSV et la copie donnent la même valeur arrondie et le même niveau. Dans le tableur d'AMC, 74,6 % s'affiche 75 % mais n'atteint pas un niveau qui commence à 75. Quand le tableur arrondirait autrement (12,5 % donne 12 pour AMC et 13 pour lui), le nombre remplace la formule ;
+- un thème sans question notée n'a pas de résultat ; avec `minscore`, `minratio` ou `maxratio`, AMC écrit `Inf`, `NaN` ou 0 ;
+- `maxscore` et `maxratio` peuvent être négatifs, comme dans le tableur d'AMC ; son CSV et ses copies donnent alors 0 ;
+- dans un thème fait d'autres thèmes, le maximum suit l'échelle de chacun : 20 pour `ratio:20`, et 1 pour AMC. Un thème remplacé par un texte sur la copie compte quand même, comme dans le CSV d'AMC ;
+- si plusieurs copies partagent le même sujet, leurs questions indicatives sont reconnues ; AMC les compte dans les thèmes et dans le total du tableur ;
+- les nombres du CSV suivent le séparateur décimal choisi ;
+- un thème sans nom porte son identifiant, un code `N` ou `Y` reste une lettre (AMC lit non et oui), et les configurations peuvent s'utiliser entre elles dans n'importe quel ordre ;
+- un thème qui ne contient que les chiffres d'un code n'est pas exporté ; sa colonne est vide chez AMC ;
+- les expressions qui commencent par `^` ne peuvent pas regarder en avant ou en arrière (`(?=`, `(?<=`) : le thème est alors laissé de côté.
 
 ### Liste en PDF
 
@@ -315,9 +335,9 @@ Différences voulues avec AMC :
 - `--existing keep` ne garde que les fichiers enregistrés pour la même copie. Si un autre fichier porte déjà ce nom, il n'est pas touché et la copie reçoit un nom en `_0001` ; AMC garde tout fichier qui porte le bon nom ;
 - les anciens fichiers qui ne servent plus sont signalés, pas supprimés ;
 - un scan illisible, une page absente, une formule non reconnue ou un fichier impossible à écrire est signalé et n'arrête pas les autres copies ;
-- `--existing update` tient compte des changements des réglages et de la liste des étudiants. Un fichier inchangé garde son état d'envoi par courriel.
+- `--existing update` tient compte des changements des réglages, des thèmes et de la liste des étudiants. Un fichier inchangé garde son état d'envoi par courriel.
 
-Pas encore repris : les thèmes (le résultat le signale), les copies anonymes, les préférences générales d'AMC (hors projet) et les options `--header-only` et `--verdict-allpages` de sa ligne de commande. Le corrigé individuel doit déjà exister (`amcv2 prepare --individual-solution`) ; sinon, son absence est signalée.
+Pas encore repris : les copies anonymes, les préférences générales d'AMC (hors projet) et les options `--header-only` et `--verdict-allpages` de sa ligne de commande. Le corrigé individuel doit déjà exister (`amcv2 prepare --individual-solution`) ; sinon, son absence est signalée.
 
 ### Envoi par courriel
 
@@ -333,7 +353,7 @@ Comparaison avec `AMC-mailing` sur 200 projets tirés au hasard et un serveur lo
 Différences voulues avec AMC :
 
 - une copie déjà envoyée est laissée de côté, sauf avec `--again` ; AMC la renvoie si elle reste sélectionnée ;
-- une copie annotée avant le dernier changement des notes, des associations, de la liste ou des options n'est pas envoyée, sauf avec `--outdated` : elle peut porter le nom d'un autre étudiant. AMC ne note pas la date des associations faites à la main ; AMCv2 regarde donc aussi celle du fichier `association.sqlite`. Après une copie du projet, qui change ces dates, il peut falloir annoter à nouveau. Une date égale compte aussi comme périmée : dans un script, attendre une seconde entre le dernier changement et `annotate` ;
+- une copie annotée avant le dernier changement des notes, des associations, de la liste, des thèmes ou des options n'est pas envoyée, sauf avec `--outdated` : elle peut porter le nom d'un autre étudiant. AMC ne note pas la date des associations faites à la main ; AMCv2 regarde donc aussi celle du fichier `association.sqlite`. Après une copie du projet, qui change ces dates, il peut falloir annoter à nouveau. Une date égale compte aussi comme périmée : dans un script, attendre une seconde entre le dernier changement et `annotate` ;
 - les copies sans adresse, sans étudiant ou sans fichier sont signalées ; AMC les passe sans le dire ;
 - le serveur et le mot de passe sont vérifiés avant le premier courriel, et l'envoi s'arrête si le serveur ne répond plus ou si les copies sont annotées à nouveau entre-temps ;
 - un fichier joint absent arrête la commande avant l'envoi ; `AMC-mailing` l'ignore ;
@@ -361,7 +381,7 @@ Différences voulues avec AMC :
 - l'impression s'arrête à la première erreur et le dit ; AMC continue ;
 - une copie demandée qui n'existe pas est une erreur ;
 - avec des noms choisis par le sujet, deux copies n'ont jamais le même fichier, et les parties d'une copie imprimée séparément non plus : AMC écrase la première ;
-- un fichier du dossier que ce projet n'a pas enregistré n'est pas écrasé, sauf avec `--replace` : ce peut être le sujet d'un autre examen. AMCv2 garde une empreinte (SHA-256) de ce qu'il imprime dans `data/amcv2-printed.sqlite`, qu'AMC ignore. La même impression peut donc être relancée ;
+- un fichier du dossier que ce projet n'a pas enregistré n'est pas écrasé, sauf avec `--replace` : ce peut être le sujet d'un autre examen. AMCv2 garde une empreinte (SHA-256) de ce qu'il imprime dans `data/amcv2-printed.sqlite`, qu'AMC ignore. La même impression peut donc être relancée, sauf si AMC a réécrit un de ces fichiers entre-temps ;
 - un sujet dont le contenu a changé depuis l'impression n'est pas envoyé. Pour un fichier imprimé par AMC, seule la date est connue, à la seconde ;
 - une partie de copie n'est pas enregistrée, pour ne pas l'envoyer à l'étudiant à la place du sujet entier ;
 - le mot de passe du projet ne sert que pour les fichiers : une imprimante ne pourrait pas les ouvrir. Le chiffrement est toujours AES-256 ;
@@ -394,4 +414,4 @@ Ordre proposé, chaque point étant comparé à AMC :
 3. `amc-omr` : tous les scans des tests, avec mesures de vitesse, puis l'import des PDF et des formulaires. Fait.
 4. `amc-latex` et `amc-txt`. Fait.
 5. `amc-association`. Fait.
-6. `amc-report` : exports CSV, ODS et PDF, copies annotées et leur envoi par courriel faits ; impression du sujet et envoi des sujets nominatifs faits.
+6. `amc-report` : exports CSV, ODS et PDF, copies annotées et leur envoi par courriel faits ; impression du sujet, envoi des sujets nominatifs et thèmes faits.

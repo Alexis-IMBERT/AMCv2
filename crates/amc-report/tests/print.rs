@@ -343,7 +343,8 @@ fn separates_the_parts_and_the_sheets() {
         ["A.pdf", "A-0S-0002.pdf", "sheet-0003.pdf"]
     );
     printing.answer_sheet = AnswerSheet::Separate;
-    // The parts can be printed again too, even after a new preparation.
+    // The parts can be printed again too, even without
+    // their records, which a new preparation erases.
     for _ in 0..2 {
         assert_eq!(exam.print(&printing).sheets.len(), 3);
         let report = Connection::open(exam.project.database_path(Module::Report)).unwrap();

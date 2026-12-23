@@ -216,7 +216,7 @@ impl Artist<'_> {
                     bottom: self.paper.height - margin,
                 }
             });
-            self.header(&mut surface, &header.content, &area, matrix, writer)?;
+            self.header(&mut surface, &header.paragraphs, &area, matrix, writer)?;
         }
         surface.finish();
         new_page.finish();
@@ -240,6 +240,7 @@ impl Artist<'_> {
             let Some(ink) = block.ink else {
                 continue;
             };
+            let color = text.color.unwrap_or(self.annotation.color);
             let middle = |y: f64| y - ink.center().1;
             match &text.place {
                 Place::Margin(side, y) => {
@@ -248,17 +249,17 @@ impl Artist<'_> {
                         Side::Left => x - ink.left,
                         Side::Right => x - ink.right,
                     };
-                    block.draw(surface, x, middle(*y), self.annotation.color);
+                    block.draw(surface, x, middle(*y), color);
                 }
                 Place::At(x, y) => {
-                    block.draw(surface, x - ink.left, middle(*y), self.annotation.color);
+                    block.draw(surface, x - ink.left, middle(*y), color);
                 }
                 Place::Inside(area) => {
                     let ratio = (area.width() / ink.width()).min(area.height() / ink.height());
                     let block = self.block(&text.content, unit * ratio, None, writer)?;
                     if let Some(ink) = block.ink {
                         let (x, y) = (area.center(), ink.center());
-                        block.draw(surface, x.0 - y.0, x.1 - y.1, self.annotation.color);
+                        block.draw(surface, x.0 - y.0, x.1 - y.1, color);
                     }
                 }
             }
@@ -270,28 +271,54 @@ impl Artist<'_> {
     fn header(
         &self,
         surface: &mut Surface,
-        content: &str,
+        paragraphs: &[(String, Option<Color>)],
         area: &Area,
         matrix: Matrix,
         writer: &mut Writer,
     ) -> Result<(), Missing> {
         let unit = matrix.unit();
-        let block = self.block(content, unit, Some(area.width()), writer)?;
-        let Some(ink) = block.ink else {
+        let mut blocks = Vec::new();
+        let mut ink: Option<Area> = None;
+        let mut height = 0.0;
+        for (text, color) in paragraphs {
+            let block = self.block(text, unit, Some(area.width()), writer)?;
+            if let Some(own) = block.ink {
+                let own = Area {
+                    top: own.top + height,
+                    bottom: own.bottom + height,
+                    ..own
+                };
+                ink = Some(ink.map_or(own, |ink| ink.with(&own)));
+            }
+            let next = height + block.height;
+            blocks.push((block, height, color.unwrap_or(self.annotation.color)));
+            height = next;
+        }
+        let Some(ink) = ink else {
             return Ok(());
         };
         let letter = self.block("m", unit, None, writer)?;
         let padding = letter.ink.map_or(0.0, |ink| ink.width()) * HEADER_PADDING;
-        let x = if self.annotation.right_to_left {
-            area.right - ink.right
+        // Each paragraph is against the same side.
+        let x = |ink: &Area| {
+            if self.annotation.right_to_left {
+                area.right - ink.right
+            } else {
+                area.left - ink.left
+            }
+        };
+        let widest = blocks.iter().filter_map(|(block, ..)| block.ink);
+        let width = widest.map(|ink| ink.width()).fold(0.0, f64::max);
+        let left = if self.annotation.right_to_left {
+            area.right - width
         } else {
-            area.left - ink.left
+            area.left
         };
         let y = area.top - ink.top;
         surface.push_transform(&matrix.to_krilla());
         let behind = Area {
-            left: x + ink.left - padding,
-            right: x + ink.right + padding,
+            left: left - padding,
+            right: left + width + padding,
             top: y + ink.top - padding,
             bottom: y + ink.bottom + padding,
         };
@@ -299,7 +326,11 @@ impl Artist<'_> {
         surface.set_stroke(None);
         surface.set_fill(Some(fill(Color::WHITE, HEADER_OPACITY)));
         draw_rectangle(surface, &behind);
-        block.draw(surface, x, y, self.annotation.color);
+        for (block, top, color) in &blocks {
+            if let Some(ink) = &block.ink {
+                block.draw(surface, x(ink), y + top, *color);
+            }
+        }
         surface.pop();
         Ok(())
     }

@@ -37,8 +37,8 @@ pub struct Annotated {
     /// Former files of these sheets, which now have another name. They are
     /// not removed.
     pub former_files: Vec<PathBuf>,
-    /// Whether the project has topics. They are not written yet.
-    pub topics_ignored: bool,
+    /// What is wrong in the topics of the project.
+    pub topic_problems: Vec<String>,
 }
 
 /// File of a sheet.
@@ -153,7 +153,7 @@ pub fn annotate(
         sheets: Vec::new(),
         problems: Vec::new(),
         former_files: Vec::new(),
-        topics_ignored: output::has_topics(project),
+        topic_problems: reader.topics.problems.clone(),
     };
     let names = if annotation.single_file {
         let name = match (settings.language, sheets.is_some()) {
