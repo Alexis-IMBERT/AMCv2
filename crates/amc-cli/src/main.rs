@@ -753,7 +753,7 @@ fn run(command: Command) -> Result<serde_json::Value, Box<dyn std::error::Error>
             let gathered = amc_scoring::gather(&project, &settings, replace)?;
             // The marks stay as they are if nothing changed.
             let marks = if gathered.changed() {
-                Some(amc_scoring::mark(&project, &settings)?)
+                Some(mark_again(&project, &settings)?)
             } else {
                 None
             };
@@ -917,7 +917,8 @@ fn run(command: Command) -> Result<serde_json::Value, Box<dyn std::error::Error>
             delete: _,
         } => {
             let project = Project::open(&project)?;
-            let (result, changed) = match scores {
+            let settings = amc_scoring::Settings::from_options(project.options())?;
+            let (mut result, changed) = match scores {
                 Some(scores) => {
                     let external = amc_report::read_external(&project, &scores, replace)?;
                     let changed = external.scores > 0;
@@ -928,10 +929,8 @@ fn run(command: Command) -> Result<serde_json::Value, Box<dyn std::error::Error>
                     (serde_json::json!({ "deleted": deleted }), deleted > 0)
                 }
             };
-            let mut result = result;
             if changed {
-                let settings = amc_scoring::Settings::from_options(project.options())?;
-                let marks = amc_scoring::mark(&project, &settings)?;
+                let marks = mark_again(&project, &settings)?;
                 result["marks"] = serde_json::json!(marks);
             }
             result
@@ -951,6 +950,17 @@ fn run(command: Command) -> Result<serde_json::Value, Box<dyn std::error::Error>
             image.save_with_format(&output, amc_omr::ImageFormat::Png)?;
             serde_json::json!({ "image": output })
         }
+    })
+}
+
+/// Computes the marks after a change that is already stored. Doing the same
+/// change again would not compute them.
+fn mark_again(
+    project: &Project,
+    settings: &amc_scoring::Settings,
+) -> Result<amc_scoring::Report, String> {
+    amc_scoring::mark(project, settings).map_err(|error| {
+        format!("the change is stored, but not the marks: use the command mark ({error})")
     })
 }
 
