@@ -46,8 +46,10 @@ previous = Page précédente
 next = Page suivante
 
 compute-marks = Calculer les notes
+read-strategy = Relire le barème de la source
+read-strategy-hint = Lance LaTeX, puis calcule les notes. Utile si vous avez changé le barème après l'examen.
 computing = Calcul en cours…
-marks-stale = Des cases ont été corrigées : recalculez les notes.
+marks-stale = Des cases ou des réglages ont changé depuis ces notes : recalculez-les.
 no-mark = Aucune note n'a encore été calculée.
 names-error = La liste des étudiants ne peut pas être lue : { $error }
 student = Étudiant

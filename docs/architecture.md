@@ -485,6 +485,8 @@ Sous Linux, il faut aussi `libwebkit2gtk-4.1-dev` et `librsvg2-dev`. Avant `carg
 
 Première version : ouvrir un projet, le mettre à niveau, voir les pages lues, manquantes ou douteuses, corriger les cases sur le scan, calculer et lire les notes. Une page est à vérifier au-delà des seuils choisis dans AMC (`seuil_sens`, `seuil_eqm`).
 
+Les notes affichées sont comparées à celles qu'un nouveau calcul donnerait, sans l'enregistrer : un avertissement signale celles qui ne sont plus à jour. Si le barème n'a jamais été lu, `mark` refuse de noter, et l'application le lit d'abord dans la source, avec LaTeX.
+
 La fenêtre n'a accès ni au réseau ni aux fichiers : elle passe par les commandes de `commands.rs` et par le sélecteur de dossier du système.
 
 ## 9. Traductions

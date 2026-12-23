@@ -18,6 +18,7 @@ fn main() {
             commands::undo_ticked,
             commands::marks,
             commands::compute_marks,
+            commands::update_strategy,
         ])
         .run(tauri::generate_context!())
         .expect("the application cannot start");

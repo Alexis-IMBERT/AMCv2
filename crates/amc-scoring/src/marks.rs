@@ -1,5 +1,5 @@
 use amc_project::{Module, Project};
-use rusqlite::OptionalExtension;
+use rusqlite::{Connection, OptionalExtension};
 use serde::Serialize;
 
 use crate::Result;
@@ -28,6 +28,10 @@ pub fn marks(project: &Project) -> Result<Vec<Mark>> {
     if fake.as_deref() == Some("1") {
         return Ok(Vec::new());
     }
+    stored_marks(&db)
+}
+
+pub(crate) fn stored_marks(db: &Connection) -> Result<Vec<Mark>> {
     let marks = db
         .prepare("SELECT student,copy,total,max,mark FROM scoring_mark ORDER BY student,copy")?
         .query_map([], |row| {

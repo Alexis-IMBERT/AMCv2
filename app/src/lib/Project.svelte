@@ -13,8 +13,6 @@
   let tab = $state<(typeof tabs)[number]>("overview");
   let overview = $state<core.Overview | null>(null);
   let error = $state("");
-  /** Whether boxes were corrected since the marks were computed. */
-  let stale = $state(false);
 
   async function load() {
     error = "";
@@ -57,9 +55,9 @@
     {:else if tab === "overview"}
       <OverviewView {project} {overview} reload={load} />
     {:else if tab === "pages"}
-      <PagesView {project} corrected={() => (stale = true)} />
+      <PagesView {project} />
     {:else}
-      <MarksView {project} {stale} computed={() => (stale = false)} />
+      <MarksView {project} />
     {/if}
   </main>
 </div>
