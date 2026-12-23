@@ -14,7 +14,7 @@ use std::{
 };
 
 use amc_association::Students;
-use amc_project::{Module, Project};
+use amc_project::{Module, Options, Project, Value};
 use rusqlite::{Connection, params};
 use serde::Serialize;
 
@@ -108,7 +108,8 @@ pub struct Stopped {
 }
 
 impl Printing {
-    /// Choices that AMC stores in the project.
+    /// Choices that AMC stores in the project, or in the preferences of the
+    /// user.
     pub fn from_project(project: &Project, destination: Destination, language: Language) -> Self {
         let options = project.options();
         let text = |name| options.text(name).filter(|value| !value.is_empty());
@@ -118,7 +119,14 @@ impl Printing {
         Self {
             destination,
             sheets: None,
-            answer_sheet: AnswerSheet::default(),
+            answer_sheet: match options
+                .group("options_impression")
+                .and_then(|options| options.text("print_answersheet"))
+            {
+                Some("first") => AnswerSheet::First,
+                Some("split") => AnswerSheet::Separate,
+                _ => AnswerSheet::Standard,
+            },
             subject: project.shortcuts().resolve(subject),
             prefix: text("code_examen").map_or_else(
                 || match language {
@@ -132,6 +140,27 @@ impl Printing {
             students: amc_association::Settings::from_project(project),
         }
     }
+}
+
+/// Printer that the user of AMC chose, with its options.
+pub fn preferred_printer(project: &Project) -> Option<(String, Vec<(String, String)>)> {
+    let options = project.options();
+    let name = options.text("imprimante").filter(|name| !name.is_empty())?;
+    let general = options.group("options_impression");
+    let printers = general.and_then(|general| general.group("printer"));
+    let own = printers.and_then(|printers| printers.group(name));
+    let mut chosen: Vec<(String, String)> = Vec::new();
+    for (key, value) in [general, own].into_iter().flatten().flat_map(Options::iter) {
+        let Value::Text(value) = value else {
+            continue;
+        };
+        let is_option = !matches!(key, "repertoire" | "print_answersheet" | "printer");
+        if is_option && !key.starts_with('_') && !matches!(value.as_str(), "" | "0") {
+            chosen.retain(|(other, _)| other != key);
+            chosen.push((key.to_owned(), value.clone()));
+        }
+    }
+    Some((name.to_owned(), chosen))
 }
 
 /// Sheet of the subject.

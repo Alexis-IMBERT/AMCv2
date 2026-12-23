@@ -10,7 +10,7 @@ use std::{
 };
 
 use amc_association::{Target, set_association};
-use amc_project::{Module, Project};
+use amc_project::{Module, Preferences, Project};
 use amc_report::{
     Error, Language, Mail, MailKind, MailState, Mailing, Mails, NotSentReason, Security, Server,
     Settings, Smtp, mails, send,
@@ -462,4 +462,45 @@ fn tells_why_the_subjects_cannot_be_checked() {
     exam.mailing.kind = MailKind::Subject;
     let result = amc_report::mails(&exam.project, &exam.settings, &exam.mailing, None);
     assert!(matches!(result, Err(Error::Sql(_))), "{result:?}");
+}
+
+#[test]
+fn uses_the_preferences_but_not_the_server_of_a_project() {
+    let folder = tempfile::tempdir().unwrap();
+    let write = |name: &str, text: &str| std::fs::write(folder.path().join(name), text).unwrap();
+    write(
+        "options.xml",
+        "<project><email_transport>SMTP</email_transport><email_smtp_host>other</email_smtp_host>
+         <email_bcc>other@example.org</email_bcc></project>",
+    );
+    let project = || Project::open(folder.path()).unwrap();
+    let secret = || Some("secret".to_owned());
+    let server = Server::from_project(&project(), secret()).unwrap();
+    assert!(matches!(server, Server::Sendmail(None)));
+
+    write(
+        "cf.default.xml",
+        "<c><email_transport>SMTP</email_transport><email_smtp_host>mine</email_smtp_host>
+         <email_smtp_ssl>starttls</email_smtp_ssl><email_smtp_user>me</email_smtp_user>
+         <email_sender>me@example.org</email_sender><email_delay>1.5</email_delay>
+         <df_annotatedemail_email_subject>Result</df_annotatedemail_email_subject></c>",
+    );
+    let preferences = Preferences::in_folder(folder.path(), None).unwrap();
+    let project = project().with_preferences(preferences.unwrap());
+    let Server::Smtp(server) = Server::from_project(&project, secret()).unwrap() else {
+        panic!("not an SMTP server");
+    };
+    assert_eq!((server.host.as_str(), server.port), ("mine", Some(25)));
+    assert_eq!(server.security, Security::StartTls);
+    assert_eq!(server.user, Some(("me".to_owned(), "secret".to_owned())));
+    let error = Server::from_project(&project, None).err();
+    assert!(matches!(error, Some(Error::NoPassword)));
+
+    let mailing = Mailing::from_project(&project, MailKind::Annotated, Language::English);
+    assert_eq!(mailing.sender, "me@example.org");
+    assert_eq!(
+        (mailing.bcc.as_str(), mailing.subject.as_str()),
+        ("", "Result")
+    );
+    assert_eq!(mailing.delay, Duration::from_millis(1500));
 }

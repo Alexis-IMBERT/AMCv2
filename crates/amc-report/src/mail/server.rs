@@ -10,6 +10,8 @@ use lettre::{
     },
 };
 
+use amc_project::Project;
+
 use crate::{Error, Result};
 
 const TIMEOUT: Duration = Duration::from_secs(30);
@@ -20,6 +22,47 @@ pub enum Server {
     /// A program on this computer. There is a usual place.
     Sendmail(Option<PathBuf>),
     Smtp(Smtp),
+}
+
+impl Server {
+    /// Server in the preferences of the user, with the password that AMC keeps
+    /// in another file. The options of the project are not used: they could
+    /// send the password to another server, or start another program.
+    pub fn from_project(project: &Project, password: Option<String>) -> Result<Self> {
+        let options = project.options();
+        let text = |name| options.preferred(name).filter(|value| !value.is_empty());
+        if text("email_transport") != Some("SMTP") {
+            let program = text("email_sendmail_path").map(PathBuf::from);
+            // Another computer can have it elsewhere.
+            return Ok(Self::Sendmail(program.filter(|program| program.is_file())));
+        }
+        let port = text("email_smtp_port").map(|port| {
+            port.trim().parse().map_err(|_| Error::InvalidOption {
+                name: "email_smtp_port",
+                value: port.to_owned(),
+            })
+        });
+        let user = text("email_smtp_user").map(|user| {
+            let password = password.ok_or(Error::NoPassword)?;
+            Ok::<_, Error>((user.to_owned(), password))
+        });
+        Ok(Self::Smtp(Smtp {
+            host: text("email_smtp_host").unwrap_or("smtp").to_owned(),
+            port: Some(port.transpose()?.unwrap_or(25)),
+            security: match text("email_smtp_ssl") {
+                None | Some("0") => Security::None,
+                Some("1" | "ssl") => Security::Tls,
+                Some("starttls") => Security::StartTls,
+                Some(value) => {
+                    return Err(Error::InvalidOption {
+                        name: "email_smtp_ssl",
+                        value: value.to_owned(),
+                    });
+                }
+            },
+            user: user.transpose()?,
+        }))
+    }
 }
 
 #[derive(Clone)]

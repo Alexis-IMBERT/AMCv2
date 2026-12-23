@@ -74,6 +74,24 @@ Règles :
 4. Les options inconnues d'`options.xml` sont conservées à l'écriture.
 5. Les données propres à AMCv2 vont dans un fichier séparé, qu'AMC ignore. AMC supprime à l'ouverture les options qu'il ne connaît pas, sauf celles préfixées par `ext_` ou `app_`.
 
+### Préférences générales d'AMC
+
+AMC garde des réglages communs à tous les projets dans `~/.AMC.d` (ou `$AMC_USERCONFDIR`), un fichier `cf.PROFIL.xml` par profil. AMCv2 les lit sans jamais les modifier : un réglage absent du projet vient du dernier profil utilisé par AMC, sinon de la valeur par défaut d'AMCv2.
+
+```sh
+amcv2 --profile lycee annotate PROJET     # un autre profil
+amcv2 --no-preferences annotate PROJET    # le projet seul
+```
+
+- `info` et `upgrade` ne montrent et ne traitent que le projet.
+- Comme dans AMC, un réglage propre au projet (place des scores, noms des fichiers, réglages d'export…) n'est pas lu dans les préférences, sauf sous son nom `defaut_…`.
+- Le serveur de courriel, son mot de passe (enregistré par AMC en clair), l'expéditeur et les destinataires en copie viennent seulement des préférences ou de la ligne de commande : un projet reçu d'une autre personne ne peut pas les choisir.
+- L'imprimante choisie dans AMC et ses options servent par défaut à `amcv2 print --printer`.
+
+Vérifié en déplaçant au hasard des réglages du projet vers les préférences, avec des valeurs contraires de l'autre côté : 440 notes identiques à celles d'AMC sur 130 tirages, et copies annotées comparées sur 26 tirages, sans écart dû aux préférences.
+
+Pas repris : le nombre de processus, les programmes pour ouvrir ou modifier les fichiers, les notifications et l'affichage. Un changement des préférences ne rend pas les copies annotées périmées pour `--existing update` : les refaire avec `--existing replace`.
+
 ### Limites connues
 
 - **Formules de barème.** AMC remplace les variables par leur valeur dans le texte, puis exécute le résultat comme du Perl. AMCv2 interprète un sous-ensemble sûr : nombres, chaînes, opérateurs arithmétiques, comparaisons, logique, ternaire, fonctions usuelles. Le remplacement textuel est reproduit : avec `X=-2`, `X**2` vaut `-4`, comme dans AMC. Il y a trois cas :
@@ -359,7 +377,7 @@ Différences voulues avec AMC :
 - un scan illisible, une page absente, une formule non reconnue ou un fichier impossible à écrire est signalé et n'arrête pas les autres copies ;
 - `--existing update` tient compte des changements des réglages, des thèmes et de la liste des étudiants. Un fichier inchangé garde son état d'envoi par courriel. AMCv2 garde une empreinte (SHA-256) des fichiers de thèmes de chaque copie dans `data/amcv2-annotated.sqlite`, qu'AMC ignore : un fichier de thèmes supprimé est donc remarqué. Si cette base est abîmée, toutes les copies sont à refaire et elle est recréée. Pour les copies annotées par AMC, seule la date des fichiers encore présents est connue.
 
-Pas encore repris : les préférences générales d'AMC (hors projet). Le corrigé individuel doit déjà exister (`amcv2 prepare --individual-solution`) ; sinon, son absence est signalée.
+Le corrigé individuel doit déjà exister (`amcv2 prepare --individual-solution`) ; sinon, son absence est signalée.
 
 ### Copies anonymes et scores externes
 

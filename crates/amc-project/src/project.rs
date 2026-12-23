@@ -4,7 +4,7 @@ use rusqlite::Connection;
 use serde::Serialize;
 
 use crate::{
-    Error, Module, Options, Result, Shortcuts, Status,
+    Error, Module, Options, Preferences, Result, Shortcuts, Status,
     database::{create, open, version},
     upgrade::{self, Upgraded},
 };
@@ -58,6 +58,12 @@ impl Project {
             shortcuts: Shortcuts::new(&directory),
             directory,
         })
+    }
+
+    /// Uses the preferences of the user for what the project does not choose.
+    pub fn with_preferences(mut self, preferences: Preferences) -> Self {
+        self.options.set_preferences(preferences.options());
+        self
     }
 
     pub fn directory(&self) -> &Path {

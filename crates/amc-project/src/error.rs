@@ -18,6 +18,8 @@ pub enum Error {
         path: PathBuf,
         source: roxmltree::Error,
     },
+    #[error("AMC has no profile {0:?}")]
+    UnknownProfile(String),
     #[error("cannot use the {module} database: {source}")]
     Sql {
         module: Module,

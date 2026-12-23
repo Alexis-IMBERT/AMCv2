@@ -35,8 +35,7 @@ const IDENTIFIER: &str = "%(aID)";
 const LETTERS: &[u8] = b"ABCDEFGHJKLMNPQRSTUVWXYZ";
 const DIGITS: &[u8] = b"0123456789";
 
-/// How the sheets are made anonymous. These are preferences of AMC, which are
-/// not stored in the project.
+/// How the sheets are made anonymous.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Anonymity {
     /// Model of the identifiers. `l` is a random letter, `d` a random digit,
@@ -64,6 +63,24 @@ impl Default for Anonymity {
             all_pages: true,
             unlocated: false,
             existing: Existing::Update,
+        }
+    }
+}
+
+impl Anonymity {
+    /// Preferences of the user.
+    pub fn from_project(project: &Project) -> Self {
+        let options = project.options();
+        let default = Self::default();
+        let text = |name, default| options.text(name).map_or(default, str::to_owned);
+        Self {
+            model: text("anonymous_model", default.model),
+            header: text("anonymous_header", default.header),
+            all_pages: options
+                .text("anonymous_header_allpages")
+                .map_or(default.all_pages, |value| !matches!(value, "" | "0")),
+            unlocated: default.unlocated,
+            existing: default.existing,
         }
     }
 }

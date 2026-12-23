@@ -32,7 +32,7 @@ pub use ods::export_ods;
 pub use output::Report;
 pub use print::{
     AnswerSheet, Destination, Printed, PrintedSheet, Printer, PrinterOption, Printing, Stopped,
-    print, printers,
+    preferred_printer, print, printers,
 };
 pub use settings::{
     Csv, Flow, Format, GroupTotal, Language, List, Ods, Order, Paper, Settings, Ticked,
