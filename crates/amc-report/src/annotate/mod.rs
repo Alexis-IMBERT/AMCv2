@@ -50,6 +50,14 @@ pub struct Sheet {
     pub state: State,
 }
 
+impl Sheet {
+    /// Name of the file.
+    fn name(&self) -> String {
+        let name = self.file.file_name().unwrap_or_default();
+        name.to_string_lossy().into_owned()
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum State {
@@ -58,6 +66,8 @@ pub enum State {
     Unchanged,
     /// There is no page to write.
     Empty,
+    /// See [`ProblemKind::NotWritten`].
+    Failed,
 }
 
 /// Something that is missing on a sheet.
@@ -82,6 +92,8 @@ pub enum ProblemKind {
     UnsupportedText { text: String, reason: String },
     /// The individual solution was not made.
     MissingSolution,
+    /// The file could not be written. The others are.
+    NotWritten { reason: String },
 }
 
 /// Pages of a sheet, and where they go.
@@ -136,7 +148,7 @@ pub fn annotate(
     };
 
     let directory = project.report_directory().join("corrections").join("pdf");
-    let files = files::Files::open(project, &directory)?;
+    let mut files = files::Files::open(project, &directory)?;
     let mut result = Annotated {
         sheets: Vec::new(),
         problems: Vec::new(),
@@ -158,7 +170,10 @@ pub fn annotate(
             texts::file_name(model, row, has_list, annotation.ascii_names)
         });
         let sheets = rows.iter().filter_map(|row| row.sheet);
-        files.choose(sheets.zip(names).collect())
+        files.choose(
+            sheets.zip(names).collect(),
+            annotation.existing == Existing::Keep,
+        )
     };
 
     let mut works = Vec::new();
@@ -169,7 +184,7 @@ pub fn annotate(
             _ if annotation.single_file => false,
             Existing::Replace => false,
             Existing::Update => files.is_recent(sheet, &name, settings.students.list.as_deref()),
-            Existing::Keep => file.is_file(),
+            Existing::Keep => files.is_there(sheet, &name),
         };
         let mut state = State::Unchanged;
         if !keep {
@@ -229,25 +244,54 @@ pub fn annotate(
         .iter()
         .map(|sheet| ((sheet.student, sheet.copy), sheet.file.clone()))
         .collect();
-    let written = works
+    files.release(&result.sheets)?;
+    let written: Vec<_> = works
         .par_iter()
         .map_init(Writer::new, |writer, work| {
-            let mut document = artist.document(title.clone(), description(work.row));
-            let (pages, problems) = draw_sheet(&artist, work, &mut document, writer)?;
-            if pages > 0 {
-                output::write(&targets[&work.sheet], &finish(document)?)?;
-            }
-            Ok((work.sheet, pages > 0, problems))
+            let mut write = || -> Result<_> {
+                let mut document = artist.document(title.clone(), description(work.row));
+                let (pages, problems) = draw_sheet(&artist, work, &mut document, writer)?;
+                if pages > 0 {
+                    output::write(&targets[&work.sheet], &finish(document)?)?;
+                }
+                Ok((pages > 0, problems))
+            };
+            (work.sheet, write())
         })
-        .collect::<Result<Vec<_>>>()?;
-    for (sheet, has_file, problems) in written {
-        result.problems.extend(problems);
-        if !has_file {
-            let same = |other: &&mut Sheet| (other.student, other.copy) == sheet;
-            if let Some(sheet) = result.sheets.iter_mut().find(same) {
-                sheet.state = State::Empty;
+        .collect();
+    let mut failure = None;
+    for (sheet, outcome) in written {
+        let state = match outcome {
+            Ok((has_file, problems)) => {
+                result.problems.extend(problems);
+                if has_file {
+                    State::Written
+                } else {
+                    State::Empty
+                }
             }
+            Err(error) => {
+                result.problems.push(Problem {
+                    student: sheet.0,
+                    copy: sheet.1,
+                    kind: ProblemKind::NotWritten {
+                        reason: error.to_string(),
+                    },
+                });
+                failure.get_or_insert(error);
+                State::Failed
+            }
+        };
+        let same = |other: &&mut Sheet| (other.student, other.copy) == sheet;
+        if let Some(sheet) = result.sheets.iter_mut().find(same) {
+            sheet.state = state;
         }
+    }
+    // The cause is the same for all of them.
+    if let Some(error) = failure
+        && result.sheets.iter().all(|s| s.state == State::Failed)
+    {
+        return Err(error);
     }
     result.former_files = files.store(&result.sheets)?;
     Ok(result)

@@ -304,9 +304,10 @@ Différences voulues avec AMC :
 - l'en-tête a toujours la taille demandée ; celle d'AMC dépend par erreur de l'échelle du scan ;
 - un champ inconnu de la liste des étudiants (`%(ID)`, `(ID)`) est retiré du texte ou du nom du fichier ; AMC l'écrit tel quel ;
 - les seuils des cases cochées sont ceux du calcul des notes, même si le réglage du projet a changé depuis ;
-- si les associations de deux copies sont échangées, leurs noms de fichiers le sont aussi ; AMC ajoute `_0001`. Les noms qui ne diffèrent que par la casse, ou interdits sous Windows, sont évités ;
+- si les associations de deux copies sont échangées, leurs noms de fichiers le sont aussi ; AMC ajoute `_0001`. Une copie n'est jamais enregistrée avec le fichier d'une autre, même si l'écriture est interrompue. Les noms qui ne diffèrent que par la casse, ou interdits sous Windows, sont évités ;
+- `--existing keep` ne garde que les fichiers enregistrés pour la même copie. Si un autre fichier porte déjà ce nom, il n'est pas touché et la copie reçoit un nom en `_0001` ; AMC garde tout fichier qui porte le bon nom ;
 - les anciens fichiers qui ne servent plus sont signalés, pas supprimés ;
-- un scan illisible, une page absente ou une formule non reconnue est signalé et n'arrête pas les autres copies ;
+- un scan illisible, une page absente, une formule non reconnue ou un fichier impossible à écrire est signalé et n'arrête pas les autres copies ;
 - `--existing update` tient compte des changements des réglages et de la liste des étudiants. Un fichier inchangé garde son état d'envoi par courriel.
 
 Pas encore repris : les thèmes (le résultat le signale), les copies anonymes, les préférences générales d'AMC (hors projet) et les options `--header-only` et `--verdict-allpages` de sa ligne de commande. Le corrigé individuel doit déjà exister (`amcv2 prepare --individual-solution`) ; sinon, son absence est signalée.

@@ -55,29 +55,63 @@ impl<'a> Files<'a> {
     }
 
     /// Gives a different name to each sheet. Those of the other sheets are
-    /// already used.
-    pub fn choose(&self, wanted: Vec<((i64, i64), String)>) -> Vec<String> {
+    /// already used. With `keep`, so are the names of all the files that are
+    /// there, except for their own sheet: nothing else says whose they are.
+    pub fn choose(&self, wanted: Vec<((i64, i64), String)>, keep: bool) -> Vec<String> {
         let sheets: HashSet<_> = wanted.iter().map(|(sheet, _)| *sheet).collect();
         // Some systems do not distinguish the case.
         let others = self.registered.iter();
         let others = others.filter(|(sheet, _)| !sheets.contains(sheet));
         let mut used: HashSet<_> = others.map(|(_, (name, _))| name.to_lowercase()).collect();
-        let free = |name: String| {
+        let free = |(sheet, name): ((i64, i64), String)| {
             let stem = name.strip_suffix(".pdf").unwrap_or(&name);
             let numbered = (1..).map(|i| format!("{stem}_{i:04}.pdf"));
             let mut names = std::iter::once(name.clone()).chain(numbered);
-            names.find(|name| used.insert(name.to_lowercase()))
+            names.find(|name| {
+                let kept = keep && !self.has(sheet, name) && self.directory.join(name).exists();
+                !kept && used.insert(name.to_lowercase())
+            })
         };
-        let names = wanted.into_iter().map(|(_, name)| name);
-        names.filter_map(free).collect()
+        wanted.into_iter().filter_map(free).collect()
+    }
+
+    /// Whether this is the name of the file of a sheet.
+    fn has(&self, sheet: (i64, i64), name: &str) -> bool {
+        let registered = self.registered.get(&sheet);
+        registered.is_some_and(|(file, _)| file == name)
+    }
+
+    /// Whether the file of a sheet has this name, and is there.
+    pub fn is_there(&self, sheet: (i64, i64), name: &str) -> bool {
+        self.has(sheet, name) && self.directory.join(name).is_file()
     }
 
     /// Whether the file of a sheet has this name and is up to date.
     pub fn is_recent(&self, sheet: (i64, i64), name: &str, list: Option<&Path>) -> bool {
         let changed = self.changed.max(list.map_or(0, seconds));
         let registered = self.registered.get(&sheet);
-        registered.is_some_and(|(file, time)| file == name && *time > changed)
-            && self.directory.join(name).is_file()
+        self.is_there(sheet, name) && registered.is_some_and(|(_, time)| *time > changed)
+    }
+
+    /// Forgets the files that will be replaced by those of other sheets. This
+    /// is done before anything is written: whatever happens next, no sheet is
+    /// registered with the file of another one.
+    pub fn release(&mut self, sheets: &[Sheet]) -> Result<()> {
+        let mut owners = HashMap::new();
+        for sheet in sheets {
+            owners.insert(sheet.name().to_lowercase(), (sheet.student, sheet.copy));
+        }
+        let db = self.db.transaction()?;
+        for (sheet, (name, _)) in &self.registered {
+            let owner = owners.get(&name.to_lowercase());
+            if owner.is_some_and(|owner| owner != sheet) {
+                db.execute(
+                    "DELETE FROM report_student WHERE type=? AND student=? AND copy=?",
+                    params![ANNOTATED, sheet.0, sheet.1],
+                )?;
+            }
+        }
+        Ok(db.commit()?)
     }
 
     /// Registers the files that were written. Returns the former ones that are
@@ -88,13 +122,10 @@ impl<'a> Files<'a> {
         let db = self.db.transaction()?;
         let mut former = HashSet::new();
         for sheet in sheets {
-            let name = sheet.file.file_name().unwrap_or_default().to_string_lossy();
-            let key = (sheet.student, sheet.copy);
-            let registered = self.registered.get(&key);
-            let same = registered.is_some_and(|(file, _)| *file == name);
-            if sheet.state == State::Empty || (sheet.state == State::Unchanged && same) {
+            if sheet.state != State::Written {
                 continue;
             }
+            let (name, key) = (sheet.name(), (sheet.student, sheet.copy));
             // This also forgets that the former file was sent by email.
             db.execute(
                 "INSERT OR REPLACE INTO report_student \
@@ -102,7 +133,7 @@ impl<'a> Files<'a> {
                  VALUES (?,?,?,?,?,0,'',0)",
                 params![ANNOTATED, key.0, key.1, name, time],
             )?;
-            if let Some((file, _)) = self.registered.insert(key, (name.into_owned(), time)) {
+            if let Some((file, _)) = self.registered.insert(key, (name, time)) {
                 former.insert(file);
             }
         }

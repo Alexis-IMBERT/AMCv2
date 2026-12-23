@@ -52,6 +52,8 @@ pub enum Existing {
     Replace,
     /// Only replace the files that are older than the marks.
     Update,
+    /// Never replace a file. A sheet has a new one if the file with its name
+    /// is not known to be its own.
     Keep,
 }
 

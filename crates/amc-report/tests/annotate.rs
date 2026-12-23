@@ -115,6 +115,11 @@ impl Exam {
         reports.join(name)
     }
 
+    fn associate(&self, sql: &str) {
+        let path = self.project.database_path(Module::Association);
+        Connection::open(path).unwrap().execute(sql, []).unwrap();
+    }
+
     fn registered(&self) -> Vec<String> {
         let db = self.project.database(Module::Report).unwrap();
         let sql = "SELECT type||' '||student||' '||copy||' '||file FROM report_student ORDER BY 1";
@@ -360,6 +365,68 @@ fn gives_different_names() {
     // The second time, the names are the same.
     assert_eq!(exam.annotate().former_files, [""; 0].map(PathBuf::from));
     assert_eq!(exam.registered(), expected);
+}
+
+/// Two students whose sheets were associated with each other by mistake.
+fn swapped(exam: &mut Exam) {
+    let list = "id;name\n17;Zoe\n18;Ali\n";
+    fs::write(exam.directory.path().join("students.csv"), list).unwrap();
+    exam.annotation.file_name = "(ID)".into();
+    exam.associate("INSERT INTO association_association (student,copy,auto) VALUES (2,0,'18')");
+    exam.annotate();
+    assert_eq!(exam.registered(), ["1 1 0 Zoe.pdf", "1 2 0 Ali.pdf"]);
+    exam.associate("UPDATE association_association SET auto=35-auto");
+}
+
+#[test]
+fn never_gives_the_file_of_another_sheet() {
+    let mut exam = Exam::new();
+    swapped(&mut exam);
+    let files = ["Zoe.pdf", "Ali.pdf"].map(|name| exam.file(name));
+    let content = || files.each_ref().map(|file| fs::read(file).unwrap());
+    let before = content();
+
+    // The former files are kept, but they are not those of these students.
+    exam.annotation.existing = Existing::Keep;
+    let result = exam.annotate();
+    assert!(result.sheets.iter().all(|s| s.state == State::Written));
+    let expected = ["1 1 0 Ali_0001.pdf", "1 2 0 Zoe_0001.pdf"];
+    assert_eq!(exam.registered(), expected);
+    assert_eq!(content(), before);
+    let result = exam.annotate();
+    assert!(result.sheets.iter().all(|s| s.state == State::Unchanged));
+    assert_eq!(exam.registered(), expected);
+
+    exam.annotation.existing = Existing::Replace;
+    exam.annotate();
+    assert_eq!(exam.registered(), ["1 1 0 Ali.pdf", "1 2 0 Zoe.pdf"]);
+    // Only the first sheet has a scan.
+    assert_eq!(pages(&files[1])[0].ink(400, 600), Some(Ink::Green));
+    assert_eq!(pages(&files[0])[0].ink(400, 600), Some(Ink::White));
+}
+
+#[test]
+fn writes_the_other_sheets_after_an_error() {
+    let mut exam = Exam::new();
+    swapped(&mut exam);
+    // A file cannot replace a directory.
+    fs::remove_file(exam.file("Zoe.pdf")).unwrap();
+    fs::create_dir_all(exam.file("Zoe.pdf").join("x")).unwrap();
+    let result = exam.annotate();
+    let states: Vec<_> = result.sheets.iter().map(|s| (s.student, s.state)).collect();
+    assert!(states.contains(&(1, State::Written)));
+    assert!(states.contains(&(2, State::Failed)));
+    let mut problems = result.problems.iter();
+    assert!(problems.any(|p| p.student == 2 && matches!(p.kind, ProblemKind::NotWritten { .. })));
+    // The second sheet had `Ali.pdf`, which is now that of the first one.
+    assert_eq!(exam.registered(), ["1 1 0 Ali.pdf"]);
+
+    fs::create_dir_all(exam.file("0001-Ali.pdf").join("x")).unwrap();
+    fs::create_dir_all(exam.file("0002-Zoe.pdf").join("x")).unwrap();
+    exam.annotation.file_name = "(N)-(ID)".into();
+    let result = annotate(&exam.project, &exam.settings, &exam.annotation, None);
+    assert!(matches!(result, Err(Error::Io { .. })));
+    assert_eq!(exam.registered(), ["1 1 0 Ali.pdf"]);
 }
 
 #[test]

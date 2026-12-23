@@ -191,9 +191,23 @@ fn clean(name: &str, ascii: bool) -> String {
     let name = name.trim_end_matches(['.', ' ']);
     if name.is_empty() {
         ANONYMOUS.into()
+    } else if is_device(name) {
+        format!("{ANONYMOUS}_{name}")
     } else {
         name.into()
     }
+}
+
+/// Whether Windows takes this name for a device, whatever its extension.
+fn is_device(name: &str) -> bool {
+    let stem = name.split('.').next().unwrap_or(name);
+    let stem = stem.trim_end().to_uppercase();
+    let port = stem.strip_prefix("COM").or(stem.strip_prefix("LPT"));
+    let numbers = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "¹", "²", "³"];
+    matches!(
+        stem.as_str(),
+        "CON" | "PRN" | "AUX" | "NUL" | "CONIN$" | "CONOUT$"
+    ) || port.is_some_and(|number| numbers.contains(&number))
 }
 
 /// Value of the first column that is not empty: `surname|name`, or `id:8` for
@@ -284,5 +298,16 @@ mod tests {
         let name = |model, ascii| file_name(model, &long, false, ascii);
         assert_eq!(name("(N)", true), "0003_0012-v2.pdf");
         assert_eq!(name("é/(version)", false), "é_2.pdf");
+        // Windows cannot create these ones.
+        for device in ["CON", "nul", "Com1", "LPT9", "aux.x"] {
+            let device = format!("{device}(none)");
+            let name = |ascii| file_name(&device, &row(true), true, ascii);
+            assert!(name(true).starts_with("copy_"), "{}", name(true));
+            assert!(name(false).starts_with("copy_"), "{}", name(false));
+        }
+        for other in ["CONSTANT", "COM", "COM10", "x.con"] {
+            let name = file_name(other, &row(true), true, true);
+            assert_eq!(name, format!("{other}.pdf"));
+        }
     }
 }
