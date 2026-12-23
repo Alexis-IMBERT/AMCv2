@@ -134,9 +134,17 @@ pub fn models() -> Vec<Model> {
 /// Makes a project in a folder that must not exist, or be empty. There is no
 /// folder after an error.
 pub fn create(directory: &Path, origin: Origin) -> Result<Project> {
+    let is_valid = |path: &Path| {
+        let name = path.file_name();
+        name.is_some_and(|name| name.to_str().is_some_and(is_portable))
+    };
+    // Windows removes the dots at the end of the absolute path. There is no name
+    // in a path such as `.`.
+    if directory.file_name().is_some() && !is_valid(directory) {
+        return Err(Error::InvalidName(directory.to_owned()));
+    }
     let directory = std::path::absolute(directory).map_err(Error::write(directory))?;
-    let name = directory.file_name().and_then(|name| name.to_str());
-    if !name.is_some_and(is_portable) {
+    if !is_valid(&directory) {
         return Err(Error::InvalidName(directory));
     }
     match fs::read_dir(&directory).map(|mut entries| entries.next().is_none()) {
@@ -218,10 +226,13 @@ pub fn create(directory: &Path, origin: Origin) -> Result<Project> {
 }
 
 /// Whether a folder can have this name on all systems. The project may be
-/// shared.
-fn is_portable(name: &str) -> bool {
+/// shared. Otherwise, a path made with it can be in another folder.
+pub fn is_portable(name: &str) -> bool {
     let forbidden = |c: char| c.is_control() || r#"/\:*?"<>|"#.contains(c);
-    !name.contains(forbidden) && !name.starts_with('.') && !name.ends_with(['.', ' '])
+    !name.is_empty()
+        && !name.contains(forbidden)
+        && !name.starts_with('.')
+        && !name.ends_with(['.', ' '])
 }
 
 fn has_extension(file: &Path, wanted: &str) -> bool {
