@@ -294,3 +294,33 @@ fn changes_options_in_the_file() {
     assert_eq!(std::fs::read_to_string(&path).unwrap(), content);
     assert_eq!(std::fs::read_dir(directory.path()).unwrap().count(), 1);
 }
+
+#[test]
+fn repairs_a_database_that_was_being_written() {
+    let (_directory, project) = mult_copies();
+    project.upgrade().unwrap();
+    let path = project.database_path(Module::Capture);
+    let journal = path.with_extension("sqlite-journal");
+    let sql = "SELECT * FROM capture_page ORDER BY student,page,copy";
+    let before = rows(&project.current(Module::Capture).unwrap(), sql);
+    assert!(!before.is_empty());
+
+    // The files, as they are if the program is killed before the end.
+    let mut db = Connection::open(&path).unwrap();
+    db.execute_batch("PRAGMA cache_size=1; PRAGMA cache_spill=1;")
+        .unwrap();
+    let writing = db.transaction().unwrap();
+    writing
+        .execute_batch("UPDATE capture_page SET src=hex(zeroblob(5000)); DELETE FROM capture_zone")
+        .unwrap();
+    let files = [&path, &journal].map(|file| fs::read(file).unwrap());
+    drop(writing);
+    drop(db);
+    for (file, content) in [&path, &journal].into_iter().zip(files) {
+        fs::write(file, content).unwrap();
+    }
+
+    let db = project.current(Module::Capture).unwrap();
+    assert_eq!(rows(&db, sql), before);
+    assert!(!journal.exists());
+}

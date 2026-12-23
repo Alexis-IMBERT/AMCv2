@@ -1,6 +1,6 @@
 use std::{fmt, path::Path, time::Duration};
 
-use rusqlite::{Connection, OpenFlags, OptionalExtension};
+use rusqlite::{Connection, ErrorCode, OpenFlags, OptionalExtension};
 use serde::Serialize;
 
 use crate::{Error, Result};
@@ -92,7 +92,20 @@ pub(crate) fn open(module: Module, path: &Path, writable: bool) -> Result<Connec
     connection
         .busy_timeout(BUSY_TIMEOUT)
         .map_err(Error::sql(module))?;
+    if !writable && is_interrupted(&connection) {
+        // Any read rolls back what was not finished.
+        open(module, path, true)?
+            .query_row("SELECT COUNT(*) FROM sqlite_master", [], |_| Ok(()))
+            .map_err(Error::sql(module))?;
+    }
     Ok(connection)
+}
+
+/// Whether a program was stopped while it was writing. SQLite cannot read the
+/// database until it can write to it.
+fn is_interrupted(connection: &Connection) -> bool {
+    let read = connection.query_row("SELECT COUNT(*) FROM sqlite_master", [], |_| Ok(()));
+    read.is_err_and(|error| error.sqlite_error_code() == Some(ErrorCode::ReadOnly))
 }
 
 pub(crate) fn version(module: Module, connection: &Connection) -> Result<u32> {
