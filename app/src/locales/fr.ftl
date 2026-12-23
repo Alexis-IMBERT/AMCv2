@@ -116,6 +116,20 @@ code = Code sur les copies
 code-printed = Copies imprimées avec un nom
 to-choose = À choisir
 several-sheets = Un étudiant peut avoir plusieurs copies
+conflict-key =
+    { $count ->
+        [one] L'étudiant de { $count } copie a été choisi à la main avec la colonne { $column }.
+       *[other] Les étudiants de { $count } copies ont été choisis à la main avec la colonne { $column }.
+    } Avec ce changement, ces choix ne peuvent plus servir.
+conflict-students =
+    { $count ->
+        [one] La nouvelle liste ne donne pas le même étudiant pour { $count } identifiant choisi à la main.
+       *[other] La nouvelle liste ne donne pas les mêmes étudiants pour { $count } identifiants choisis à la main.
+    }
+moved-student = { $identifier } : { $before } → { $after }
+change-nothing = Ne rien changer
+keep-choices = Changer et garder ces choix
+erase-choices = Changer et effacer tous les choix faits à la main
 associate = Associer automatiquement
 no-code = Aucun code n'est connu. Si les étudiants écrivent un numéro sur la copie, calculez d'abord les notes. Vous pouvez aussi choisir chaque étudiant à la main.
 associated = { $count ->

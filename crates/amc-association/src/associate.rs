@@ -206,6 +206,26 @@ pub fn set_association(
     Ok(())
 }
 
+/// Erases the choices made by hand, if `change` succeeds.
+pub(crate) fn erase_manual(
+    project: &mut Project,
+    change: impl FnOnce(&mut Project) -> Result<()>,
+) -> Result<()> {
+    let mut connection = project.writable(Module::Association, &[Module::Capture])?;
+    let db = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    outdate_annotations(&db)?;
+    // Older versions of AMC read this instead.
+    db.execute(
+        "UPDATE capture_page SET timestamp_annotate=0 WHERE (student,copy) IN \
+         (SELECT student,copy FROM association_association WHERE manual IS NOT NULL)",
+        [],
+    )?;
+    db.execute("UPDATE association_association SET manual=NULL", [])?;
+    change(project)?;
+    db.commit()?;
+    Ok(())
+}
+
 /// Codes that can identify the students. Those of the sheets are known once the
 /// marks are computed.
 pub fn codes(project: &Project) -> Result<Vec<Code>> {

@@ -2,7 +2,7 @@
 
 use std::path::PathBuf;
 
-use amc_association::{Association, Code, Settings, Target};
+use amc_association::{Association, Code, Error, Manual, Moved, Settings, Target};
 use amc_project::{Module, Project};
 use serde::Serialize;
 use tauri::ipc::Response;
@@ -77,7 +77,26 @@ fn read(project: &Project) -> Result<Students> {
     Ok(result)
 }
 
-/// Changes the options of the project.
+/// Why choices made by hand prevent a change.
+#[derive(Serialize)]
+#[serde(tag = "conflict", rename_all = "snake_case")]
+pub enum Conflict {
+    /// They were made with another column.
+    OtherKey { stored: String, manual: i64 },
+    /// The new list gives other students for the same identifiers.
+    OtherStudents { moved: Vec<Moved> },
+}
+
+/// Either the new content, or why nothing was changed.
+#[derive(Serialize)]
+#[serde(untagged)]
+pub enum Chosen {
+    Changed(Students),
+    Refused(Conflict),
+}
+
+/// Changes the options of the project. `keep` tells what to do with the students
+/// chosen by hand, once the user knows about the conflict.
 #[tauri::command(async)]
 pub fn choose_students(
     project: PathBuf,
@@ -85,7 +104,8 @@ pub fn choose_students(
     key: Option<String>,
     code: Option<String>,
     several_sheets: bool,
-) -> Result<Students> {
+    keep: Option<bool>,
+) -> Result<Chosen> {
     let mut project = open(&project)?;
     let settings = Settings {
         list,
@@ -94,8 +114,19 @@ pub fn choose_students(
         several_sheets,
         ..Settings::from_project(&project)
     };
-    amc_association::choose(&mut project, &settings).map_err(text)?;
-    read(&project)
+    let manual = match keep {
+        None => Manual::Check,
+        Some(true) => Manual::Keep,
+        Some(false) => Manual::Erase,
+    };
+    match amc_association::choose(&mut project, &settings, manual) {
+        Ok(()) => Ok(Chosen::Changed(read(&project)?)),
+        Err(Error::OtherKey { stored, manual, .. }) => {
+            Ok(Chosen::Refused(Conflict::OtherKey { stored, manual }))
+        }
+        Err(Error::OtherStudents(moved)) => Ok(Chosen::Refused(Conflict::OtherStudents { moved })),
+        Err(error) => Err(text(error)),
+    }
 }
 
 #[tauri::command(async)]

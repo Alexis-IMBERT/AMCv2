@@ -27,3 +27,7 @@ updates:
     groups:
       npm:
         update-types: [minor, patch]
+    ignore:
+      # svelte-check only supports TypeScript 7 as an experiment.
+      - dependency-name: typescript
+        update-types: ["version-update:semver-major"]

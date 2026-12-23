@@ -121,6 +121,14 @@ export interface StudentChoices {
   severalSheets: boolean;
 }
 
+/** Why students chosen by hand prevent a change. */
+export type AssociationConflict =
+  | { conflict: "other_key"; stored: string; manual: number }
+  | {
+      conflict: "other_students";
+      moved: { identifier: string; before: string | null; after: string | null }[];
+    };
+
 export type AssociationProblem =
   | { problem: "not_in_list"; student: number; copy: number; code: string }
   | { problem: "several_students"; student: number; copy: number; code: string; students: number }
@@ -212,8 +220,9 @@ type Sheet = Pick<Association, "student" | "copy">;
 const sheetId = ({ student, copy }: Sheet) => ({ student, copy });
 
 export const students = (project: string) => invoke<Students>("students", { project });
-export const chooseStudents = (project: string, choices: StudentChoices) =>
-  invoke<Students>("choose_students", { project, ...choices });
+/** `keep` tells what to do with the students chosen by hand, after a conflict. */
+export const chooseStudents = (project: string, choices: StudentChoices, keep: boolean | null) =>
+  invoke<Students | AssociationConflict>("choose_students", { project, ...choices, keep });
 export const associate = (project: string) => invoke<AssociationReport>("associate", { project });
 /** Without a student, the list does not have it or the automatic one is used. */
 export const setAssociation = (
