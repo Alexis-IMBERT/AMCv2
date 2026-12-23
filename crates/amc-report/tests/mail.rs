@@ -490,9 +490,14 @@ fn uses_the_preferences_but_not_the_server_of_a_project() {
     let Server::Smtp(server) = Server::from_project(&project, secret()).unwrap() else {
         panic!("not an SMTP server");
     };
-    assert_eq!((server.host.as_str(), server.port), ("mine", Some(25)));
+    assert_eq!((server.host.as_str(), server.port), ("mine", None));
     assert_eq!(server.security, Security::StartTls);
     assert_eq!(server.user, Some(("me".to_owned(), "secret".to_owned())));
+    let summary = serde_json::json!(Server::Smtp(server).summary());
+    let expected = serde_json::json!({
+        "transport": "smtp", "host": "mine", "port": 587, "security": "starttls", "user": "me",
+    });
+    assert_eq!(summary, expected);
     let error = Server::from_project(&project, None).err();
     assert!(matches!(error, Some(Error::NoPassword)));
 

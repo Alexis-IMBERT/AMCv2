@@ -409,7 +409,18 @@ enum Security {
     Starttls,
 }
 
+/// Emails, and the server that sends them.
+#[derive(serde::Serialize)]
+struct Mailed {
+    /// Profile of AMC that was read.
+    preferences: Option<PathBuf>,
+    server: amc_report::ServerSummary,
+    #[serde(flatten)]
+    mails: amc_report::Mails,
+}
+
 impl MailOptions {
+    /// Without `--send`, the server is only shown: the password is not needed.
     fn server(
         &self,
         user: &User,
@@ -420,9 +431,13 @@ impl MailOptions {
                 return Ok(amc_report::Server::Sendmail(self.sendmail.clone()));
             }
             let password = user.preferences()?.and_then(|p| p.smtp_password());
+            let password = password.or_else(|| (!self.send).then(String::new));
             return Ok(amc_report::Server::from_project(project, password)?);
         };
         let password = || -> Result<_, Box<dyn std::error::Error>> {
+            if !self.send {
+                return Ok(String::new());
+            }
             let Some(file) = &self.password_file else {
                 let password = std::env::var("AMCV2_SMTP_PASSWORD");
                 return Ok(password.map_err(|_| "no password for the SMTP server")?);
@@ -446,10 +461,15 @@ impl MailOptions {
         }))
     }
 
-    fn run(self, user: &User) -> Result<amc_report::Mails, Box<dyn std::error::Error>> {
+    fn run(self, user: &User) -> Result<Mailed, Box<dyn std::error::Error>> {
         let project = user.open(&self.project)?;
-        let server = self.send.then(|| self.server(user, &project));
-        let server = server.transpose()?;
+        let server = self.server(user, &project)?;
+        let preferences = user.preferences()?.map(|p| p.path().to_owned());
+        let mailed = |mails| Mailed {
+            preferences,
+            server: server.summary(),
+            mails,
+        };
         let mut settings = amc_report::Settings::from_project(&project)?;
         settings.students = self.students.settings(&project);
         let language = self.language.unwrap_or_else(Language::of_system).into();
@@ -478,9 +498,9 @@ impl MailOptions {
         mailing.outdated = self.outdated;
         let sheets = (!self.sheets.is_empty()).then_some(self.sheets.as_slice());
         let mails = amc_report::mails(&project, &settings, &mailing, sheets)?;
-        let Some(server) = server.filter(|_| !mails.mails.is_empty()) else {
-            return Ok(mails);
-        };
+        if !self.send || mails.mails.is_empty() {
+            return Ok(mailed(mails));
+        }
         let progress = |mail: &amc_report::Mail| {
             let state = match &mail.state {
                 amc_report::MailState::Failed { reason } => reason,
@@ -489,7 +509,7 @@ impl MailOptions {
             eprintln!("{}: {state}", mail.to);
         };
         let sent = amc_report::send(&project, &mailing, &server, mails, progress)?;
-        Ok(sent)
+        Ok(mailed(sent))
     }
 }
 

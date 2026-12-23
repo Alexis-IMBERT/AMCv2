@@ -407,7 +407,7 @@ Différences voulues avec AMC :
 ### Envoi par courriel
 
 ```sh
-amcv2 mail PROJET                                    # aperçu : destinataires, textes, copies laissées de côté
+amcv2 mail PROJET                                    # aperçu : expéditeur, copies, serveur, destinataires, textes
 amcv2 mail PROJET --send --from "Zoé <zoe@example.org>" --smtp smtp.example.org --user zoe
 ```
 
@@ -425,7 +425,7 @@ Différences voulues avec AMC :
 - le mot de passe n'est jamais envoyé sans chiffrement, sauf à un serveur du même ordinateur ;
 - le nom d'une copie dans la base ne peut pas désigner un fichier d'un autre dossier. Les fichiers joints du projet, eux, peuvent venir de n'importe où : les vérifier dans l'aperçu d'un projet reçu de quelqu'un.
 
-Les réglages de courriel qu'AMC garde hors du projet (expéditeur, serveur, copie cachée) sont à donner dans la commande. Pour l'envoi des sujets, voir la partie suivante.
+L'expéditeur, le serveur et les adresses en copie viennent des préférences d'AMC, sauf s'ils sont donnés dans la commande. L'aperçu les montre tous, sans le mot de passe : les vérifier avant `--send`. Sans port dans les préférences, celui de la sécurité choisie est utilisé (465 pour TLS, 587 pour STARTTLS) ; AMC prend toujours 25. Pour l'envoi des sujets, voir la partie suivante.
 
 ### Impression du sujet
 

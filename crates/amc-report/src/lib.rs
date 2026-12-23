@@ -25,8 +25,8 @@ pub use error::{Error, Result};
 pub use external::{External, Score, forget_external, read_external};
 pub use list::export_list;
 pub use mail::{
-    Mail, MailKind, MailState, Mailing, Mails, NotSent, NotSentReason, Security, Server, Smtp,
-    mails, send,
+    Mail, MailKind, MailState, Mailing, Mails, NotSent, NotSentReason, Security, Server,
+    ServerSummary, Smtp, mails, send,
 };
 pub use ods::export_ods;
 pub use output::Report;

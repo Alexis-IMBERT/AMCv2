@@ -46,6 +46,11 @@ impl Preferences {
         }
     }
 
+    /// File of the profile.
+    pub fn path(&self) -> &Path {
+        &self.path
+    }
+
     pub fn options(&self) -> &Options {
         &self.options
     }

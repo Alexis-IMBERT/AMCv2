@@ -73,6 +73,7 @@ dependencies = [
  "amc-report",
  "amc-scoring",
  "clap",
+ "serde",
  "serde_json",
 ]
 
