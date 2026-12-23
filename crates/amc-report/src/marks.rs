@@ -32,7 +32,7 @@ pub struct Row {
     pub total: Value,
     pub maximum: Value,
     /// When the first page was read.
-    creation: Value,
+    pub creation: Value,
 }
 
 pub struct Marks {
@@ -170,6 +170,21 @@ impl Row {
         let student = self.student.as_ref();
         let value = student.and_then(|student| student.value(name));
         value.unwrap_or_default().to_owned()
+    }
+
+    #[cfg(test)]
+    pub fn test(sheet: (i64, i64)) -> Self {
+        Self {
+            sheet: Some(sheet),
+            key: None,
+            name: "?".into(),
+            student: None,
+            version: None,
+            mark: Value::Number(12.34),
+            total: Value::Number(6.17),
+            maximum: Value::Integer(10),
+            creation: Value::Undef,
+        }
     }
 
     fn line(&self) -> usize {

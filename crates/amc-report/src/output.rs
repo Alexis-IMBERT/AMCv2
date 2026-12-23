@@ -36,11 +36,15 @@ impl Report {
             absent: marks.rows.len() - sheets,
             replaced: 0,
             fake: marks.fake,
-            topics_ignored: project.directory().join("topics.yml").is_file(),
+            topics_ignored: has_topics(project),
             open: file.with_file_name(format!(".~lock.{name}#")).exists(),
             file,
         }
     }
+}
+
+pub fn has_topics(project: &Project) -> bool {
+    project.directory().join("topics.yml").is_file()
 }
 
 /// File with the code of the exam, or the name of the project.

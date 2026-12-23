@@ -18,11 +18,16 @@ amc-report = { path = "crates/amc-report" }
 amc-scoring = { path = "crates/amc-scoring" }
 amc-txt = { path = "crates/amc-txt" }
 clap = { version = "4.6", features = ["derive"] }
+deunicode = "1.6"
 encoding_rs = "0.8.44"
 fax = "0.2.7"
+# The font library of Linux is only loaded when it is needed.
+fontique = { version = "0.14", features = ["fontconfig-dlopen"] }
 hayro = "0.10"
 icu_collator = "2.4"
 image = { version = "0.25.10", default-features = false, features = ["bmp", "gif", "jpeg", "png", "pnm", "tiff", "webp"] }
+krilla = { version = "0.8.2", default-features = false, features = ["pdf", "raster-images"] }
+parley = "0.14"
 rayon = "1.12"
 regex = "1"
 roxmltree = "0.21"
@@ -30,6 +35,7 @@ rusqlite = { version = "0.44", features = ["bundled"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 shlex = "2"
+skrifa = "0.42"
 tempfile = "3"
 thiserror = "2"
 tiff = "0.11"

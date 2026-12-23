@@ -1,6 +1,7 @@
-//! What is made from the marks of a project. Only the CSV and ODS exports for
-//! now.
+//! What is made from the marks of a project: CSV and ODS exports, annotated
+//! sheets.
 
+mod annotate;
 mod csv;
 mod error;
 mod marks;
@@ -10,6 +11,10 @@ mod questions;
 mod settings;
 mod spreadsheet;
 
+pub use annotate::{
+    Annotated, Annotation, Color, Existing, Font, Position, Problem, ProblemKind, ScanFormat,
+    Shape, Sheet, State, Symbol, Symbols, annotate,
+};
 pub use csv::export_csv;
 pub use error::{Error, Result};
 pub use ods::export_ods;

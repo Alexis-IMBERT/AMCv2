@@ -129,6 +129,28 @@ enum Command {
         #[command(flatten)]
         options: StudentOptions,
     },
+    /// Write the sheets of the students with their scores, as PDF files, with
+    /// the options of the project
+    ///
+    /// Compute the marks first.
+    Annotate {
+        project: PathBuf,
+        /// Sheets to annotate, such as 12, or 12:3 for a photocopy. All by
+        /// default
+        #[arg(long = "sheet", value_parser = sheet)]
+        sheets: Vec<(i64, i64)>,
+        /// What to do with the files that are already there
+        #[arg(long)]
+        existing: Option<Existing>,
+        /// Make one file for all the sheets
+        #[arg(long)]
+        single_file: Option<bool>,
+        /// Language of the texts, that of the system by default
+        #[arg(long)]
+        language: Option<Language>,
+        #[command(flatten)]
+        options: StudentOptions,
+    },
     /// Draw how a scan is understood, to find out why it is not recognized
     Diagnose {
         project: PathBuf,
@@ -214,6 +236,25 @@ struct LatexOptions {
     allow_commands: bool,
 }
 
+/// What to do with the files that are already there.
+#[derive(Clone, Copy, ValueEnum)]
+enum Existing {
+    Replace,
+    /// Replace those that are older than the marks
+    Update,
+    Keep,
+}
+
+impl From<Existing> for amc_report::Existing {
+    fn from(existing: Existing) -> Self {
+        match existing {
+            Existing::Replace => Self::Replace,
+            Existing::Update => Self::Update,
+            Existing::Keep => Self::Keep,
+        }
+    }
+}
+
 /// Kind of file for the marks.
 #[derive(Clone, Copy, clap::ValueEnum)]
 enum Format {
@@ -248,6 +289,15 @@ impl Language {
         match locale.find(|locale| !locale.is_empty()) {
             Some(locale) if locale.starts_with("fr") => Self::Fr,
             _ => Self::En,
+        }
+    }
+}
+
+impl From<Language> for amc_report::Language {
+    fn from(language: Language) -> Self {
+        match language {
+            Language::En => Self::English,
+            Language::Fr => Self::French,
         }
     }
 }
@@ -473,15 +523,35 @@ fn run(command: Command) -> Result<serde_json::Value, Box<dyn std::error::Error>
                 .ok_or("the project has another format of export: choose one with --format")?;
             let mut settings = amc_report::Settings::from_project(&project)?;
             settings.students = options.settings(&project);
-            settings.language = match language.unwrap_or_else(Language::of_system) {
-                Language::En => amc_report::Language::English,
-                Language::Fr => amc_report::Language::French,
-            };
+            settings.language = language.unwrap_or_else(Language::of_system).into();
             let export = match format {
                 Format::Csv => amc_report::export_csv,
                 Format::Ods => amc_report::export_ods,
             };
             serde_json::json!(export(&project, &settings, output.as_deref())?)
+        }
+        Command::Annotate {
+            project,
+            sheets,
+            existing,
+            single_file,
+            language,
+            options,
+        } => {
+            let project = Project::open(&project)?;
+            let mut settings = amc_report::Settings::from_project(&project)?;
+            settings.students = options.settings(&project);
+            settings.language = language.unwrap_or_else(Language::of_system).into();
+            let mut annotation = amc_report::Annotation::from_project(&project, settings.language)?;
+            annotation.existing = existing.map_or(annotation.existing, Into::into);
+            annotation.single_file = single_file.unwrap_or(annotation.single_file);
+            let sheets = (!sheets.is_empty()).then_some(sheets.as_slice());
+            serde_json::json!(amc_report::annotate(
+                &project,
+                &settings,
+                &annotation,
+                sheets
+            )?)
         }
         Command::Diagnose {
             project,
