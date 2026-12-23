@@ -227,13 +227,70 @@ fn keeps_what_the_teacher_wrote() {
     assert_eq!(fs::read_to_string(other).unwrap(), expected);
     assert!(fs::read_to_string(&scores).unwrap().contains(";2"));
 
-    // The page was scanned again.
-    let path = exam.project.database_path(Module::Capture);
-    let sql = "UPDATE capture_page SET timestamp_auto=9e10 WHERE student=1";
-    Connection::open(path).unwrap().execute(sql, []).unwrap();
-    assert_eq!(exam.anonymize().annotated.sheets[0].state, State::Written);
+    // The layout has another time, as in a copy of the project.
+    let layout = exam.project.database_path(Module::Layout);
+    let layout = fs::File::options().write(true).open(layout).unwrap();
+    let time = std::time::SystemTime::now() + std::time::Duration::from_secs(60);
+    layout.set_modified(time).unwrap();
+    let copied = exam.anonymize();
+    let states = |result: &Anonymized| -> Vec<_> {
+        let sheets = result.annotated.sheets.iter();
+        sheets.map(|sheet| sheet.state).collect()
+    };
+    assert_eq!(
+        states(&copied),
+        [State::Unchanged, State::Written, State::Empty]
+    );
+    let modified = |result: &Anonymized| -> Vec<_> {
+        let problems = result.annotated.problems.iter();
+        let modified = problems.filter(|problem| problem.kind == ProblemKind::ModifiedFile);
+        modified.map(|problem| problem.student).collect()
+    };
+    assert_eq!(modified(&copied), [1]);
+    let file = &first.annotated.sheets[0].file;
+    assert_eq!(fs::read_to_string(file).unwrap(), "with remarks");
+
+    // The same without the fingerprints, as for the files of AMC.
+    let fingerprints = layout_folder(&exam).join("amcv2-anonymous.sqlite");
+    fs::remove_file(&fingerprints).unwrap();
+    let opened = fs::File::options().write(true).open(file).unwrap();
+    opened.set_modified(time).unwrap();
+    assert_eq!(modified(&exam.anonymize()), [1]);
+    fs::write(&fingerprints, "damaged").unwrap();
+    assert_eq!(modified(&exam.anonymize()), [1]);
+    fs::remove_file(&fingerprints).unwrap();
+
+    exam.anonymity.existing = Existing::Replace;
+    assert_eq!(states(&exam.anonymize())[0], State::Written);
+    exam.anonymity.existing = Existing::Update;
+    assert_eq!(states(&exam.anonymize())[0], State::Written);
     exam.anonymity.existing = Existing::Keep;
     assert_eq!(exam.anonymize().annotated.sheets[0].state, State::Unchanged);
+}
+
+fn layout_folder(exam: &Exam) -> std::path::PathBuf {
+    exam.project.data_directory()
+}
+
+#[test]
+fn leaves_out_the_sheets_where_the_name_may_be_visible() {
+    let mut exam = Exam::new();
+    let path = exam.project.database_path(Module::Capture);
+    let sql = "UPDATE capture_page SET a=NULL WHERE student=1";
+    Connection::open(path).unwrap().execute(sql, []).unwrap();
+    let unlocated = ProblemKind::UnlocatedPage { page: 1 };
+    let sheet = |result: &Anonymized| {
+        let found = result.annotated.problems.iter();
+        assert_eq!(found.filter(|p| p.kind == unlocated).count(), 1);
+        result.annotated.sheets[0].clone()
+    };
+    let withheld = sheet(&exam.anonymize());
+    assert_eq!(withheld.state, State::Withheld);
+    assert!(!withheld.file.exists());
+    exam.anonymity.unlocated = true;
+    let written = sheet(&exam.anonymize());
+    assert_eq!(written.state, State::Written);
+    assert!(written.file.exists());
 }
 
 #[test]
@@ -274,7 +331,9 @@ fn reads_the_scores() {
     assert_eq!(result.invalid[0].score, "12/20");
     assert_eq!(exam.external(), [(1, 2, 1.5), (2, 1, 2.0), (2, 2, -1.0)]);
 
-    let text = format!("aID,\"essay, long\"\n{a},2\n{b},-1\n{a},3\n");
+    // The case does not matter.
+    let small = a.to_lowercase();
+    let text = format!("aID,\"essay, long\"\n{small},2\n{b},-1\n{a},3\n");
     let result = read(&text, false).unwrap();
     assert_eq!((result.scores, result.existing.len()), (0, 2));
     let result = read(&text, true).unwrap();

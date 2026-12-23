@@ -9,7 +9,11 @@ use std::{
 use amc_project::{Module, Project};
 use rusqlite::{Connection, OptionalExtension, params};
 
-use super::{Sheet, State, versions::Versions};
+use super::{
+    Sheet, State,
+    fingerprints::{self, Fingerprints},
+    versions::Versions,
+};
 use crate::{Result, topics::Version};
 
 /// Types of the annotated and of the anonymous sheets among the reports.
@@ -30,6 +34,8 @@ pub struct Files<'a> {
     own_changes: HashMap<(i64, i64), i64>,
     /// Only the annotated sheets have topics.
     topics: Option<Versions>,
+    /// Only a teacher writes in the anonymous sheets.
+    fingerprints: Option<Fingerprints>,
 }
 
 impl<'a> Files<'a> {
@@ -55,6 +61,7 @@ impl<'a> Files<'a> {
         Ok(Self {
             changed: seconds(&project.database_path(Module::Layout)),
             own_changes: times.collect::<rusqlite::Result<_>>()?,
+            fingerprints: Some(fingerprints::read(project)),
             ..Self::open(project, directory, ANONYMOUS)?
         })
     }
@@ -79,6 +86,7 @@ impl<'a> Files<'a> {
             changed: 0,
             own_changes: HashMap::new(),
             topics: None,
+            fingerprints: None,
         })
     }
 
@@ -112,6 +120,22 @@ impl<'a> Files<'a> {
     /// Whether the file of a sheet has this name, and is there.
     pub fn is_there(&self, sheet: (i64, i64), name: &str) -> bool {
         self.has(sheet, name) && self.directory.join(name).is_file()
+    }
+
+    /// Whether a file is there and may have been changed by somebody since it
+    /// was written.
+    pub fn is_modified(&self, sheet: (i64, i64), name: &str) -> bool {
+        let path = self.directory.join(name);
+        if !path.is_file() {
+            return false;
+        }
+        let known = self.fingerprints.as_ref().and_then(|all| all.get(name));
+        match (known, self.registered.get(&sheet)) {
+            (Some(known), _) => fingerprints::of_file(&path).as_ref() != Some(known),
+            // AMC registers its files after it wrote them.
+            (None, Some((file, time))) if file == name => seconds(&path) > *time,
+            _ => true,
+        }
     }
 
     /// Whether the file of a sheet has this name and is up to date.
@@ -158,6 +182,10 @@ impl<'a> Files<'a> {
         let others = others.map(|(sheet, (_, time))| (*sheet, *time));
         if let Some(topics) = &self.topics {
             topics.store(self.project, &keys, time, others)?;
+        }
+        if self.fingerprints.is_some() {
+            let files: Vec<_> = written.clone().map(|sheet| sheet.file.as_path()).collect();
+            fingerprints::store(self.project, &files)?;
         }
         let db = self.db.transaction()?;
         let mut former = HashSet::new();

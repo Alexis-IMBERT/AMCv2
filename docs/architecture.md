@@ -379,12 +379,12 @@ Comparaison avec AMC sur les 13 mêmes projets, réglages tirés au hasard (46 t
 
 Différences voulues avec AMC :
 
-- une copie dont le sujet n'a pas de zone à cacher, ou dont le scan n'est pas repéré (la zone peut être mal placée ; AMC ne cache alors rien d'utile), est signalée. Une page sans scan d'un sujet imprimé au nom de l'étudiant est laissée de côté ;
+- une copie dont le sujet n'a pas de zone à cacher est signalée. Une copie dont un scan n'est pas repéré n'est pas écrite, car le nom pourrait rester visible (AMC l'écrit) ; `--unlocated` l'écrit quand même. Une page sans scan d'un sujet imprimé au nom de l'étudiant est laissée de côté ;
 - le nom du fichier n'a pas le suffixe `-v2` des étudiants qui ont plusieurs copies, qui donne un indice ;
 - les thèmes, qui dépendent des scores, ne sont pas écrits en haut des copies ;
-- une copie n'est refaite que si ses pages ont été lues à nouveau ou si le sujet a été préparé à nouveau : un PDF annoté par le correcteur n'est pas remplacé à chaque calcul des notes. Après un changement d'en-tête, utiliser `--existing replace` ;
+- une copie n'est refaite que si ses pages ont été lues à nouveau ou si le sujet a été préparé à nouveau : un PDF annoté par le correcteur n'est pas remplacé à chaque calcul des notes. S'il a été modifié depuis son écriture, il n'est jamais remplacé, mais signalé (`modified_file`) : son empreinte SHA-256 est gardée dans `data/amcv2-anonymous.sqlite`, qu'AMC ignore. `--existing replace` refait toutes les copies, par exemple après un changement d'en-tête ;
 - `external.csv` n'est jamais remplacé s'il contient un score : un autre fichier, `external-2.csv`, est écrit ;
-- un score négatif garde son signe (AMC l'enlève), et une valeur qui n'est pas un nombre, comme `12/20`, est signalée (AMC lit 1220). Les fichiers enregistrés par un tableur sont lus : points-virgules, virgules décimales, Windows-1252.
+- un score négatif garde son signe (AMC l'enlève), et une valeur qui n'est pas un nombre, comme `12/20`, est signalée (AMC lit 1220). Si une copie est deux fois dans le fichier, le premier score est gardé et l'autre est signalé. La casse des identifiants est ignorée. Les fichiers enregistrés par un tableur sont lus : points-virgules, virgules décimales, Windows-1252.
 
 ### Envoi par courriel
 

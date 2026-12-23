@@ -48,6 +48,11 @@ pub struct Anonymity {
     pub header: String,
     /// Whether the text is on all the pages.
     pub all_pages: bool,
+    /// Whether to write the sheets with a scan that is not located, where the
+    /// name may be visible.
+    pub unlocated: bool,
+    /// Except with [`Existing::Replace`], a file in which somebody wrote is
+    /// never replaced.
     pub existing: Existing,
 }
 
@@ -57,6 +62,7 @@ impl Default for Anonymity {
             model: "edddds".into(),
             header: IDENTIFIER.into(),
             all_pages: true,
+            unlocated: false,
             existing: Existing::Update,
         }
     }
@@ -142,19 +148,26 @@ pub fn anonymize(
             problems.push(ProblemKind::NothingHidden);
         }
         let mut state = State::Unchanged;
-        if !keep {
+        if !keep && anonymity.existing == Existing::Update && files.is_modified(sheet, &name) {
+            problems.push(ProblemKind::ModifiedFile);
+        } else if !keep {
             let anonymous = Anonymous {
                 header: &headers[&sheet],
                 everywhere: anonymity.all_pages,
                 questions: &questions,
             };
             let pages = reader.pages(row, Some(&anonymous), &mut problems)?;
-            state = if pages.is_empty() {
-                State::Empty
+            let unlocated = |kind: &ProblemKind| matches!(kind, ProblemKind::UnlocatedPage { .. });
+            if !anonymity.unlocated && problems.iter().any(unlocated) {
+                state = State::Withheld;
             } else {
-                State::Written
-            };
-            works.push(Work { row, sheet, pages });
+                state = if pages.is_empty() {
+                    State::Empty
+                } else {
+                    State::Written
+                };
+                works.push(Work { row, sheet, pages });
+            }
         }
         result
             .problems

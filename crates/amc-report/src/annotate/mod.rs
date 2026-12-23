@@ -4,6 +4,7 @@ mod anonymous;
 mod color;
 mod draw;
 pub(crate) mod files;
+mod fingerprints;
 mod geometry;
 mod plan;
 mod settings;
@@ -69,6 +70,9 @@ pub enum State {
     Unchanged,
     /// There is no page to write.
     Empty,
+    /// Not written, because the name could be visible on an anonymous sheet:
+    /// see [`ProblemKind::UnlocatedPage`].
+    Withheld,
     /// See [`ProblemKind::NotWritten`].
     Failed,
 }
@@ -99,11 +103,14 @@ pub enum ProblemKind {
     /// sheet.
     NothingHidden,
     /// The scan is not located: what is hidden on an anonymous sheet may not be
-    /// at the right place.
+    /// at the right place. The sheet is not written, unless this is asked for.
     UnlocatedPage { page: i64 },
     /// There is no scan, and the subject has the name of the student. The page
     /// is left out of an anonymous sheet.
     NamedPage { page: i64 },
+    /// The pages or the subject changed, but somebody wrote in the anonymous
+    /// sheet, which is left as it is.
+    ModifiedFile,
     /// The file could not be written. The others are.
     NotWritten { reason: String },
 }

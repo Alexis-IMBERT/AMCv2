@@ -84,9 +84,13 @@ pub fn read_external(project: &Project, file: &Path, replace: bool) -> Result<Ex
         if identifier.is_empty() {
             continue;
         }
+        // The case only matters if it makes a difference between two sheets.
         let sheet: Option<(i64, i64)> = db
             .query_row(
-                "SELECT student,copy FROM association_anonymize WHERE anonymousid=?",
+                "SELECT student,copy FROM association_anonymize AS a \
+                 WHERE anonymousid=?1 COLLATE NOCASE AND (anonymousid=?1 OR \
+                 (SELECT COUNT(*) FROM association_anonymize AS b \
+                  WHERE b.anonymousid=?1 COLLATE NOCASE)=1)",
                 [identifier],
                 |row| Ok((row.get(0)?, row.get(1)?)),
             )

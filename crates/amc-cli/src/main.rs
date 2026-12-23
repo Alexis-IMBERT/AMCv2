@@ -179,7 +179,12 @@ enum Command {
         /// Write the text on the first page only
         #[arg(long)]
         first_page: bool,
-        /// What to do with the files that are already there
+        /// Also write the sheets with a scan that is not located, where the
+        /// name may be visible
+        #[arg(long)]
+        unlocated: bool,
+        /// What to do with the files that are already there. Those in which
+        /// somebody wrote are only replaced with "replace"
         #[arg(long, default_value = "update")]
         existing: Existing,
         #[command(flatten)]
@@ -888,6 +893,7 @@ fn run(command: Command) -> Result<serde_json::Value, Box<dyn std::error::Error>
             model,
             header,
             first_page,
+            unlocated,
             existing,
             options,
         } => {
@@ -899,6 +905,7 @@ fn run(command: Command) -> Result<serde_json::Value, Box<dyn std::error::Error>
                 model,
                 header,
                 all_pages: !first_page,
+                unlocated,
                 existing: existing.into(),
             };
             let sheets = (!sheets.is_empty()).then_some(sheets.as_slice());
