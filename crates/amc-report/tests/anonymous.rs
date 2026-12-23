@@ -293,6 +293,24 @@ fn leaves_out_the_sheets_where_the_name_may_be_visible() {
     let written = sheet(&exam.anonymize());
     assert_eq!(written.state, State::Written);
     assert!(written.file.exists());
+
+    // The file is not removed, but this is told.
+    exam.anonymity.unlocated = false;
+    for (existing, state) in [
+        (Existing::Update, State::Unchanged),
+        (Existing::Replace, State::Withheld),
+    ] {
+        exam.anonymity.existing = existing;
+        let result = exam.anonymize();
+        assert_eq!(sheet(&result).state, state);
+        let file = written.file.clone();
+        let kinds = result.annotated.problems.iter().map(|p| &p.kind);
+        assert!(
+            kinds
+                .into_iter()
+                .any(|kind| *kind == ProblemKind::UnsafeFile { file: file.clone() })
+        );
+    }
 }
 
 #[test]

@@ -183,6 +183,8 @@ impl<'a> Files<'a> {
         if let Some(topics) = &self.topics {
             topics.store(self.project, &keys, time, others)?;
         }
+        // Before they are registered: otherwise, after an error, these files
+        // would seem to be changed by somebody.
         if self.fingerprints.is_some() {
             let files: Vec<_> = written.clone().map(|sheet| sheet.file.as_path()).collect();
             fingerprints::store(self.project, &files)?;

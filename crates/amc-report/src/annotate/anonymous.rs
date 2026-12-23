@@ -164,28 +164,39 @@ pub fn anonymize(
         if !has_identity_area(project, sheet.0)? {
             problems.push(ProblemKind::NothingHidden);
         }
-        let mut state = State::Unchanged;
-        if !keep && anonymity.existing == Existing::Update && files.is_modified(sheet, &name) {
-            problems.push(ProblemKind::ModifiedFile);
-        } else if !keep {
-            let anonymous = Anonymous {
-                header: &headers[&sheet],
-                everywhere: anonymity.all_pages,
-                questions: &questions,
-            };
-            let pages = reader.pages(row, Some(&anonymous), &mut problems)?;
-            let unlocated = |kind: &ProblemKind| matches!(kind, ProblemKind::UnlocatedPage { .. });
-            if !anonymity.unlocated && problems.iter().any(unlocated) {
-                state = State::Withheld;
-            } else {
-                state = if pages.is_empty() {
-                    State::Empty
-                } else {
-                    State::Written
-                };
-                works.push(Work { row, sheet, pages });
-            }
+        let anonymous = Anonymous {
+            header: &headers[&sheet],
+            everywhere: anonymity.all_pages,
+            questions: &questions,
+        };
+        let mut found = Vec::new();
+        let pages = reader.pages(row, Some(&anonymous), &mut found)?;
+        let is_unlocated = |kind: &ProblemKind| matches!(kind, ProblemKind::UnlocatedPage { .. });
+        let withheld = !anonymity.unlocated && found.iter().any(is_unlocated);
+        let file = directory.join(&name);
+        if withheld && file.exists() {
+            problems.push(ProblemKind::UnsafeFile { file: file.clone() });
         }
+        let update = anonymity.existing == Existing::Update;
+        let modified = !keep && update && files.is_modified(sheet, &name);
+        let state = if keep || modified {
+            if modified {
+                problems.push(ProblemKind::ModifiedFile);
+            }
+            // The other problems were told when it was written.
+            problems.extend(found.into_iter().filter(is_unlocated));
+            State::Unchanged
+        } else {
+            problems.append(&mut found);
+            if withheld {
+                State::Withheld
+            } else if pages.is_empty() {
+                State::Empty
+            } else {
+                works.push(Work { row, sheet, pages });
+                State::Written
+            }
+        };
         result
             .problems
             .extend(problems.into_iter().map(|kind| Problem {
@@ -196,7 +207,7 @@ pub fn anonymize(
         result.sheets.push(Sheet {
             student: sheet.0,
             copy: sheet.1,
-            file: directory.join(name),
+            file,
             state,
         });
     }
