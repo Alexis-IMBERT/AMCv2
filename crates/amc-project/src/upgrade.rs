@@ -57,7 +57,7 @@ pub(crate) fn run(module: Module, path: &Path) -> Result<Upgraded> {
     })
 }
 
-fn back_up(module: Module, path: &Path, connection: &Connection) -> Result<PathBuf> {
+pub(crate) fn back_up(module: Module, path: &Path, connection: &Connection) -> Result<PathBuf> {
     let directory = path.with_file_name("amcv2-backup");
     fs::create_dir_all(&directory).map_err(Error::io(&directory))?;
     let version = version(module, connection)?;

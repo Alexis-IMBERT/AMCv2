@@ -182,6 +182,21 @@ impl Project {
         Ok(count.unsigned_abs())
     }
 
+    /// Copies all the databases to `amcv2-backup` in the data folder.
+    pub fn back_up(&self) -> Result<Vec<PathBuf>> {
+        let mut copies = Vec::new();
+        for module in Module::ALL {
+            match self.database(module) {
+                Err(Error::Missing(_)) => {}
+                connection => {
+                    let path = self.database_path(module);
+                    copies.push(upgrade::back_up(module, &path, &connection?)?);
+                }
+            }
+        }
+        Ok(copies)
+    }
+
     /// Upgrades the databases written by an older AMC, as AMC itself does.
     ///
     /// Each database is first copied to `amcv2-backup` in the data folder.

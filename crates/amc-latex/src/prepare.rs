@@ -1,0 +1,519 @@
+//! Preparation of the documents of a project.
+
+use std::{
+    collections::BTreeMap,
+    fs,
+    path::{Component, Path, PathBuf},
+    process::{Command, Stdio},
+};
+
+use amc_project::{Module, Options, Project};
+use rusqlite::{OptionalExtension, Transaction};
+use serde::Serialize;
+
+use crate::{
+    Document, Engine, Error, Layout, Result, Strategy, check,
+    compile::{Compiler, Output, remove},
+    files::{self, Message, annotations_outdated, read, regex, update},
+    positions, store_strategy,
+};
+
+/// Printed sheets, in the `report_student` table.
+const PRINTED: i64 = 3;
+
+/// Choices for the preparation of a project.
+#[derive(Debug, Clone)]
+pub struct Settings {
+    pub source: PathBuf,
+    pub engine: Engine,
+    /// Number of sheets, or 0 for the number written in the source.
+    pub sheets: u32,
+    /// Options added to those of the LaTeX package.
+    pub package_options: String,
+    pub solution: bool,
+    pub catalog: bool,
+    pub individual_solution: bool,
+    /// Accepts to run the programs that the project asks for.
+    pub allow_commands: bool,
+    /// Accepts to erase the scans and the marks, after a backup.
+    pub erase_captures: bool,
+    /// Whether the source may start with options for AMC.
+    header: bool,
+    job: String,
+    build_directory: PathBuf,
+    filtered_source: PathBuf,
+    documents: BTreeMap<Document, PathBuf>,
+    positions: PathBuf,
+}
+
+impl Settings {
+    pub fn from_project(project: &Project) -> Result<Self> {
+        let options = project.options();
+        let text = |key| options.text(key).filter(|value| !value.is_empty());
+        let path = |key, default| project.shortcuts().resolve(text(key).unwrap_or(default));
+        let filter = text("filter").unwrap_or_default();
+        if !matches!(filter, "" | "latex") {
+            return Err(Error::UnsupportedFormat(filter.to_owned()));
+        }
+        let mut positions = "DOC-calage.xy";
+        // Very old projects read the positions from a PDF file.
+        if let Some(path) = text("doc_setting").filter(|path| !path.ends_with(".pdf")) {
+            positions = path;
+        }
+        let documents = [
+            (Document::Subject, path("doc_question", "DOC-sujet.pdf")),
+            (Document::Solution, path("doc_solution", "DOC-corrige.pdf")),
+            (Document::Catalog, path("doc_catalog", "DOC-catalog.pdf")),
+            (
+                Document::IndividualSolution,
+                path("doc_indiv_solution", "DOC-indiv-solution.pdf"),
+            ),
+        ];
+        let settings = Self {
+            source: project
+                .shortcuts()
+                .resolve(text("texsrc").ok_or(Error::NoSource)?),
+            engine: Engine::new(text("moteur_latex_b").unwrap_or("pdflatex")),
+            sheets: sheets(options)?,
+            package_options: String::new(),
+            solution: true,
+            catalog: true,
+            individual_solution: false,
+            allow_commands: false,
+            erase_captures: false,
+            header: filter == "latex",
+            job: text("jobname").unwrap_or("amc-compiled").to_owned(),
+            build_directory: path("build_dir", "."),
+            filtered_source: path("filtered_source", "DOC-filtered.tex"),
+            documents: documents.into(),
+            positions: project.shortcuts().resolve(positions),
+        };
+        settings.check_outputs(project)?;
+        Ok(settings)
+    }
+}
+
+impl Settings {
+    /// A project may come from someone else: it must not replace other files.
+    fn check_outputs(&self, project: &Project) -> Result<()> {
+        if self.job.contains(['/', '\\', ':']) || self.job.starts_with('.') {
+            return Err(Error::OutsideProject(self.job.clone().into()));
+        }
+        let outputs = [
+            &self.positions,
+            &self.filtered_source,
+            &self.build_directory,
+        ];
+        for path in outputs.into_iter().chain(self.documents.values()) {
+            let inside = path.strip_prefix(project.directory()).is_ok_and(|path| {
+                let mut parts = path.components();
+                parts.all(|part| matches!(part, Component::Normal(_) | Component::CurDir))
+            });
+            if !inside {
+                return Err(Error::OutsideProject(path.clone()));
+            }
+        }
+        Ok(())
+    }
+}
+
+fn sheets(options: &Options) -> Result<u32> {
+    let value = options.text("nombre_copies").unwrap_or_default().trim();
+    if value.is_empty() {
+        return Ok(0);
+    }
+    value
+        .parse()
+        .map_err(|_| Error::InvalidNumber(value.to_owned()))
+}
+
+/// Result of the preparation.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Prepared {
+    pub documents: BTreeMap<Document, PathBuf>,
+    pub layout: Layout,
+    /// Names that some systems may change, because of their accents.
+    pub unusual_names: Vec<String>,
+    /// Values given by the source. Those that start with `project:` are
+    /// options that AMC adds to the project.
+    pub variables: BTreeMap<String, String>,
+}
+
+/// Options for AMC, at the top of the source.
+#[derive(Default)]
+struct Header {
+    engine: Option<String>,
+    /// Program that changes the source, and its arguments.
+    preprocess: Vec<String>,
+    /// Whether this program must run for each document.
+    each_document: bool,
+}
+
+impl Header {
+    fn read(source: &Path) -> Result<Self> {
+        let option = regex(r"^%%AMC:\s*([a-zA-Z0-9_-]+)\s*=\s*(.*)");
+        let content = read(source)?;
+        let mut header = Self::default();
+        for line in content.lines().take_while(|line| line.starts_with('%')) {
+            let Some(c) = option.captures(line) else {
+                continue;
+            };
+            let value = c[2].trim_end();
+            match &c[1] {
+                "latex_engine" => {
+                    header.engine = Some(value.to_owned()).filter(|value| !value.is_empty());
+                }
+                "preprocess_command" => {
+                    header.preprocess = shlex::split(value)
+                        .ok_or_else(|| Error::InvalidCommand(value.to_owned()))?;
+                }
+                "jobspecific" => header.each_document = !matches!(value, "" | "0"),
+                _ => {}
+            }
+        }
+        Ok(header)
+    }
+}
+
+/// Compiles the documents that a project needs.
+struct Builder<'a> {
+    settings: &'a Settings,
+    header: Header,
+    compiler: Compiler<'a>,
+    preprocessed: bool,
+}
+
+impl<'a> Builder<'a> {
+    fn new(settings: &'a Settings, log: &'a mut dyn FnMut(&str)) -> Result<Self> {
+        if !settings.source.is_file() {
+            return Err(Error::MissingSource(settings.source.clone()));
+        }
+        let header = if settings.header {
+            Header::read(&settings.source)?
+        } else {
+            Header::default()
+        };
+        let engine = header.engine.as_deref().map(Engine::new);
+        let engine = engine.unwrap_or_else(|| settings.engine.clone());
+        if !settings.allow_commands {
+            if !header.preprocess.is_empty() {
+                return Err(Error::CommandNotAllowed(header.preprocess.join(" ")));
+            }
+            if engine.runs_commands() {
+                return Err(Error::CommandNotAllowed(engine.to_string()));
+            }
+        }
+        let source = if header.preprocess.is_empty() {
+            &settings.source
+        } else {
+            &settings.filtered_source
+        };
+        let (Some(directory), Some(name)) = (source.parent(), source.file_name()) else {
+            return Err(Error::MissingSource(source.clone()));
+        };
+        let mut definitions = Vec::new();
+        if settings.sheets > 0 {
+            definitions.push(("AMCNombreCopies", settings.sheets.to_string()));
+        }
+        if !settings.package_options.is_empty() {
+            let options = settings.package_options.clone();
+            definitions.push(("AMCPackageOptionsExterne", options));
+        }
+        fs::create_dir_all(&settings.build_directory)
+            .map_err(Error::write(&settings.build_directory))?;
+        Ok(Self {
+            settings,
+            header,
+            compiler: Compiler {
+                directory: directory.to_owned(),
+                source: name.to_string_lossy().into_owned(),
+                job: settings.job.clone(),
+                build_directory: settings.build_directory.clone(),
+                engine,
+                definitions,
+                log,
+            },
+            preprocessed: false,
+        })
+    }
+
+    fn build(&mut self, document: Document) -> Result<Output> {
+        if !self.header.preprocess.is_empty() && (!self.preprocessed || self.header.each_document) {
+            self.preprocess()?;
+            self.preprocessed = true;
+        }
+        self.compiler.compile(document)
+    }
+
+    /// Makes a copy of the source, and runs the program that changes it.
+    fn preprocess(&mut self) -> Result<()> {
+        let (source, copy) = (&self.settings.source, &self.settings.filtered_source);
+        fs::copy(source, copy).map_err(Error::write(copy))?;
+        let command = &self.header.preprocess;
+        (self.compiler.log)(&format!("% {}", command.join(" ")));
+        let failure = |source| Error::Command {
+            command: command[0].clone(),
+            source,
+        };
+        // The system could look for a relative path in the current folder.
+        let program = if command[0].contains('/') {
+            self.compiler.directory.join(&command[0])
+        } else {
+            PathBuf::from(&command[0])
+        };
+        let output = Command::new(program)
+            .args(&command[1..])
+            .arg(&self.compiler.source)
+            .current_dir(&self.compiler.directory)
+            .env("AMC_JOBNAME", &self.compiler.job)
+            .env("AMC_CMD", self.compiler.command_line().join(" "))
+            .stdin(Stdio::null())
+            .output()
+            .map_err(failure)?;
+        for text in [&output.stdout, &output.stderr] {
+            for line in String::from_utf8_lossy(text).lines() {
+                (self.compiler.log)(line);
+            }
+        }
+        if output.status.success() {
+            Ok(())
+        } else {
+            Err(failure(std::io::Error::other(output.status.to_string())))
+        }
+    }
+}
+
+/// Compiles the documents of a project, and stores their layout.
+///
+/// The previous documents and data are only replaced once everything is
+/// compiled. `log` receives the output of the programs.
+pub fn prepare(
+    project: &Project,
+    settings: &Settings,
+    log: &mut dyn FnMut(&str),
+) -> Result<Prepared> {
+    let captured = has_captures(project)?;
+    if captured && !settings.erase_captures {
+        return Err(Error::AlreadyCaptured);
+    }
+    let mut builder = Builder::new(settings, log)?;
+    let directory = project.directory();
+    let kept = tempfile::Builder::new()
+        .prefix(".amcv2-")
+        .tempdir_in(directory)
+        .map_err(Error::write(directory))?;
+    // Next compilations use the same names.
+    let keep = |output: &Output, extension: &str, name: &str| {
+        let path = kept.path().join(name);
+        move_file(&output.file(extension)?, &path)?;
+        Ok::<_, Error>(path)
+    };
+
+    let mut files = BTreeMap::new();
+    let output = builder.build(Document::Subject)?;
+    let subject = keep(&output, "amc", "subject.amc")?;
+    let mistakes = check(&subject)?;
+    if !mistakes.is_empty() {
+        return Err(Error::Mistakes(mistakes));
+    }
+    files.insert(Document::Subject, keep(&output, "pdf", "subject.pdf")?);
+    let positions = keep(&output, "xy", "subject.xy")?;
+    let mut variables = variables(&subject)?;
+    variables.extend(output.package.map(|v| ("styversion".to_owned(), v)));
+
+    if settings.solution {
+        let output = builder.build(Document::Solution)?;
+        files.insert(Document::Solution, keep(&output, "pdf", "solution.pdf")?);
+    }
+    let mut characters = None;
+    if settings.catalog {
+        let output = builder.build(Document::Catalog)?;
+        files.insert(Document::Catalog, keep(&output, "pdf", "catalog.pdf")?);
+        characters = Some(keep(&output, "amc", "catalog.amc")?);
+    }
+    let mut corrected = None;
+    if settings.individual_solution {
+        let output = builder.build(Document::IndividualSolution)?;
+        let pdf = keep(&output, "pdf", "individual.pdf")?;
+        files.insert(Document::IndividualSolution, pdf);
+        corrected = Some(keep(&output, "xy", "individual.xy")?);
+    }
+
+    if captured {
+        project.back_up()?;
+    }
+    let unusual_names = unusual_names(&positions)?;
+    let layout = positions::Positions::read(&positions)?;
+    let others = [
+        Module::Capture,
+        Module::Scoring,
+        Module::Association,
+        Module::Report,
+    ];
+    let layout = update(project, Module::Layout, &others, |db| {
+        erase(db)?;
+        let source = project.shortcuts().shorten(&settings.positions);
+        let layout = layout.store(db, &source, files::modified(&positions))?;
+        if let Some(path) = &characters {
+            positions::write_characters(db, path)?;
+        }
+        if let Some(path) = &corrected {
+            positions::write_corrected_pages(db, path)?;
+        }
+        for (name, value) in &variables {
+            db.execute(
+                "INSERT OR REPLACE INTO layout_variables (name,value) VALUES (?,?)",
+                [&format!("tex:{name}"), value],
+            )?;
+        }
+        annotations_outdated(db)?;
+        // Last, so that the files stay with the data that match them.
+        for (document, path) in &settings.documents {
+            match files.get(document) {
+                Some(file) => move_file(file, path)?,
+                None => remove(path)?,
+            }
+        }
+        move_file(&positions, &settings.positions)?;
+        Ok(layout)
+    })?;
+    if captured {
+        remove_reports(&project.report_directory())?;
+    }
+    Ok(Prepared {
+        documents: files
+            .into_keys()
+            .map(|document| (document, settings.documents[&document].clone()))
+            .collect(),
+        layout,
+        unusual_names,
+        variables,
+    })
+}
+
+/// Reads again the questions and the strategies of the source, which may
+/// change after the exam.
+pub fn update_strategy(
+    project: &Project,
+    settings: &Settings,
+    log: &mut dyn FnMut(&str),
+) -> Result<Strategy> {
+    let mut settings = settings.clone();
+    // The code boxes and the number of sheets must be those of the subject.
+    let mut digits = String::from("dot");
+    match project.current(Module::Layout) {
+        Ok(db) => {
+            let variable = |name: &str| {
+                let sql = "SELECT value FROM layout_variables WHERE name=?";
+                db.query_row(sql, [name], |row| row.get::<_, Option<String>>(0))
+                    .optional()
+                    .map(|value| value.flatten().filter(|value| !value.is_empty()))
+            };
+            digits = variable("build:codedigit")?.unwrap_or(digits);
+            match variable("build:ncopies")?.as_deref() {
+                Some("default") => settings.sheets = 0,
+                Some(sheets) => {
+                    settings.sheets = sheets
+                        .parse()
+                        .map_err(|_| Error::InvalidNumber(sheets.to_owned()))?;
+                }
+                None => {}
+            }
+        }
+        Err(amc_project::Error::Missing(_)) => {}
+        Err(error) => return Err(error.into()),
+    }
+    let mut builder = Builder::new(&settings, log)?;
+    builder
+        .compiler
+        .definitions
+        .push(("codeDigitExterne", digits));
+    let output = builder.build(Document::Strategy)?;
+    store_strategy(project, &output.file("amc")?)
+}
+
+fn has_captures(project: &Project) -> Result<bool> {
+    match project.current(Module::Capture) {
+        Ok(db) => Ok(db.query_row(
+            "SELECT EXISTS (SELECT * FROM capture_page) OR EXISTS (SELECT * FROM capture_failed)",
+            [],
+            |row| row.get(0),
+        )?),
+        Err(amc_project::Error::Missing(_)) => Ok(false),
+        Err(error) => Err(error.into()),
+    }
+}
+
+/// Erases what depends on the previous subject, as AMC does.
+fn erase(db: &Transaction) -> Result<()> {
+    db.execute_batch(
+        "DELETE FROM capture_page;
+         DELETE FROM capture_zone;
+         DELETE FROM capture_position;
+         DELETE FROM capture_failed;
+         DELETE FROM scoring_external;
+         DELETE FROM scoring_score;
+         DELETE FROM scoring_mark;
+         DELETE FROM scoring_code WHERE direct=0;
+         DELETE FROM association_association;
+         DELETE FROM layout_char;
+         DELETE FROM layout_correctedpages;
+         DELETE FROM layout_variables WHERE name LIKE 'tex:%';",
+    )?;
+    crate::strategy::clear(db)?;
+    db.execute("DELETE FROM report_student WHERE type=?", [PRINTED])?;
+    Ok(())
+}
+
+/// Removes the images made from the previous scans, not the scans.
+fn remove_reports(directory: &Path) -> Result<()> {
+    let zooms = directory.join("zooms");
+    match fs::remove_dir_all(&zooms) {
+        Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
+            return Err(Error::write(zooms)(error));
+        }
+        _ => {}
+    }
+    for entry in fs::read_dir(directory).into_iter().flatten().flatten() {
+        let name = entry.file_name();
+        let name = name.to_string_lossy();
+        if name.starts_with("name-") || name.starts_with("page-") {
+            remove(&entry.path())?;
+        }
+    }
+    Ok(())
+}
+
+fn variables(path: &Path) -> Result<BTreeMap<String, String>> {
+    let messages = files::messages(&read(path)?)?;
+    Ok(messages
+        .into_iter()
+        .filter_map(|message| match message {
+            Message::Variable(name, value) => Some((name, value)),
+            _ => None,
+        })
+        .collect())
+}
+
+/// Names of questions that LaTeX did not write as plain UTF-8 text.
+fn unusual_names(path: &Path) -> Result<Vec<String>> {
+    let position = regex(r"\\tracepos\{[^:]*:[^:]*:(.+):[^:]*\}\{");
+    let mut names: Vec<_> = read(path)?
+        .lines()
+        .filter(|line| line.contains(r"\IeC") || line.contains(char::REPLACEMENT_CHARACTER))
+        .filter_map(|line| Some(position.captures(line)?[1].to_owned()))
+        .collect();
+    names.sort();
+    names.dedup();
+    Ok(names)
+}
+
+fn move_file(from: &Path, to: &Path) -> Result<()> {
+    if let Some(directory) = to.parent() {
+        fs::create_dir_all(directory).map_err(Error::write(directory))?;
+    }
+    // Another disk needs a copy.
+    fs::rename(from, to)
+        .or_else(|_| fs::copy(from, to).and_then(|_| fs::remove_file(from)))
+        .map_err(Error::write(to))
+}

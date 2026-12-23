@@ -3,7 +3,6 @@
 use std::{
     collections::{BTreeMap, HashMap},
     path::Path,
-    time::UNIX_EPOCH,
 };
 
 use amc_project::{Module, Project};
@@ -13,7 +12,7 @@ use serde::Serialize;
 
 use crate::{
     Defect, Error, Result, defects,
-    files::{annotations_outdated, integer, read, regex, update},
+    files::{annotations_outdated, integer, modified, read, regex, update},
 };
 
 /// Resolution of the positions in the database.
@@ -96,7 +95,7 @@ struct Page {
 
 /// Content of a `.xy` file.
 #[derive(Default)]
-struct Positions {
+pub(crate) struct Positions {
     pages: Vec<Page>,
     /// Sheet, question, flags.
     flags: Vec<(i64, i64, i64)>,
@@ -137,6 +136,27 @@ impl Expressions {
 }
 
 impl Positions {
+    pub fn read(path: &Path) -> Result<Self> {
+        Self::parse(&read(path)?)
+    }
+
+    /// Replaces the layout in the database.
+    pub fn store(&self, db: &Transaction, source: &str, timestamp: i64) -> Result<Layout> {
+        clear(db)?;
+        db.execute(
+            "INSERT INTO layout_source (src,timestamp) VALUES (?,?)",
+            params![source, timestamp],
+        )?;
+        let boxes = store(db, self, db.last_insert_rowid())?;
+        let defects = defects(db)?;
+        crate::defects::store(db, &defects)?;
+        Ok(Layout {
+            pages: self.pages.len(),
+            boxes,
+            defects,
+        })
+    }
+
     fn parse(content: &str) -> Result<Self> {
         let expressions = Expressions::new();
         let mut positions = Self::default();
@@ -252,30 +272,12 @@ fn page_numbers(name: &str) -> Result<[i64; 3]> {
 /// Replaces the layout of a project with the one of a `.xy` file, written by
 /// LaTeX with the subject.
 pub fn store_layout(project: &Project, path: &Path) -> Result<Layout> {
-    let positions = Positions::parse(&read(path)?)?;
-    let modified = std::fs::metadata(path)
-        .and_then(|metadata| metadata.modified())
-        .ok()
-        .and_then(|time| time.duration_since(UNIX_EPOCH).ok())
-        .map_or(0, |time| time.as_secs());
+    let positions = Positions::read(path)?;
+    let source = project.shortcuts().shorten(path);
     update(project, Module::Layout, &[Module::Capture], |db| {
-        clear(db)?;
-        db.execute(
-            "INSERT INTO layout_source (src,timestamp) VALUES (?,?)",
-            params![
-                project.shortcuts().shorten(path),
-                i64::try_from(modified).unwrap_or(i64::MAX)
-            ],
-        )?;
-        let boxes = store(db, &positions, db.last_insert_rowid())?;
-        let defects = defects(db)?;
-        crate::defects::store(db, &defects)?;
+        let layout = positions.store(db, &source, modified(path))?;
         annotations_outdated(db)?;
-        Ok(Layout {
-            pages: positions.pages.len(),
-            boxes,
-            defects,
-        })
+        Ok(layout)
     })
 }
 
@@ -476,39 +478,46 @@ fn role(name: &str) -> i64 {
 /// Stores the characters of the boxes, from the `.amc` file written with the
 /// catalog of questions. Returns their number.
 pub fn store_characters(project: &Project, path: &Path) -> Result<usize> {
+    update(project, Module::Layout, &[], |db| {
+        write_characters(db, path)
+    })
+}
+
+pub(crate) fn write_characters(db: &Transaction, path: &Path) -> Result<usize> {
     let content = read(path)?;
     let answer = regex(r"\\answer\{.*:([0-9]+),([0-9]+)\}\{(.*)\}$");
-    update(project, Module::Layout, &[], |db| {
-        db.execute("DELETE FROM layout_char", [])?;
-        let mut count = 0;
-        for c in content.lines().filter_map(|line| answer.captures(line)) {
-            count += db
-                .prepare_cached(
-                    "INSERT OR IGNORE INTO layout_char (question,answer,char) VALUES (?,?,?)",
-                )?
+    db.execute("DELETE FROM layout_char", [])?;
+    let mut count = 0;
+    for c in content.lines().filter_map(|line| answer.captures(line)) {
+        let sql = "INSERT OR IGNORE INTO layout_char (question,answer,char) VALUES (?,?,?)";
+        count +=
+            db.prepare_cached(sql)?
                 .execute(params![integer(&c[1])?, integer(&c[2])?, &c[3]])?;
-        }
-        Ok(count)
-    })
+    }
+    Ok(count)
 }
 
 /// Stores the sheet of each page of the individual solutions, from the `.xy`
 /// file written with them. Returns the number of pages.
 pub fn store_corrected_pages(project: &Project, path: &Path) -> Result<usize> {
+    update(project, Module::Layout, &[Module::Capture], |db| {
+        let count = write_corrected_pages(db, path)?;
+        annotations_outdated(db)?;
+        Ok(count)
+    })
+}
+
+pub(crate) fn write_corrected_pages(db: &Transaction, path: &Path) -> Result<usize> {
     let content = read(path)?;
     let page = regex(r"^\\page\{([^}]+)\}");
-    let sheets = content
-        .lines()
-        .filter_map(|line| page.captures(line))
-        .map(|c| page_numbers(&c[1]).map(|[sheet, ..]| sheet))
-        .collect::<Result<Vec<_>>>()?;
-    update(project, Module::Layout, &[Module::Capture], |db| {
-        db.execute("DELETE FROM layout_correctedpages", [])?;
-        for (number, sheet) in (1..).zip(&sheets) {
-            db.prepare_cached("INSERT INTO layout_correctedpages (student,page) VALUES (?,?)")?
-                .execute([*sheet, number])?;
-        }
-        annotations_outdated(db)?;
-        Ok(sheets.len())
-    })
+    db.execute("DELETE FROM layout_correctedpages", [])?;
+    let mut count = 0;
+    let pages = content.lines().filter_map(|line| page.captures(line));
+    for (number, c) in (1..).zip(pages) {
+        let [sheet, ..] = page_numbers(&c[1])?;
+        count += db
+            .prepare_cached("INSERT INTO layout_correctedpages (student,page) VALUES (?,?)")?
+            .execute([sheet, number])?;
+    }
+    Ok(count)
 }

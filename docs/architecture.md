@@ -139,25 +139,49 @@ Différences voulues avec AMC :
 
 ## 6. Préparation des sujets
 
-Pendant la compilation, l'extension LaTeX `automultiplechoice` écrit deux fichiers à côté du PDF : `.xy`, la position des cases et des marques, et `.amc`, les questions et leur barème. `amc-latex` les vérifie et remplit les bases `layout` et `scoring`, créées si besoin :
+`amc-latex` compile les documents d'un projet avec l'installation de LaTeX de l'ordinateur, puis remplit les bases :
 
 ```sh
-amcv2 read-latex PROJET --strategy BAREME.amc --layout SUJET.xy --characters CATALOGUE.amc --corrected-pages CORRIGES.xy
+amcv2 prepare PROJET --individual-solution   # sujet, corrigé, catalogue, corrigés individuels
+amcv2 update-strategy PROJET                 # barème seul, s'il change après l'examen
 ```
 
-Chaque fichier est facultatif. S'il y a une erreur dans les questions (nombre de bonnes réponses d'une question simple, question ou réponse en double), rien n'est enregistré, comme avec AMC. Les défauts de mise en page (pas de champ pour le nom, case hors de la page, marques décalées…) sont signalés et enregistrés.
+Pendant la compilation, l'extension LaTeX `automultiplechoice` écrit deux fichiers à côté du PDF : `.xy`, la position des cases et des marques, et `.amc`, les questions et leur barème. `amc-latex` les vérifie et remplit les bases `layout` et `scoring`, créées si besoin. `amcv2 read-latex` fait seulement cette lecture, à partir de fichiers existants.
 
-La compilation elle-même, et la lecture des sources AMC-TXT, ne sont pas encore faites.
+- S'il y a une erreur dans les questions (nombre de bonnes réponses d'une question simple, question ou réponse en double), rien n'est enregistré, comme avec AMC.
+- Les défauts de mise en page (pas de champ pour le nom, case hors de la page, marques décalées…) sont signalés et enregistrés.
+- LaTeX est relancé une fois si les références l'exigent. `latexmk` et les fichiers DVI sont acceptés.
+- Les options en tête de la source (`%%AMC:latex_engine=…`, `preprocess_command`) sont suivies.
 
-Comparaison avec AMC : les bases sont identiques, aux 15 chiffres près qu'AMC garde des positions.
+Les sources AMC-TXT ne sont pas encore lues.
+
+### Sécurité
+
+Un projet peut venir d'une autre personne. Or il peut demander de lancer un programme : commande de prétraitement, `--shell-escape`, `latexmk` (dont les réglages sont en Perl), moteur inconnu. AMC les lance sans demander. `amc-latex` refuse et indique la commande ; il faut l'accepter avec `--allow-commands`. Il refuse aussi d'écrire des documents hors du dossier du projet.
+
+### Comparaison avec AMC
+
+Les bases sont identiques, aux 15 chiffres près qu'AMC garde des positions.
 
 | Fichiers | Position des cases | Barème | Catalogue | Corrigés |
 |---|---|---|---|---|
 | Suite de tests d'AMC | 67 sujets | 64 sur 65, le dernier à cause des accents | 65 | 46 |
-| Les mêmes, modifiés au hasard | 1 300, dont 627 refusés par les deux | 1 800, dont 1 127 avec les mêmes erreurs trouvées par les deux | | |
+| Les mêmes, modifiés au hasard | 2 100, dont 831 refusés par les deux | 1 800, dont 1 127 avec les mêmes erreurs trouvées par les deux | | |
+
+Compilation complète, à partir des sources LaTeX de la suite de tests d'AMC (65 cas), avec comparaison du texte des quatre PDF et des bases `layout` et `scoring` :
+
+| Résultat | Cas |
+|---|---|
+| Identique | 54 |
+| Refusé par les deux (police ou extension LaTeX absente, réglage propre au test) | 8 |
+| Différent | 3 |
+
+Les trois différences : les accents (voir ci-dessous), une valeur qui dépend de l'heure (la graine de pgf vaut la minute du jour multipliée par l'année), et un projet déjà noté, dont `amc-latex` efface les anciennes notes comme le fait l'interface d'AMC.
 
 Différences voulues avec AMC :
 
+- les documents et les données ne sont remplacés qu'une fois tout compilé ; AMC supprime les anciens documents dès le début ;
+- si des scans ont déjà été lus, la préparation est refusée ; avec `--erase-captures`, les bases sont copiées avant d'être effacées ;
 - les accents des noms de questions et des lettres des cases sont lus en UTF-8 ; dans la base du barème, AMC enregistre `dÃ©jÃ ` pour `déjà` ;
 - la fin d'une question qui n'a pas commencé est ignorée ; AMC ajoute une question sans numéro.
 
@@ -184,5 +208,5 @@ Ordre proposé, chaque point étant comparé à AMC :
 1. `amc-project` : ouvrir les projets des tests `upgrade` et `mult-copies-upgrade`.
 2. `amc-scoring` : tests `scoring`, `scoringenv`, puis notes complètes.
 3. `amc-omr` : tous les scans des tests, avec mesures de vitesse, puis l'import des PDF et des formulaires. Fait.
-4. `amc-latex` et `amc-txt`. La lecture des fichiers écrits par LaTeX est faite.
+4. `amc-latex` et `amc-txt`. `amc-latex` est fait, sauf les options que la source ajoute au projet.
 5. `amc-report`.

@@ -1,4 +1,6 @@
-use std::path::PathBuf;
+use std::{io, path::PathBuf};
+
+use crate::{Document, Mistake};
 
 pub type Result<T> = std::result::Result<T, Error>;
 
@@ -10,10 +12,7 @@ pub enum Error {
     #[error("cannot read or write the subject data: {0}")]
     Sql(#[from] rusqlite::Error),
     #[error("cannot read {}: {source}", .path.display())]
-    Read {
-        path: PathBuf,
-        source: std::io::Error,
-    },
+    Read { path: PathBuf, source: io::Error },
     #[error("invalid length: {0:?}")]
     InvalidLength(String),
     #[error("invalid number: {0:?}")]
@@ -22,4 +21,45 @@ pub enum Error {
     InvalidPage(String),
     #[error("page {page} has some corner marks, but not {mark}")]
     MissingMark { page: String, mark: &'static str },
+    #[error("cannot write {}: {source}", .path.display())]
+    Write { path: PathBuf, source: io::Error },
+    #[error("the project has no source file")]
+    NoSource,
+    #[error("the source file {} does not exist", .0.display())]
+    MissingSource(PathBuf),
+    #[error("sources in the format {0:?} cannot be prepared yet")]
+    UnsupportedFormat(String),
+    #[error("the project asks to write {}, which is not in its folder", .0.display())]
+    OutsideProject(PathBuf),
+    #[error("invalid command: {0:?}")]
+    InvalidCommand(String),
+    #[error("the project asks to run {0:?}, which must be allowed first")]
+    CommandNotAllowed(String),
+    #[error("cannot run {command}: {source}")]
+    Command { command: String, source: io::Error },
+    #[error("no program was found to make a PDF file, such as dvipdfmx")]
+    NoConverter,
+    #[error("LaTeX did not write {}: does the source use the package automultiplechoice?", .0.display())]
+    NoOutput(PathBuf),
+    #[error("{} errors while LaTeX made the {document}:\n{}", .errors.len(), .errors.join("\n"))]
+    Latex {
+        document: Document,
+        errors: Vec<String>,
+    },
+    #[error("{}", lines(.0))]
+    Mistakes(Vec<Mistake>),
+    #[error("some scans were already read: a new subject would erase them")]
+    AlreadyCaptured,
+}
+
+fn lines(mistakes: &[Mistake]) -> String {
+    let lines: Vec<_> = mistakes.iter().map(Mistake::to_string).collect();
+    lines.join("\n")
+}
+
+impl Error {
+    pub(crate) fn write(path: impl Into<PathBuf>) -> impl FnOnce(io::Error) -> Self {
+        let path = path.into();
+        move |source| Self::Write { path, source }
+    }
 }

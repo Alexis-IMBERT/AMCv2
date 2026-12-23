@@ -45,6 +45,30 @@ enum Command {
         #[command(flatten)]
         options: CaptureOptions,
     },
+    /// Make the documents with LaTeX, and store the layout of the subject
+    Prepare {
+        project: PathBuf,
+        /// Do not make the solution
+        #[arg(long)]
+        no_solution: bool,
+        /// Do not make the catalog of questions
+        #[arg(long)]
+        no_catalog: bool,
+        /// Make the sheets of the students with the correct answers
+        #[arg(long)]
+        individual_solution: bool,
+        /// Erase the scans and marks that were already read, after a backup
+        #[arg(long)]
+        erase_captures: bool,
+        #[command(flatten)]
+        options: LatexOptions,
+    },
+    /// Read the scoring strategies again, after a change in the source
+    UpdateStrategy {
+        project: PathBuf,
+        #[command(flatten)]
+        options: LatexOptions,
+    },
     /// Store the files that LaTeX wrote with the subject
     ReadLatex {
         project: PathBuf,
@@ -60,6 +84,36 @@ enum Command {
         #[command(flatten)]
         options: CaptureOptions,
     },
+}
+
+#[derive(Args)]
+struct LatexOptions {
+    /// LaTeX engine, such as "xelatex" or "latex+dvipdfmx"
+    #[arg(long)]
+    engine: Option<String>,
+    /// Number of sheets, or 0 for the number written in the source
+    #[arg(long)]
+    sheets: Option<u32>,
+    /// Options added to those of the LaTeX package
+    #[arg(long)]
+    package_options: Option<String>,
+    /// Run the programs that the project asks for: use it with projects that
+    /// you trust
+    #[arg(long)]
+    allow_commands: bool,
+}
+
+impl LatexOptions {
+    fn settings(self, project: &Project) -> amc_latex::Result<amc_latex::Settings> {
+        let mut settings = amc_latex::Settings::from_project(project)?;
+        if let Some(engine) = self.engine {
+            settings.engine = amc_latex::Engine::new(&engine);
+        }
+        settings.sheets = self.sheets.unwrap_or(settings.sheets);
+        settings.package_options = self.package_options.unwrap_or_default();
+        settings.allow_commands = self.allow_commands;
+        Ok(settings)
+    }
 }
 
 #[derive(Args)]
@@ -85,11 +139,6 @@ impl LatexFiles {
     fn store(self, project: &Project) -> amc_latex::Result<serde_json::Value> {
         let mut result = serde_json::Map::new();
         if let Some(path) = self.strategy {
-            let mistakes = amc_latex::check(&path)?;
-            if !mistakes.is_empty() {
-                result.insert("mistakes".into(), serde_json::json!(mistakes));
-                return Ok(result.into());
-            }
             let strategy = amc_latex::store_strategy(project, &path)?;
             result.insert("strategy".into(), serde_json::json!(strategy));
         }
@@ -200,6 +249,29 @@ fn run(command: Command) -> Result<serde_json::Value, Box<dyn std::error::Error>
             settings.pdf_password = pdf_password.unwrap_or(settings.pdf_password);
             settings.pdf_density = pdf_density.map_or(settings.pdf_density, f64::from);
             serde_json::json!(amc_omr::import(&project, &settings, &files)?)
+        }
+        Command::Prepare {
+            project,
+            no_solution,
+            no_catalog,
+            individual_solution,
+            erase_captures,
+            options,
+        } => {
+            let project = Project::open(&project)?;
+            let mut settings = options.settings(&project)?;
+            settings.solution = !no_solution;
+            settings.catalog = !no_catalog;
+            settings.individual_solution = individual_solution;
+            settings.erase_captures = erase_captures;
+            let log = &mut |line: &str| eprintln!("{line}");
+            serde_json::json!(amc_latex::prepare(&project, &settings, log)?)
+        }
+        Command::UpdateStrategy { project, options } => {
+            let project = Project::open(&project)?;
+            let settings = options.settings(&project)?;
+            let log = &mut |line: &str| eprintln!("{line}");
+            serde_json::json!(amc_latex::update_strategy(&project, &settings, log)?)
         }
         Command::ReadLatex { project, files } => files.store(&Project::open(&project)?)?,
         Command::Diagnose {

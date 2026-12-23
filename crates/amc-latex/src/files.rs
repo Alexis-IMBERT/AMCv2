@@ -37,8 +37,18 @@ pub(crate) fn now() -> i64 {
     i64::try_from(time.as_secs()).unwrap_or(i64::MAX)
 }
 
-/// Runs an action on a database, created if needed, or changes nothing if
-/// there is an error.
+/// Time of the last change of a file.
+pub(crate) fn modified(path: &Path) -> i64 {
+    let time = std::fs::metadata(path)
+        .and_then(|metadata| metadata.modified())
+        .ok()
+        .and_then(|time| time.duration_since(UNIX_EPOCH).ok());
+    time.and_then(|time| i64::try_from(time.as_secs()).ok())
+        .unwrap_or_default()
+}
+
+/// Runs an action on databases, or changes none of them if there is an error.
+/// Those that do not exist are created first, and stay empty after an error.
 pub(crate) fn update<T>(
     project: &Project,
     module: Module,
