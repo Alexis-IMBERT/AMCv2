@@ -12,10 +12,10 @@ use rusqlite::{OptionalExtension, Transaction};
 use serde::Serialize;
 
 use crate::{
-    Document, Engine, Error, Language, Layout, Result, Strategy, check,
+    Document, Engine, Error, Kept, Language, Layout, Result, Strategy, check,
     compile::{Compiler, Output, Package, remove},
     files::{self, Message, annotations_outdated, read, regex, update},
-    paths, positions, store_strategy,
+    paths, positions, store_strategy, versions,
 };
 
 /// Printed sheets, in the `report_student` table.
@@ -46,6 +46,9 @@ pub struct Settings {
     pub allow_commands: bool,
     /// Accepts to erase the scans and the marks, after a backup.
     pub erase_captures: bool,
+    /// Keeps the previous subject with its scans and its marks, for sheets that
+    /// were handed out. The new sheets get other numbers.
+    pub keep_previous: bool,
     /// Language of the texts that a source in AMC-TXT does not give.
     pub language: Language,
     format: Format,
@@ -108,6 +111,7 @@ impl Settings {
             individual_solution: boolean("prepare_indiv_solution", false),
             allow_commands: false,
             erase_captures: false,
+            keep_previous: false,
             language: Language::default(),
             format,
             job: text("jobname").unwrap_or(paths::DEFAULT_JOB).to_owned(),
@@ -155,6 +159,8 @@ pub struct Prepared {
     /// Images made from the previous scans that were not removed, as when
     /// they are not in the project.
     pub not_removed: Vec<PathBuf>,
+    /// The previous subject, if it was kept.
+    pub previous: Option<Kept>,
     /// Folders with the documents that an interrupted preparation was
     /// replacing.
     pub interrupted: Vec<PathBuf>,
@@ -289,6 +295,7 @@ impl<'a> Builder<'a> {
                 package: Package::new()?,
                 trusted: settings.allow_commands,
                 definitions,
+                first_sheet: None,
                 log,
             },
             preprocessed: false,
@@ -356,10 +363,18 @@ pub fn prepare(
     log: &mut dyn FnMut(&str),
 ) -> Result<Prepared> {
     let captured = has_captures(project)?;
-    if captured && !settings.erase_captures {
+    if captured && !settings.erase_captures && !settings.keep_previous {
         return Err(Error::AlreadyCaptured);
     }
+    let current = versions::sheet_numbers(project)?.1;
+    let keep_previous = settings.keep_previous && current > 0;
+    // The number of a sheet tells to which subject it belongs.
+    let mut last_kept = versions::last_kept(project)?;
+    if keep_previous {
+        last_kept = last_kept.max(current);
+    }
     let mut builder = Builder::new(project, settings, log)?;
+    builder.compiler.first_sheet = (last_kept > 0).then_some(last_kept + 1);
     let directory = project.directory();
     let interrupted = interrupted(directory);
     let kept = tempfile::Builder::new()
@@ -374,7 +389,20 @@ pub fn prepare(
     };
 
     let mut files = BTreeMap::new();
-    let output = builder.build(Document::Subject)?;
+    let output = builder
+        .build(Document::Subject)
+        .map_err(|error| match error {
+            Error::Latex { errors, .. }
+                if last_kept > 0 && errors.iter().any(|e| e.contains("Too low AMC@NCB")) =>
+            {
+                Error::TooManySheets
+            }
+            error => error,
+        })?;
+    let inputs = output.file("fls").map(|list| {
+        let directory = &builder.compiler.directory;
+        versions::inputs(project, directory, &list)
+    });
     let subject = keep(&output, "amc", "subject.amc")?;
     let mistakes = check(&subject)?;
     if !mistakes.is_empty() {
@@ -409,11 +437,19 @@ pub fn prepare(
         corrected = Some(keep(&output, "xy", "individual.xy")?);
     }
 
-    if captured {
-        project.back_up()?;
-    }
     let unusual_names = unusual_names(&positions)?;
     let layout = positions::Positions::read(&positions)?;
+    if last_kept > 0 && layout.first_sheet()? <= last_kept {
+        return Err(Error::SameNumbers);
+    }
+    let previous = if keep_previous {
+        Some(versions::store(project, settings)?)
+    } else {
+        if captured {
+            project.back_up()?;
+        }
+        None
+    };
     let others = [
         Module::Capture,
         Module::Scoring,
@@ -450,6 +486,10 @@ pub fn prepare(
     let layout = match result {
         Ok(layout) => layout,
         Err(error) => {
+            // The subject is still there.
+            if let Some(previous) = previous.as_ref().filter(|kept| kept.is_copy) {
+                let _ = fs::remove_dir_all(&previous.directory);
+            }
             if replaced.undo().is_err() {
                 return Err(Error::NotRestored(kept.keep()));
             }
@@ -457,7 +497,13 @@ pub fn prepare(
         }
     };
     // The new subject is already stored: this must not be an error.
+    versions::remember_source(project, settings, &inputs.unwrap_or_default()).ok();
     let reports = project.report_directory();
+    if let Some(previous) = &previous
+        && paths::is_inside(project, &reports)
+    {
+        versions::remove_annotated(project, previous).ok();
+    }
     let not_removed = if !captured {
         Vec::new()
     } else if paths::is_inside(project, &reports) {
@@ -476,6 +522,7 @@ pub fn prepare(
         variables,
         options,
         not_removed,
+        previous,
         interrupted,
     })
 }
@@ -565,13 +612,22 @@ pub fn update_strategy(
         Err(amc_project::Error::Missing(_)) => {}
         Err(error) => return Err(error.into()),
     }
+    let first = versions::sheet_numbers(project)?.0;
     let mut builder = Builder::new(project, &settings, log)?;
+    builder.compiler.first_sheet = (first > 1).then_some(first);
     builder
         .compiler
         .definitions
         .push(("codeDigitExterne", digits));
     let output = builder.build(Document::Strategy)?;
-    store_strategy(project, &output.file("amc")?)
+    let inputs = output.file("fls").map(|list| {
+        let directory = &builder.compiler.directory;
+        versions::inputs(project, directory, &list)
+    });
+    let strategy = store_strategy(project, &output.file("amc")?)?;
+    // This source is now the one of the current subject.
+    versions::remember_source(project, &settings, &inputs.unwrap_or_default()).ok();
+    Ok(strategy)
 }
 
 fn has_captures(project: &Project) -> Result<bool> {

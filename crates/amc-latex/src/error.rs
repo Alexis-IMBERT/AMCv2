@@ -54,8 +54,19 @@ pub enum Error {
     },
     #[error("{}", lines(.0))]
     Mistakes(Vec<Mistake>),
+    #[error(
+        "the sheets of the new subject have the same numbers as those of a previous one: the LaTeX package may be too old, or the source may choose the numbers"
+    )]
+    SameNumbers,
+    #[error("the sheet numbers would be higher than what fits on the pages: use another project")]
+    TooManySheets,
     #[error("some scans were already read: a new subject would erase them")]
     AlreadyCaptured,
+    #[error(
+        "{} has the same sheets, but other scans or students: move this folder elsewhere if you do not need it",
+        .0.display()
+    )]
+    SameSubject(PathBuf),
 }
 
 fn lines(mistakes: &[Mistake]) -> String {

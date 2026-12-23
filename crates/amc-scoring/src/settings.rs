@@ -1,4 +1,4 @@
-use amc_project::Options;
+use amc_project::{Options, Subject};
 
 use crate::{Error, Result, value::format_number};
 
@@ -98,6 +98,21 @@ impl Settings {
             postcorrect_copy: integer("postcorrect_copy")?,
             postcorrect_set_multiple: boolean("postcorrect_set_multiple", false),
             multiple_codes_only: false,
+        })
+    }
+
+    /// The same settings for a subject. The sheet of the teacher is one of the
+    /// current subject: a subject that was kept has its own.
+    pub(crate) fn for_subject(&self, subject: &Subject) -> Result<Self> {
+        let Subject::Kept(version) = subject else {
+            return Ok(self.clone());
+        };
+        let own = Self::from_options(version.project.options())?;
+        Ok(Self {
+            postcorrect_student: own.postcorrect_student,
+            postcorrect_copy: own.postcorrect_copy,
+            postcorrect_set_multiple: own.postcorrect_set_multiple,
+            ..self.clone()
         })
     }
 

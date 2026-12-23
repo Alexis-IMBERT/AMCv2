@@ -25,7 +25,7 @@ pub struct Thresholds {
     pub high: f64,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize)]
 pub struct ReadPages {
     pub pages: Vec<ReadPage>,
     /// Pages to scan, of the sheets that have at least another page.
@@ -80,6 +80,7 @@ pub struct ReadBox {
 
 /// Image of the area where the student wrote a name, on a sheet that was read.
 pub fn name_image(project: &Project, student: i64, copy: i64) -> Result<Option<PathBuf>> {
+    let project = &*project.subject_of(student)?;
     let db = project.current(Module::Capture)?;
     let sql = "SELECT image FROM capture_zone WHERE student=? AND copy=? AND type=2 \
                AND image<>'' ORDER BY page LIMIT 1";
@@ -93,14 +94,21 @@ pub fn name_image(project: &Project, student: i64, copy: i64) -> Result<Option<P
 }
 
 /// Pages that were read, those that are missing and the scans that were not
-/// recognized.
+/// recognized, for all the subjects of the project.
 pub fn read_pages(project: &Project, thresholds: Thresholds) -> Result<ReadPages> {
+    let mut all = ReadPages::default();
+    for subject in project.captured_subjects()? {
+        let read = subject_pages(&subject, thresholds)?;
+        all.pages.extend(read.pages);
+        all.missing.extend(read.missing);
+        all.unrecognized.extend(read.unrecognized);
+    }
+    Ok(all)
+}
+
+fn subject_pages(project: &Project, thresholds: Thresholds) -> Result<ReadPages> {
     if project.module(Module::Capture)?.is_none() {
-        return Ok(ReadPages {
-            pages: Vec::new(),
-            missing: Vec::new(),
-            unrecognized: Vec::new(),
-        });
+        return Ok(ReadPages::default());
     }
     let db = project.writable(Module::Capture, &[Module::Layout])?;
     let resolve = |path: String| project.shortcuts().resolve(&path);
@@ -178,6 +186,7 @@ impl Thresholds {
 
 /// Boxes of a page, whether it was scanned or not.
 pub fn page_boxes(project: &Project, page: SheetPage, thresholds: Thresholds) -> Result<PageBoxes> {
+    let project = &*project.subject_of(page.page.student)?;
     let layout = project.current(Module::Layout)?;
     let key = [page.page.student, page.page.page];
     let (subject_page, width, height) = layout
@@ -269,6 +278,7 @@ fn correct(
     named: &[(i64, i64)],
     ticked: impl Fn(&BTreeMap<(i64, i64), Zone>, (i64, i64)) -> bool,
 ) -> Result<()> {
+    let project = &*project.subject_of(page.page.student)?;
     let all = Thresholds {
         low: 0.0,
         high: 1.0,
@@ -298,6 +308,7 @@ fn correct(
 /// Goes back to what was read on the scan. A page that was not scanned is
 /// removed.
 pub fn undo_ticked(project: &Project, page: SheetPage) -> Result<()> {
+    let project = &*project.subject_of(page.page.student)?;
     if project.module(Module::Capture)?.is_none() {
         return Ok(());
     }

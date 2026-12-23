@@ -13,6 +13,7 @@ use crate::{
     Flow, GroupTotal, Language, Ods, Report, Result, Settings,
     csv::title,
     marks::{Marks, Row, Thresholds, variable},
+    merged::Merged,
     output::{default_file, write},
     questions::{Exam, Question, ZONE_BOX, code_values, indicative, letter},
     spreadsheet::{
@@ -27,11 +28,16 @@ const QUESTION_WIDTH: f64 = 1.0;
 /// Writes the marks of a project to `file`, by default in its `exports`
 /// folder.
 pub fn export_ods(project: &Project, settings: &Settings, file: Option<&Path>) -> Result<Report> {
+    let merged = Merged::read(project)?;
+    let project = merged.as_deref().unwrap_or(project);
     let ods = &settings.ods;
     let words = Words::new(settings.language);
     let marks = Marks::read(project, settings, false)?;
     let scoring = project.current(Module::Scoring)?;
-    let exam = Exam::read(project, &scoring, false)?;
+    let mut exam = Exam::read(project, &scoring, false)?;
+    if let Some(merged) = &merged {
+        merged.label(&mut exam.questions, settings.language);
+    }
     let marking = Marking::read(&scoring)?;
     let (counted, indicative) = split(&scoring, exam.questions)?;
     let topics = Topics::read(project)?;

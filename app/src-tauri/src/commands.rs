@@ -10,7 +10,7 @@ use std::{
 use amc_omr::{Page, PageBoxes, ReadPages, SheetPage, Thresholds};
 use amc_project::{Preferences, Project, Status, Summary, Upgraded};
 use image::{DynamicImage, codecs::jpeg::JpegEncoder};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use tauri::ipc::{Channel, Response};
 
 /// The window shows the text of the errors.
@@ -23,6 +23,8 @@ const JPEG_QUALITY: u8 = 85;
 #[derive(Serialize)]
 pub struct Overview {
     name: String,
+    /// Number of the subject, if it was kept after another one was made.
+    kept: Option<String>,
     directory: PathBuf,
     summary: Summary,
     /// Whether the databases must be upgraded before anything else.
@@ -86,11 +88,28 @@ fn sheet_page(student: i64, page: i64, copy: i64) -> SheetPage {
 #[tauri::command(async)]
 pub fn overview(project: PathBuf) -> Result<Overview> {
     let project = open(&project)?;
-    let summary = project.summary().map_err(text)?;
+    let mut summary = project.summary().map_err(text)?;
+    for version in project.versions().map_err(text)? {
+        let kept = version.project.summary().map_err(text)?;
+        summary.captured_pages += kept.captured_pages;
+        summary.failed_scans += kept.failed_scans;
+        summary.associated += kept.associated;
+        // Without any scan, the only mark is that of a perfect sheet.
+        if kept.captured_pages > 0 {
+            summary.marks += kept.marks;
+        }
+    }
     let directory = project.directory().to_owned();
-    let name = directory.file_name().unwrap_or(directory.as_os_str());
+    // A subject that was kept is in `versions/1`, in the folder of its exam.
+    let versions = directory.parent().filter(|path| path.ends_with("versions"));
+    let exam = versions.and_then(Path::parent).unwrap_or(&directory);
+    let name = |path: &Path| {
+        let name = path.file_name().unwrap_or(path.as_os_str());
+        name.to_string_lossy().into_owned()
+    };
     Ok(Overview {
-        name: name.to_string_lossy().into_owned(),
+        name: name(exam),
+        kept: versions.map(|_| name(&directory)),
         outdated: summary.modules.iter().any(|m| m.status == Status::Older),
         directory,
         summary,
@@ -128,11 +147,12 @@ pub fn page_boxes(project: PathBuf, student: i64, page: i64, copy: i64) -> Resul
 #[tauri::command(async)]
 pub fn page_image(project: PathBuf, student: i64, page: i64, copy: i64) -> Result<Response> {
     let project = open(&project)?;
+    let subject = project.subject_of(student).map_err(text)?;
     let page = sheet_page(student, page, copy);
     let boxes = amc_omr::page_boxes(&project, page, thresholds(&project)?).map_err(text)?;
     let image = match boxes.scan {
         Some(scan) => amc_omr::open_scan(&scan)?,
-        None => subject_page(&project, boxes.subject_page)?,
+        None => subject_page(&subject, boxes.subject_page)?,
     };
     jpeg(&image).map(Response::new)
 }
@@ -185,12 +205,12 @@ pub fn marks(project: PathBuf) -> Result<Marks> {
 pub fn compute_marks(project: PathBuf) -> Result<Marks> {
     let project = open(&project)?;
     let settings = amc_scoring::Settings::from_options(project.options()).map_err(text)?;
-    let mut report = amc_scoring::mark(&project, &settings);
-    if matches!(report, Err(amc_scoring::Error::NoStrategy)) {
-        read_strategy(&project)?;
-        report = amc_scoring::mark(&project, &settings);
+    for subject in project.captured_subjects().map_err(text)? {
+        if !amc_scoring::has_strategy(&subject).map_err(text)? {
+            read_strategy(&subject)?;
+        }
     }
-    report.map_err(text)?;
+    amc_scoring::mark(&project, &settings).map_err(text)?;
     stored_marks(&project)
 }
 
@@ -206,6 +226,15 @@ fn read_strategy(project: &Project) -> Result<()> {
     let settings = amc_latex::Settings::from_project(project).map_err(text)?;
     amc_latex::update_strategy(project, &settings, &mut |_| {}).map_err(text)?;
     Ok(())
+}
+
+fn is_outdated(project: &Project, settings: &amc_scoring::Settings) -> amc_scoring::Result<bool> {
+    for subject in project.captured_subjects()? {
+        if !amc_scoring::has_strategy(&subject)? {
+            return Ok(true);
+        }
+    }
+    amc_scoring::is_outdated(project, settings)
 }
 
 fn stored_marks(project: &Project) -> Result<Marks> {
@@ -228,11 +257,10 @@ fn stored_marks(project: &Project) -> Result<Marks> {
     let settings = amc_scoring::Settings::from_options(project.options()).map_err(text)?;
     let outdated = match marks.is_empty() {
         true => Ok(false),
-        false => amc_scoring::is_outdated(project, &settings),
+        false => is_outdated(project, &settings),
     };
     let (outdated, check_error) = match outdated {
         Ok(outdated) => (outdated, None),
-        Err(amc_scoring::Error::NoStrategy) => (true, None),
         Err(error) => (false, Some(error.to_string())),
     };
     let with_name = |mark: amc_scoring::Mark| SheetMark {
@@ -294,6 +322,8 @@ impl From<amc_latex::Error> for Failure {
 pub struct Imported {
     read: usize,
     replaced: usize,
+    /// Pages of the subjects that were kept, among those that were read.
+    kept: usize,
     unrecognized: usize,
     /// Files, or pages, that were left out, and why.
     problems: Vec<String>,
@@ -314,6 +344,7 @@ pub fn import_scans(
     let mut imported = Imported {
         read: 0,
         replaced: 0,
+        kept: 0,
         unrecognized: 0,
         problems: Vec::new(),
     };
@@ -322,13 +353,22 @@ pub fn import_scans(
             amc_omr::Outcome::Read(read) => {
                 imported.read += 1;
                 imported.replaced += usize::from(read.replaced);
+                imported.kept += usize::from(reading.kept_subject.is_some());
             }
-            amc_omr::Outcome::Failed(_) => imported.unrecognized += 1,
+            amc_omr::Outcome::Failed(problem) => {
+                imported.unrecognized += 1;
+                // The scans that are not recognized are shown, but not why.
+                if let amc_omr::Problem::SeveralSubjects { .. } = problem {
+                    imported.problems.push(problem.to_string());
+                }
+            }
         }
     }
     for file in &import.files {
         imported.read += file.form.len();
         imported.replaced += file.form.iter().filter(|page| page.replaced).count();
+        let kept = file.form.iter().filter(|page| page.kept_subject.is_some());
+        imported.kept += kept.count();
         let name = file.file.file_name().unwrap_or(file.file.as_os_str());
         let name = name.to_string_lossy();
         imported
@@ -347,6 +387,24 @@ pub struct Subject {
     source: PathBuf,
     sheets: u32,
     documents: Vec<Document>,
+    /// Subjects that were replaced, and can still be marked.
+    kept: Vec<KeptSubject>,
+}
+
+#[derive(Serialize)]
+pub struct KeptSubject {
+    number: u32,
+    directory: PathBuf,
+    first_sheet: i64,
+    last_sheet: i64,
+}
+
+/// What to do with a subject when another one is made.
+#[derive(Clone, Copy, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Previous {
+    Keep,
+    Replace,
 }
 
 #[derive(Serialize)]
@@ -364,7 +422,18 @@ const DOCUMENTS: [amc_latex::Document; 4] = [
 
 #[tauri::command(async)]
 pub fn subject(project: PathBuf) -> Result<Subject> {
-    let settings = amc_latex::Settings::from_project(&open(&project)?).map_err(text)?;
+    let project = open(&project)?;
+    let settings = amc_latex::Settings::from_project(&project).map_err(text)?;
+    let mut kept = Vec::new();
+    for version in project.versions().map_err(text)? {
+        let (first_sheet, last_sheet) = amc_latex::sheet_numbers(&version.project).map_err(text)?;
+        kept.push(KeptSubject {
+            number: version.number,
+            directory: version.project.directory().to_owned(),
+            first_sheet,
+            last_sheet,
+        });
+    }
     let documents = DOCUMENTS.map(|kind| Document {
         kind,
         exists: settings.document(kind).is_some_and(Path::is_file),
@@ -373,6 +442,7 @@ pub fn subject(project: PathBuf) -> Result<Subject> {
         documents: documents.into(),
         sheets: settings.sheets,
         source: settings.source,
+        kept,
     })
 }
 
@@ -384,18 +454,30 @@ pub struct Prepared {
 }
 
 /// Makes the documents, reads the scoring strategy, and sends each line of
-/// LaTeX to the window.
+/// LaTeX to the window. If there is a subject, `previous` must tell what to do
+/// with it.
 #[tauri::command(async)]
 pub fn prepare(
     project: PathBuf,
     allow_commands: bool,
-    erase_captures: bool,
+    previous: Option<Previous>,
     log: Channel<String>,
 ) -> std::result::Result<Prepared, Failure> {
     let opened = open(&project)?;
     let mut settings = amc_latex::Settings::from_project(&opened)?;
     settings.allow_commands = allow_commands;
-    settings.erase_captures = erase_captures;
+    settings.erase_captures = matches!(previous, Some(Previous::Replace));
+    settings.keep_previous = matches!(previous, Some(Previous::Keep));
+    let summary = opened.summary().map_err(text)?;
+    if previous.is_none()
+        && summary.captured_pages + summary.failed_scans == 0
+        && summary.sheets > 0
+    {
+        return Err(Failure {
+            code: Some("previous"),
+            message: "there is already a subject".to_owned(),
+        });
+    }
     let mut send = |line: &str| {
         // The window may be closed.
         let _ = log.send(line.to_owned());

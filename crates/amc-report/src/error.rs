@@ -57,6 +57,17 @@ pub enum Error {
     NoSheets,
     #[error("there are no marks: compute them first")]
     NoMarks,
+    #[error("the marks of subject {0} were computed with other options: compute the marks again")]
+    OtherMarking(u32),
+    #[error(
+        "the students of subject {0} are identified with another column of the list: associate \
+         its sheets again"
+    )]
+    OtherColumn(u32),
+    #[error(
+        "sheet {0} is in several subjects of the project: their marks cannot be brought together"
+    )]
+    SharedSheet(i64),
     #[error("cannot draw random numbers: {0}")]
     Random(String),
     #[error("too few anonymous identifiers are possible with {0:?}")]

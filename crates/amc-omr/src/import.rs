@@ -2,7 +2,7 @@
 //! direction, and forms.
 
 use std::{
-    collections::HashSet,
+    collections::{HashMap, HashSet},
     fs,
     path::{Path, PathBuf},
     process::Command,
@@ -14,9 +14,10 @@ use rayon::prelude::*;
 use serde::Serialize;
 
 use crate::{
-    Error, FormPage, Outcome, Reading, Result, Settings, capture, forms,
+    Error, FormPage, Outcome, Page, Problem, Reading, Result, Settings, capture, forms,
     layout::{Layout, Orientation},
     pdf::{self, PageImage},
+    read::identify_among,
     scan,
     store::Store,
     tiff_file,
@@ -48,17 +49,55 @@ pub struct ImportProblem {
     pub message: String,
 }
 
+/// A subject of the project: the current one, or one that was kept when another
+/// one was made.
+struct Subject<'a> {
+    /// `None` for the current one.
+    kept: Option<u32>,
+    project: &'a Project,
+    store: Store<'a>,
+    settings: Settings,
+}
+
+impl<'a> Subject<'a> {
+    fn new(kept: Option<u32>, project: &'a Project, settings: &Settings) -> Result<Self> {
+        Ok(Self {
+            kept,
+            project,
+            store: Store::open(project)?,
+            settings: settings.clone(),
+        })
+    }
+
+    fn scans_directory(&self) -> PathBuf {
+        self.project.directory().join("scans")
+    }
+}
+
 /// Reads the answers of any files: images, PDF, PostScript, forms.
 ///
 /// Pages are copied to the folder `scans` of the project, one image for each,
 /// then read: the files themselves do not change. Copies that are not used, such
 /// as blank pages between photocopies, are deleted at the end.
+///
+/// The number of a sheet tells its subject: pages of a subject that was kept are
+/// stored with it.
 pub fn import(project: &Project, settings: &Settings, files: &[PathBuf]) -> Result<Import> {
     let files = unique(files);
-    let orientation = Layout::orientation(project)?;
-    let mut store = Store::open(project)?;
-    let photocopied = store.is_photocopied(settings)?;
-
+    let versions = project.versions()?;
+    let mut subjects = vec![Subject::new(None, project, settings)?];
+    let photocopied = subjects[0].store.is_photocopied(settings)?;
+    subjects[0].settings.photocopied = Some(photocopied);
+    for version in &versions {
+        let mut subject = Subject::new(Some(version.number), &version.project, settings)?;
+        let known = match subject.store.is_photocopied(settings) {
+            Err(Error::PhotocopyUnknown) => photocopied,
+            known => known?,
+        };
+        subject.settings.photocopied = Some(known);
+        subjects.push(subject);
+    }
+    let shared = shared_pages(&subjects)?;
     let mut imported = Vec::new();
     let mut remaining = Vec::new();
     // Forms are stored one after the other, so that copies are numbered in the
@@ -70,27 +109,43 @@ pub fn import(project: &Project, settings: &Settings, files: &[PathBuf]) -> Resu
             scans: Vec::new(),
             problems: Vec::new(),
         };
+        let mut problem = |message| {
+            result.problems.push(ImportProblem {
+                page: None,
+                message,
+            });
+        };
         match Source::open(&result.file, settings) {
             Ok(source) => {
                 if let Source::Pdf(pdf) = &source {
-                    result.form = forms::read(pdf, project, &mut store, photocopied)?;
+                    let sheets = forms::sheets(pdf);
+                    if let Some(page) = shared.iter().find(|page| sheets.contains(&page.student)) {
+                        problem(Problem::SeveralSubjects { page: *page }.to_string());
+                    } else {
+                        for subject in &mut subjects {
+                            let photocopied = subject.settings.photocopied == Some(true);
+                            let store = &mut subject.store;
+                            let pages = forms::read(pdf, subject.project, store, photocopied)?;
+                            result.form.extend(pages.into_iter().map(|page| FormPage {
+                                kept_subject: subject.kept,
+                                ..page
+                            }));
+                        }
+                    }
                 }
-                if result.form.is_empty() {
+                if result.form.is_empty() && result.problems.is_empty() {
                     // The content is read again later: it may be large.
                     remaining.push(index);
                 }
             }
-            Err(message) => result.problems.push(ImportProblem {
-                page: None,
-                message,
-            }),
+            Err(message) => problem(message),
         }
         imported.push(result);
     }
 
     let copier = Copier {
-        directory: project.directory().join("scans"),
-        orientation,
+        directory: subjects[0].scans_directory(),
+        orientation: orientation(&subjects)?,
         settings,
     };
     if !remaining.is_empty() {
@@ -115,11 +170,9 @@ pub fn import(project: &Project, settings: &Settings, files: &[PathBuf]) -> Resu
             }
         }
     }
-    let scans: Vec<_> = imported.iter().flat_map(|f| f.scans.clone()).collect();
     let readings = match failure {
         Some(error) => Err(error),
-        None if scans.is_empty() => Ok(Vec::new()),
-        None => capture(project, settings, &scans),
+        None => read_all(&mut subjects, &shared, &mut imported),
     };
     // Pages that were read are kept, even if a later scan replaces them.
     let read: HashSet<&Path> = readings
@@ -128,8 +181,12 @@ pub fn import(project: &Project, settings: &Settings, files: &[PathBuf]) -> Resu
         .filter(|reading| matches!(reading.outcome, Outcome::Read(_)))
         .map(|reading| reading.scan.as_path())
         .collect();
-    for scan in &scans {
-        if !read.contains(scan.as_path()) && !store.uses(scan)? {
+    for scan in imported.iter().flat_map(|file| &file.scans) {
+        let mut used = read.contains(scan.as_path());
+        for subject in &subjects {
+            used = used || subject.store.uses(scan)?;
+        }
+        if !used {
             fs::remove_file(scan).map_err(write_error(scan))?;
         }
     }
@@ -137,6 +194,110 @@ pub fn import(project: &Project, settings: &Settings, files: &[PathBuf]) -> Resu
         files: imported,
         readings: readings?,
     })
+}
+
+/// Pages that have the same code in several subjects. This only happens if a
+/// subject was made by AMC, which always starts with the same number.
+fn shared_pages(subjects: &[Subject]) -> Result<HashSet<Page>> {
+    let mut shared = HashSet::new();
+    if subjects.len() > 1 {
+        let mut seen = HashSet::new();
+        for subject in subjects {
+            let codes = Layout::codes(subject.project)?;
+            let again = codes.iter().filter(|code| !seen.insert(**code));
+            shared.extend(again.map(|(page, _)| *page));
+        }
+    }
+    Ok(shared)
+}
+
+/// Direction of the pages, if it is the same in all the subjects.
+fn orientation(subjects: &[Subject]) -> Result<Option<Orientation>> {
+    let mut orientations = subjects.iter().map(|s| Layout::orientation(s.project));
+    let first = orientations.next().transpose()?.flatten();
+    for other in orientations {
+        if other? != first {
+            return Ok(None);
+        }
+    }
+    Ok(first)
+}
+
+/// Reads each scan with its subject.
+fn read_all(
+    subjects: &mut [Subject],
+    shared: &HashSet<Page>,
+    imported: &mut [ImportedFile],
+) -> Result<Vec<Reading>> {
+    let scans: Vec<_> = imported.iter().flat_map(|f| f.scans.clone()).collect();
+    if scans.is_empty() {
+        return Ok(Vec::new());
+    }
+    if subjects.len() == 1 {
+        return capture(subjects[0].project, &subjects[0].settings, &scans);
+    }
+    let layouts = subjects.iter().map(|subject| Layout::open(subject.project));
+    let layouts = layouts.collect::<Result<Vec<_>>>()?;
+    let settings = subjects[0].settings.clone();
+    let pages = scans
+        .par_iter()
+        .map(|scan| identify_among(scan, &layouts, &settings))
+        .collect::<Result<Vec<_>>>()?;
+
+    let mut sorted = vec![Vec::new(); subjects.len()];
+    let mut readings: HashMap<PathBuf, Reading> = HashMap::new();
+    let files = imported.iter_mut().flat_map(|file| &mut file.scans);
+    for (scan, pages) in files.zip(&pages) {
+        let found: Vec<_> = (0..)
+            .zip(pages)
+            .filter(|(_, page)| page.is_some())
+            .collect();
+        let several = found.iter().find_map(|(_, page)| {
+            let page = page.filter(|page| found.len() > 1 || shared.contains(page))?;
+            Some(Problem::SeveralSubjects { page })
+        });
+        if let Some(problem) = several {
+            subjects[0].store.write(|writer| {
+                writer.failed(scan)?;
+                writer.changed()
+            })?;
+            let reading = Reading {
+                scan: scan.clone(),
+                kept_subject: None,
+                outcome: Outcome::Failed(problem),
+            };
+            readings.insert(scan.clone(), reading);
+            continue;
+        }
+        // The current subject tells why a page is not recognized.
+        let index = found.first().map_or(0, |(index, _)| *index);
+        if index > 0 {
+            *scan = move_scan(scan, &subjects[index].scans_directory())?;
+        }
+        sorted[index].push(scan.clone());
+    }
+    for (subject, scans) in subjects.iter().zip(sorted) {
+        if !scans.is_empty() {
+            for reading in capture(subject.project, &subject.settings, &scans)? {
+                let reading = Reading {
+                    kept_subject: subject.kept,
+                    ..reading
+                };
+                readings.insert(reading.scan.clone(), reading);
+            }
+        }
+    }
+    let scans = imported.iter().flat_map(|file| &file.scans);
+    Ok(scans.filter_map(|scan| readings.remove(scan)).collect())
+}
+
+fn move_scan(scan: &Path, directory: &Path) -> Result<PathBuf> {
+    fs::create_dir_all(directory).map_err(write_error(directory))?;
+    let name = scan.file_name().unwrap_or_default().to_string_lossy();
+    let path = reserve(directory, &name)?;
+    // Both are in the folder of the project.
+    fs::rename(scan, &path).map_err(write_error(&path))?;
+    Ok(path)
 }
 
 /// Files without those that are given again.
@@ -271,7 +432,7 @@ impl Copier<'_> {
     fn copy_image(&self, name: &str, file: Vec<u8>) -> std::result::Result<PathBuf, Failure> {
         let (width, height) = scan::size(&file).map_err(Failure::Read)?;
         if !self.must_turn(width, height) {
-            let path = self.reserve(name)?;
+            let path = reserve(&self.directory, name).map_err(Failure::Write)?;
             return match fs::write(&path, file) {
                 Ok(()) => Ok(path),
                 Err(error) => Err(abandon(&path, error.into())),
@@ -303,31 +464,31 @@ impl Copier<'_> {
         image: &DynamicImage,
         format: ImageFormat,
     ) -> std::result::Result<PathBuf, Failure> {
-        let path = self.reserve(name)?;
+        let path = reserve(&self.directory, name).map_err(Failure::Write)?;
         match scan::write(image, format, &path) {
             Ok(()) => Ok(path),
             Err(error) => Err(abandon(&path, error)),
         }
     }
+}
 
-    /// Creates an empty file, whose name is not used by previous scans.
-    fn reserve(&self, name: &str) -> std::result::Result<PathBuf, Failure> {
-        let (stem, extension) = match name.rsplit_once('.') {
-            Some((stem, extension)) => (stem, format!(".{extension}")),
-            None => (name, String::new()),
-        };
-        let mut path = self.directory.join(name);
-        for i in 1.. {
-            match fs::File::create_new(&path) {
-                Ok(_) => break,
-                Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
-                    path = self.directory.join(format!("{stem}_{i:04}{extension}"));
-                }
-                Err(error) => return Err(Failure::Write(write_error(&path)(error))),
+/// Creates an empty file, whose name is not used by previous scans.
+fn reserve(directory: &Path, name: &str) -> Result<PathBuf> {
+    let (stem, extension) = match name.rsplit_once('.') {
+        Some((stem, extension)) => (stem, format!(".{extension}")),
+        None => (name, String::new()),
+    };
+    let mut path = directory.join(name);
+    for i in 1.. {
+        match fs::File::create_new(&path) {
+            Ok(_) => break,
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
+                path = directory.join(format!("{stem}_{i:04}{extension}"));
             }
+            Err(error) => return Err(write_error(&path)(error)),
         }
-        Ok(path)
     }
+    Ok(path)
 }
 
 /// Deletes an incomplete file.

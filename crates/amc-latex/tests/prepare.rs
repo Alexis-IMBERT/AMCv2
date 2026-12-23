@@ -449,3 +449,203 @@ fn changes_a_copy_of_the_source() {
     let copy = fs::read_to_string(Path::new(&exam.path("DOC-filtered.tex"))).unwrap();
     assert_eq!(copy.matches("references=amc-compiled").count(), 1);
 }
+
+/// Adds what a scan of the first sheet stores.
+fn capture(project: &Project, sheet: i64) {
+    let path = project.database_path(Module::Capture);
+    let db = rusqlite::Connection::open(path).unwrap();
+    let sql =
+        "INSERT INTO capture_page (src,student,page,copy) VALUES ('%PROJET/scans/1.png',?,1,0)";
+    db.execute(sql, [sheet]).unwrap();
+    fs::create_dir_all(project.directory().join("scans")).unwrap();
+    fs::write(project.directory().join("scans/1.png"), "scan").unwrap();
+}
+
+fn sheets(project: &Project) -> (i64, i64) {
+    let db = project.current(Module::Layout).unwrap();
+    let sql = "SELECT MIN(student),MAX(student) FROM layout_page";
+    db.query_row(sql, [], |row| Ok((row.get(0)?, row.get(1)?)))
+        .unwrap()
+}
+
+#[test]
+fn keeps_the_subjects_that_were_handed_out() {
+    let exam = Exam::new("reads=part.tex");
+    fs::write(exam.path("part.tex"), "first").unwrap();
+    fs::write(exam.path("other.txt"), "other").unwrap();
+    exam.options("<listeetudiants>%PROJETS/list &amp; co.csv</listeetudiants>");
+    let mut settings = exam.settings();
+    settings.keep_previous = true;
+    // There is nothing to keep yet.
+    assert_eq!(exam.prepare(&settings).unwrap().previous, None);
+    let first = rows(&exam.project(), "layout_box");
+    let source = fs::read_to_string(exam.path("exam.tex")).unwrap();
+    capture(&exam.project(), 1);
+
+    // The source changes before the next subject is made.
+    exam.source("reads=part.tex\nnew=1");
+    fs::write(exam.path("part.tex"), "second").unwrap();
+    let previous = exam.prepare(&settings).unwrap().previous.unwrap();
+    assert_eq!(previous.directory, exam.path("versions").join("1"));
+    assert!(previous.has_source);
+    let read = |name| fs::read_to_string(previous.directory.join(name)).unwrap();
+    assert_eq!(read("exam.tex"), source);
+    assert_eq!(read("part.tex"), "first");
+    assert_eq!(read("other.txt"), "other");
+    assert_eq!(read("scans/1.png"), "scan");
+    assert!(!previous.directory.join("versions").exists());
+
+    let versions = exam.project().versions().unwrap();
+    let [version] = &versions[..] else {
+        panic!("{versions:?}")
+    };
+    assert_eq!(rows(&version.project, "layout_box"), first);
+    assert_eq!(rows(&version.project, "capture_page").len(), 1);
+    assert_eq!(rows(&exam.project(), "capture_page").len(), 0);
+    let list = version.project.options().text("listeetudiants").unwrap();
+    let list = version.project.shortcuts().resolve(list);
+    let parent = exam.directory.path().parent().unwrap();
+    assert_eq!(list, parent.join("list & co.csv"));
+
+    // Each number is used only once, even after a subject that is not kept.
+    assert_eq!(sheets(&version.project), (1, 2));
+    assert_eq!(sheets(&exam.project()), (3, 4));
+    settings.keep_previous = false;
+    assert_eq!(exam.prepare(&settings).unwrap().previous, None);
+    assert_eq!(sheets(&exam.project()), (3, 4));
+    settings.keep_previous = true;
+    exam.prepare(&settings).unwrap();
+    assert_eq!(sheets(&exam.project()), (5, 6));
+    let versions = exam.project().versions().unwrap();
+    let numbers: Vec<_> = versions.iter().map(|version| version.number).collect();
+    assert_eq!(numbers, [1, 2]);
+
+    // The strategies are read for the same sheets.
+    update_strategy(&exam.project(), &settings, &mut |_| {}).unwrap();
+    let last = exam.runs().pop().unwrap();
+    assert!(last.contains("AMCid@etudstart\\endcsname=5\\"), "{last}");
+    let marked = rows(&exam.project(), "scoring_question");
+    assert!(marked.iter().all(|row| row[0].as_i64() >= Some(5)));
+
+    // After an error, the subject is still the current one.
+    settings.package_options = "x".into();
+    exam.source("error=SujetExterne");
+    exam.prepare(&settings).unwrap_err();
+    assert_eq!(exam.project().versions().unwrap().len(), 2);
+    assert_eq!(sheets(&exam.project()), (5, 6));
+}
+
+#[test]
+fn does_not_keep_a_source_that_may_be_another_one() {
+    let exam = Exam::new("");
+    let mut settings = exam.settings();
+    settings.keep_previous = true;
+    exam.prepare(&settings).unwrap();
+    // As if AMC had made another subject since.
+    let positions = exam.path("DOC-calage.xy");
+    let content = fs::read_to_string(&positions).unwrap();
+    fs::write(&positions, content + "\n").unwrap();
+    let date = |name: &str, seconds| {
+        let file = fs::File::options().write(true).open(exam.path(name));
+        let date = std::time::UNIX_EPOCH + std::time::Duration::from_secs(seconds);
+        file.unwrap().set_modified(date).unwrap();
+    };
+    date("DOC-calage.xy", 1_000);
+    date("exam.tex", 2_000);
+    let previous = exam.prepare(&settings).unwrap().previous.unwrap();
+    assert!(!previous.has_source);
+    assert!(!previous.directory.join("exam.tex").exists());
+
+    fs::write(&positions, "changed").unwrap();
+    date("DOC-calage.xy", 3_000);
+    let previous = exam.prepare(&settings).unwrap().previous.unwrap();
+    assert!(previous.has_source);
+}
+
+#[test]
+fn keeps_a_subject_once_after_an_interruption() {
+    let exam = Exam::new("");
+    let mut settings = exam.settings();
+    settings.keep_previous = true;
+    exam.prepare(&settings).unwrap();
+    let pdf = exam.path("cr/corrections/pdf");
+    fs::create_dir_all(&pdf).unwrap();
+    fs::write(pdf.join("1.pdf"), "sheet").unwrap();
+    exam.prepare(&settings).unwrap();
+    // The annotated sheets go with their subject.
+    assert!(!pdf.join("1.pdf").exists());
+    let kept = exam.path("versions/1");
+    assert!(kept.join("cr/corrections/pdf/1.pdf").is_file());
+
+    // As if the program had been stopped before the subject was replaced.
+    make_again(&exam, &Project::open(&kept).unwrap());
+    assert_eq!(sheets(&exam.project()), (1, 2));
+    capture(&exam.project(), 1);
+    let previous = exam.prepare(&settings).unwrap().previous.unwrap();
+    assert_eq!(previous.directory, kept);
+    let version = Project::open(&kept).unwrap();
+    assert_eq!(rows(&version, "capture_page").len(), 1);
+    assert_eq!(sheets(&exam.project()), (3, 4));
+
+    // A folder that is not a project is left alone.
+    fs::create_dir(exam.path("versions/2")).unwrap();
+    let previous = exam.prepare(&settings).unwrap().previous.unwrap();
+    assert_eq!(previous.directory, exam.path("versions").join("3"));
+}
+
+/// Copies the databases of a subject that was kept to the project, as if AMC had
+/// made the same subject again.
+fn make_again(exam: &Exam, kept: &Project) {
+    for entry in fs::read_dir(kept.directory()).unwrap() {
+        let entry = entry.unwrap();
+        if entry.path().is_file() {
+            fs::copy(entry.path(), exam.path("").join(entry.file_name())).unwrap();
+        }
+    }
+    for module in Module::ALL {
+        let copy = exam.project().database_path(module);
+        fs::remove_file(&copy).unwrap();
+        kept.copy_database(module, &copy).unwrap();
+    }
+}
+
+#[test]
+fn never_replaces_the_scans_of_a_subject_that_was_kept() {
+    let exam = Exam::new("");
+    let mut settings = exam.settings();
+    settings.keep_previous = true;
+    exam.prepare(&settings).unwrap();
+    capture(&exam.project(), 1);
+    let previous = exam.prepare(&settings).unwrap().previous.unwrap();
+    let kept = Project::open(&previous.directory).unwrap();
+    make_again(&exam, &kept);
+    let clear = || {
+        let path = exam.project().database_path(Module::Capture);
+        let db = rusqlite::Connection::open(path).unwrap();
+        db.execute("DELETE FROM capture_page", []).unwrap();
+    };
+    clear();
+
+    // An error leaves the subject that was kept.
+    let source = fs::read_to_string(exam.path("exam.tex")).unwrap();
+    let options = settings.clone();
+    exam.source("error=SujetExterne");
+    exam.prepare(&settings).unwrap_err();
+    fs::write(exam.path("exam.tex"), source).unwrap();
+    assert_eq!(rows(&kept, "capture_page").len(), 1);
+
+    // The new one is empty: the former one is enough.
+    let previous = exam.prepare(&options).unwrap().previous.unwrap();
+    assert_eq!(previous.directory, kept.directory());
+    assert_eq!(rows(&kept, "capture_page").len(), 1);
+    assert_eq!(sheets(&exam.project()), (3, 4));
+
+    // Both have scans: nothing tells which ones are the right ones.
+    make_again(&exam, &kept);
+    clear();
+    capture(&exam.project(), 2);
+    let error = exam.prepare(&options).unwrap_err();
+    assert!(matches!(error, Error::SameSubject(_)), "{error}");
+    assert_eq!(rows(&kept, "capture_page").len(), 1);
+    assert_eq!(rows(&exam.project(), "capture_page").len(), 1);
+}

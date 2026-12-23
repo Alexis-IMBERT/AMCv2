@@ -69,6 +69,24 @@ pub(crate) fn identify(
     Ok(located.map(|located| located.page))
 }
 
+/// Recognizes the page on a scan in each of several subjects.
+pub(crate) fn identify_among(
+    path: &Path,
+    layouts: &[Layout],
+    settings: &Settings,
+) -> Result<Vec<Option<Page>>> {
+    let Ok(scan) = open(path) else {
+        return Ok(vec![None; layouts.len()]);
+    };
+    let ink = scan::ink(&scan, settings);
+    let page = |layout: &Layout| {
+        let marks = find_marks(&ink, &layout.reference, settings);
+        let located = locate(&ink, &marks, layout, settings)?;
+        Ok(located.ok().map(|located| located.page))
+    };
+    layouts.iter().map(page).collect()
+}
+
 /// Reads a scan. The file is turned if it is upside down, because the stored
 /// positions are those of a page in the right direction.
 pub(crate) fn read(

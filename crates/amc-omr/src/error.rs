@@ -69,6 +69,11 @@ pub enum Problem {
     },
     #[error("page {page:?}, with check digit {check}, is not in the subject")]
     UnknownPage { page: Page, check: i64 },
+    #[error(
+        "sheet {} is in several subjects of the project: make the new subject again, and keep \
+         the previous one, to give other numbers to its sheets", .page.student
+    )]
+    SeveralSubjects { page: Page },
     #[error("this page was already read for the same copy")]
     Duplicate,
 }

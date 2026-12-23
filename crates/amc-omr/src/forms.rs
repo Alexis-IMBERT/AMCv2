@@ -1,6 +1,6 @@
 //! Answers of PDF forms, filled in on a computer.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use amc_project::{Module, Project};
 use hayro::hayro_syntax::{
@@ -24,6 +24,10 @@ pub struct FormPage {
     pub copy: i64,
     /// Whether this page had already been read. The form replaces it.
     pub replaced: bool,
+    /// Number of the subject of this page, if it is not the current one but one
+    /// that was kept.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub kept_subject: Option<u32>,
 }
 
 /// Field of a form made by AMC.
@@ -83,6 +87,7 @@ pub(crate) fn read(
                         page,
                         copy,
                         replaced,
+                        kept_subject: None,
                     })
                 }
             };
@@ -103,6 +108,14 @@ fn write(writer: &Writer, form: &FormPage, field: &Field) -> Result<()> {
         } => writer.form_box(form.page, form.copy, (*question, *answer), *ticked),
         Field::Name { value, .. } => writer.form_name(form.page, form.copy, value),
     }
+}
+
+/// Sheets that have a field in a form.
+pub(crate) fn sheets(pdf: &Pdf) -> BTreeSet<i64> {
+    let sheets = fields(pdf).into_iter().map(|field| match field {
+        Field::Box { student, .. } | Field::Name { student, .. } => student,
+    });
+    sheets.collect()
 }
 
 /// Page of a field, if it is in the subject.

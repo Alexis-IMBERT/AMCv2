@@ -1,4 +1,7 @@
-use std::path::{Path, PathBuf};
+use std::{
+    ops::Deref,
+    path::{Path, PathBuf},
+};
 
 use rusqlite::Connection;
 use serde::Serialize;
@@ -18,6 +21,44 @@ pub struct Project {
     directory: PathBuf,
     options: Options,
     shortcuts: Shortcuts,
+    /// Folder of the databases, if it is not the one of the options.
+    data: Option<PathBuf>,
+}
+
+/// A subject that was replaced by another one, kept to mark its sheets.
+#[derive(Debug)]
+pub struct Version {
+    pub number: u32,
+    /// A complete project, with the databases and the scans of this subject.
+    pub project: Project,
+}
+
+/// A subject of a project, with its sheets.
+#[derive(Debug)]
+pub enum Subject<'a> {
+    Current(&'a Project),
+    Kept(Version),
+}
+
+impl Subject<'_> {
+    /// Number of the subject, if another one replaced it.
+    pub fn number(&self) -> Option<u32> {
+        match self {
+            Self::Current(_) => None,
+            Self::Kept(version) => Some(version.number),
+        }
+    }
+}
+
+impl Deref for Subject<'_> {
+    type Target = Project;
+
+    fn deref(&self) -> &Project {
+        match self {
+            Self::Current(project) => project,
+            Self::Kept(version) => &version.project,
+        }
+    }
 }
 
 /// State of one database of the project.
@@ -58,6 +99,7 @@ impl Project {
             options: Options::read(&options_file)?,
             shortcuts: Shortcuts::new(&directory),
             directory,
+            data: None,
         })
     }
 
@@ -65,6 +107,17 @@ impl Project {
     pub fn with_preferences(mut self, preferences: Preferences) -> Self {
         self.options.set_preferences(preferences.options());
         self
+    }
+
+    /// The same project, with databases that are elsewhere and contain all its
+    /// subjects.
+    pub fn with_data_directory(&self, data: &Path) -> Self {
+        Self {
+            directory: self.directory.clone(),
+            options: self.options.clone(),
+            shortcuts: self.shortcuts.clone(),
+            data: Some(data.to_owned()),
+        }
     }
 
     pub fn directory(&self) -> &Path {
@@ -120,6 +173,9 @@ impl Project {
 
     /// Folder of the databases.
     pub fn data_directory(&self) -> PathBuf {
+        if let Some(data) = &self.data {
+            return data.clone();
+        }
         let data = self.options.text("data").filter(|data| !data.is_empty());
         self.shortcuts.resolve(data.unwrap_or("data"))
     }
@@ -132,6 +188,94 @@ impl Project {
 
     pub fn database_path(&self, module: Module) -> PathBuf {
         self.data_directory().join(format!("{module}.sqlite"))
+    }
+
+    /// Folder of the subjects that were replaced. AMC does not use it.
+    pub fn versions_directory(&self) -> PathBuf {
+        self.directory.join("versions")
+    }
+
+    /// The subjects that were replaced, from the first one.
+    pub fn versions(&self) -> Result<Vec<Version>> {
+        if self.data.is_some() {
+            return Ok(Vec::new());
+        }
+        let directory = self.versions_directory();
+        let entries = match std::fs::read_dir(&directory) {
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+            entries => entries.map_err(Error::io(&directory))?,
+        };
+        let mut versions = Vec::new();
+        for entry in entries {
+            let entry = entry.map_err(Error::io(&directory))?;
+            let Some(number) = entry.file_name().to_str().and_then(|n| n.parse().ok()) else {
+                continue;
+            };
+            let mut project = match Self::open(&entry.path()) {
+                // Somebody else made this folder.
+                Err(Error::NotAProject(_)) => continue,
+                project => project?,
+            };
+            project.options.share_preferences(&self.options);
+            versions.push(Version { number, project });
+        }
+        versions.sort_by_key(|version| version.number);
+        Ok(versions)
+    }
+
+    /// The subject that has a sheet: the current one, unless only one that was
+    /// kept has it.
+    pub fn subject_of(&self, sheet: i64) -> Result<Subject<'_>> {
+        let versions = self.versions()?;
+        if !versions.is_empty() && !self.has_sheet(sheet)? {
+            for version in versions {
+                if version.project.has_sheet(sheet)? {
+                    return Ok(Subject::Kept(version));
+                }
+            }
+        }
+        Ok(Subject::Current(self))
+    }
+
+    /// All the subjects, from the first one to the current one.
+    pub fn subjects(&self) -> Result<Vec<Subject<'_>>> {
+        let kept = self.versions()?.into_iter().map(Subject::Kept);
+        Ok(kept.chain([Subject::Current(self)]).collect())
+    }
+
+    /// The subjects with captured pages, from the first one, or the current one
+    /// if there is none.
+    pub fn captured_subjects(&self) -> Result<Vec<Subject<'_>>> {
+        let mut captured = Vec::new();
+        for subject in self.subjects()? {
+            if subject.has_captures()? {
+                captured.push(subject);
+            }
+        }
+        if captured.is_empty() {
+            captured.push(Subject::Current(self));
+        }
+        Ok(captured)
+    }
+
+    fn has_captures(&self) -> Result<bool> {
+        let sql = "SELECT EXISTS (SELECT 1 FROM capture_page)";
+        match self.current(Module::Capture) {
+            Err(Error::Missing(_)) => Ok(false),
+            db => db?
+                .query_row(sql, [], |row| row.get(0))
+                .map_err(Error::sql(Module::Capture)),
+        }
+    }
+
+    fn has_sheet(&self, sheet: i64) -> Result<bool> {
+        let sql = "SELECT EXISTS (SELECT 1 FROM layout_page WHERE student=?)";
+        match self.current(Module::Layout) {
+            Err(Error::Missing(_)) => Ok(false),
+            db => db?
+                .query_row(sql, [sheet], |row| row.get(0))
+                .map_err(Error::sql(Module::Layout)),
+        }
     }
 
     /// Opens a database in read-only mode, whatever its version.
@@ -273,6 +417,15 @@ impl Project {
             }
         }
         Ok(copies)
+    }
+
+    /// Copies a database to a new file. Unlike a copy of the file, this is right
+    /// even if AMC is writing.
+    pub fn copy_database(&self, module: Module, to: &Path) -> Result<()> {
+        self.database(module)?
+            .execute("VACUUM INTO ?", [to.to_string_lossy()])
+            .map_err(Error::sql(module))?;
+        Ok(())
     }
 
     /// Upgrades the databases written by an older AMC, as AMC itself does.

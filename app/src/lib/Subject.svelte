@@ -4,7 +4,11 @@
   import { t } from "./i18n.svelte";
   import { isBusy, preparation } from "./work.svelte";
 
-  let { project }: { project: string } = $props();
+  let {
+    project,
+    isKept,
+    openProject,
+  }: { project: string; isKept: boolean; openProject: (path: string) => void } = $props();
 
   const work = untrack(() => preparation(project));
   let openError = $state("");
@@ -44,16 +48,25 @@
         </li>
       {/each}
     </ul>
-    <button class="primary" disabled={isBusy(project) || work.question !== null}
-      onclick={() => work.start()}
-    >
-      {work.busy ? t("preparing") : t("prepare")}
-    </button>
+    {#if isKept}
+      <p class="muted">{t("kept-subject-hint")}</p>
+    {:else}
+      <button class="primary" disabled={isBusy(project) || work.question !== null}
+        onclick={() => work.start()}
+      >
+        {work.busy ? t("preparing") : t("prepare")}
+      </button>
+    {/if}
   {/if}
   {#if work.question}
     <div class="notice" role="alertdialog" aria-label={t("prepare")}>
       <p>{t(`${work.question}-question`)}</p>
-      <button onclick={() => work.accept()}>{t(`${work.question}-yes`)}</button>
+      {#if work.question === "commands"}
+        <button onclick={() => work.allowCommands()}>{t("commands-yes")}</button>
+      {:else}
+        <button onclick={() => work.replaceSubject("keep")}>{t("keep-subject")}</button>
+        <button onclick={() => work.replaceSubject("replace")}>{t(`${work.question}-yes`)}</button>
+      {/if}
       <button onclick={() => (work.question = null)}>{t("cancel")}</button>
     </div>
   {/if}
@@ -64,6 +77,26 @@
   {#each [work.error, openError].filter(Boolean) as error (error)}
     <p class="error" role="alert">{error}</p>
   {/each}
+  {#if work.subject && work.subject.kept.length > 0}
+    <h2>{t("kept-subjects")}</h2>
+    <ul>
+      {#each work.subject.kept as kept (kept.number)}
+        <li class="row">
+          <span>
+            {t("kept-subject", {
+              number: kept.number,
+              first: kept.first_sheet,
+              last: kept.last_sheet,
+            })}
+          </span>
+          <button
+            aria-label={`${t("open")} : ${t("subject-number", { number: kept.number })}`}
+            onclick={() => openProject(kept.directory)}>{t("open")}</button
+          >
+        </li>
+      {/each}
+    </ul>
+  {/if}
   {#if work.log.length > 0}
     <details>
       <summary>{t("log")}</summary>

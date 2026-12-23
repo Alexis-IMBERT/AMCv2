@@ -296,3 +296,55 @@ fn marks_nothing_without_a_strategy() {
     assert!(matches!(error, Error::NoStrategy), "{error}");
     assert_eq!(marks(&project), before);
 }
+
+#[test]
+fn marks_the_sheets_of_all_the_subjects() {
+    let (_directory, project) = small_project("b=2", true);
+    let (kept, _) = small_project("b=1", true);
+    let version = project.versions_directory().join("1");
+    fs::create_dir_all(&version).unwrap();
+    fs::rename(kept.path().join("data"), version.join("data")).unwrap();
+    // The options of the project count, not these.
+    fs::write(
+        version.join("options.xml"),
+        "<project><note_max>5</note_max></project>",
+    )
+    .unwrap();
+    let kept = Project::open(&version).unwrap();
+    let db = |module| Connection::open(kept.database_path(module)).unwrap();
+    for table in ["scoring_question", "scoring_answer"] {
+        db(Module::Scoring)
+            .execute(&format!("UPDATE {table} SET student=11"), [])
+            .unwrap();
+    }
+    for table in ["capture_page", "capture_zone"] {
+        db(Module::Capture)
+            .execute(&format!("UPDATE {table} SET student=11"), [])
+            .unwrap();
+    }
+
+    let settings = Settings {
+        maximum: 0.0,
+        ..Settings::default()
+    };
+    assert_eq!(mark(&project, &settings).unwrap().sheets, 2);
+    let marks = || -> Vec<_> {
+        let marks = amc_scoring::marks(&project).unwrap().into_iter();
+        marks.map(|mark| (mark.student, mark.mark)).collect()
+    };
+    assert_eq!(marks(), [(11, 1.0), (1, 2.0)]);
+    assert!(!amc_scoring::is_outdated(&project, &settings).unwrap());
+    db(Module::Capture)
+        .execute("UPDATE capture_zone SET manual=1-id_b%2", [])
+        .unwrap();
+    assert!(amc_scoring::is_outdated(&project, &settings).unwrap());
+
+    db(Module::Scoring)
+        .execute("UPDATE scoring_question SET strategy='formula=N x 2'", [])
+        .unwrap();
+    let error = mark(&project, &settings).unwrap_err();
+    assert!(
+        matches!(error, Error::KeptSubject { number: 1, .. }),
+        "{error}"
+    );
+}

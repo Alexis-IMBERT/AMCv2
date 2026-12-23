@@ -10,7 +10,11 @@
   import StudentsView from "./Students.svelte";
   import SubjectView from "./Subject.svelte";
 
-  let { project, close }: { project: string; close: () => void } = $props();
+  let {
+    project,
+    close,
+    openProject,
+  }: { project: string; close: () => void; openProject: (path: string) => void } = $props();
 
   const tabs = ["overview", "subject", "pages", "marks", "students", "results"] as const;
   let tab = $state<(typeof tabs)[number]>("overview");
@@ -21,7 +25,7 @@
     error = "";
     try {
       overview = await core.overview(project);
-      remember(project);
+      if (!overview.kept) remember(project);
     } catch (reason) {
       error = String(reason);
     }
@@ -35,7 +39,10 @@
 
 <div class="project">
   <header>
-    <h1 title={project}>{overview?.name ?? project}</h1>
+    <h1 title={project}>
+      {overview?.name ?? project}
+      {#if overview?.kept}<small>{t("subject-number", { number: overview.kept })}</small>{/if}
+    </h1>
     {#if overview && !overview.outdated}
       <nav>
         {#each tabs as name (name)}
@@ -45,7 +52,7 @@
         {/each}
       </nav>
     {/if}
-    <button onclick={close}>{t("close-project")}</button>
+    <button onclick={close}>{t(overview?.kept ? "back-to-project" : "close-project")}</button>
   </header>
   <main>
     {#if error}
@@ -58,7 +65,7 @@
     {:else if tab === "overview"}
       <OverviewView {project} {overview} reload={load} />
     {:else if tab === "subject"}
-      <SubjectView {project} />
+      <SubjectView {project} isKept={overview.kept !== null} {openProject} />
     {:else if tab === "pages"}
       <PagesView {project} />
     {:else if tab === "marks"}

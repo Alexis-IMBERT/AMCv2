@@ -5,7 +5,8 @@ use std::{
 };
 
 use image::{
-    DynamicImage, GrayImage, ImageDecoder, ImageFormat, ImageReader, RgbImage,
+    DynamicImage, GrayImage, ImageDecoder, ImageError, ImageFormat, ImageReader, RgbImage,
+    error::{LimitError, LimitErrorKind},
     metadata::Orientation,
 };
 use tiff::encoder::{Compression, DeflateLevel, TiffEncoder, colortype};
@@ -47,10 +48,19 @@ pub(crate) fn size(file: &[u8]) -> std::result::Result<(u32, u32), String> {
     }
 }
 
+/// Largest width or height of an image. A page of a few pixels by millions would
+/// take a very long time to read.
+pub(crate) const MAX_SIDE: u32 = 1 << 16;
+
 fn decode_usual(file: &[u8]) -> image::ImageResult<DynamicImage> {
     let mut decoder = ImageReader::new(Cursor::new(file))
         .with_guessed_format()?
         .into_decoder()?;
+    let (width, height) = decoder.dimensions();
+    if width.max(height) > MAX_SIDE {
+        let error = LimitError::from_kind(LimitErrorKind::DimensionError);
+        return Err(ImageError::Limits(error));
+    }
     let orientation = decoder.orientation()?;
     let mut image = DynamicImage::from_decoder(decoder)?;
     image.apply_orientation(orientation);

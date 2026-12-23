@@ -11,6 +11,8 @@ use fax::{
 use image::{DynamicImage, GrayImage, RgbImage};
 use tiff::decoder::{Decoder, DecodingResult};
 
+use crate::scan::MAX_SIDE;
+
 const SUBFILE_TYPE: u16 = 254;
 const WIDTH: u16 = 256;
 const HEIGHT: u16 = 257;
@@ -188,6 +190,9 @@ fn read_palette(file: &[u8], directory: &Directory) -> Result<DynamicImage, Stri
     let error = |e: tiff::TiffError| e.to_string();
     let mut decoder = Decoder::new(Cursor::new(gray)).map_err(error)?;
     let (width, height) = decoder.dimensions().map_err(error)?;
+    if width.max(height) > MAX_SIDE {
+        return Err("the image is too large".into());
+    }
     let DecodingResult::U8(data) = decoder.read_image().map_err(error)? else {
         return Err("unexpected type of pixels".into());
     };
@@ -225,7 +230,7 @@ fn read_fax(file: &[u8], directory: &Directory, coding: Coding) -> Option<Dynami
 
     let width = directory.number(WIDTH)?;
     let height = directory.number(HEIGHT)?;
-    if u64::from(width) * u64::from(height) > MAX_PIXELS {
+    if u64::from(width) * u64::from(height) > MAX_PIXELS || width.max(height) > MAX_SIDE {
         return None;
     }
     // A white pixel is coded as 0.
@@ -463,6 +468,21 @@ mod tests {
         let mut file = read("g4-lsb.tif");
         let start = Directory::first(&file).unwrap().numbers(STRIP_OFFSETS)[0] as usize;
         file[start..start + 60].fill(0);
+        assert!(decode(&file).unwrap().is_err());
+    }
+
+    /// Such an image has few pixels, but each row takes time.
+    #[test]
+    fn refuses_very_long_images() {
+        let mut file = read("g4-lsb.tif");
+        let start = u32::from_le_bytes(file[4..8].try_into().unwrap()) as usize;
+        let entry = (start + 2..)
+            .step_by(12)
+            .find(|entry| file[*entry..entry + 2] == HEIGHT.to_le_bytes())
+            .unwrap();
+        file[entry + 2..entry + 4].copy_from_slice(&4u16.to_le_bytes());
+        file[entry + 8..entry + 12].copy_from_slice(&(MAX_SIDE + 1).to_le_bytes());
+        assert_eq!(size(&file).unwrap().1, MAX_SIDE + 1);
         assert!(decode(&file).unwrap().is_err());
     }
 }

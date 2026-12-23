@@ -1,4 +1,7 @@
-use std::{collections::BTreeMap, sync::Mutex};
+use std::{
+    collections::{BTreeMap, HashSet},
+    sync::Mutex,
+};
 
 use amc_project::{Module, Project};
 use rusqlite::{Connection, OptionalExtension, Row, params};
@@ -90,6 +93,17 @@ impl Layout {
             .collect::<rusqlite::Result<Vec<_>>>()?;
         let first = pages.first().copied().flatten();
         Ok(first.filter(|first| pages.iter().all(|page| *page == Some(*first))))
+    }
+
+    /// Number and check of all the pages.
+    pub fn codes(project: &Project) -> Result<HashSet<(Page, i64)>> {
+        let db = project.current(Module::Layout)?;
+        let mut statement = db.prepare("SELECT student,page,checksum FROM layout_page")?;
+        let codes = statement.query_map([], |row| {
+            let (student, page) = (row.get(0)?, row.get(1)?);
+            Ok((Page { student, page }, row.get(2)?))
+        })?;
+        Ok(codes.collect::<rusqlite::Result<_>>()?)
     }
 
     pub fn open(project: &Project) -> Result<Self> {

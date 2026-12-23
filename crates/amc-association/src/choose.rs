@@ -3,7 +3,7 @@ use std::collections::BTreeSet;
 use amc_project::Project;
 use serde::Serialize;
 
-use crate::{Code, Error, Result, Settings, Stored, Students, associate};
+use crate::{Code, Error, Result, Settings, Stored, Student, Students, associate};
 
 /// What to do with the students chosen by hand, when the list changes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -33,21 +33,26 @@ pub struct Moved {
 pub fn choose(project: &mut Project, settings: &Settings, choices: Manual) -> Result<()> {
     let students = settings.list.as_ref().map(|_| Students::read(settings));
     let students = students.transpose()?;
-    let stored = Stored::read(project)?;
-    let manual = stored
-        .sheets
-        .values()
-        .filter(|(_, manual)| manual.is_some());
-    let manual = manual.count();
+    // What was chosen by hand in each subject.
+    let mut chosen = Vec::new();
+    for subject in project.subjects()? {
+        let mut stored = Stored::read(&subject)?;
+        stored.sheets.retain(|_, (_, manual)| manual.is_some());
+        if !stored.sheets.is_empty() {
+            chosen.push(stored);
+        }
+    }
+    let manual: usize = chosen.iter().map(|stored| stored.sheets.len()).sum();
     // The column may have been forgotten, but not the choices made with it.
-    let known = stored.key.as_deref().filter(|_| manual > 0);
+    let known = chosen.iter().find_map(|stored| stored.key.as_deref());
     let key = settings.key.as_deref().or(known);
     let wanted = key.unwrap_or_default();
     let in_list = |key: &&str| students.as_ref().is_some_and(|list| list.has_column(key));
     let key = key.filter(in_list).unwrap_or_default();
     if manual > 0 && choices != Manual::Erase {
         // What was chosen by hand would be searched in the wrong column.
-        if let Some(stored) = stored.key.as_ref().filter(|stored| *stored != key) {
+        let mut stored = chosen.iter().filter_map(|stored| stored.key.as_ref());
+        if let Some(stored) = stored.find(|stored| *stored != key) {
             return Err(Error::OtherKey {
                 stored: stored.clone(),
                 wanted: wanted.to_owned(),
@@ -58,7 +63,7 @@ pub fn choose(project: &mut Project, settings: &Settings, choices: Manual) -> Re
             let moved = moved(
                 &Settings::from_project(project),
                 settings,
-                &stored,
+                &chosen,
                 key,
                 students,
             );
@@ -78,18 +83,27 @@ pub fn choose(project: &mut Project, settings: &Settings, choices: Manual) -> Re
             if settings.several_sheets { "1" } else { "" },
         ),
     ];
-    if manual > 0 && choices == Manual::Erase {
-        associate::erase_manual(project, |project| Ok(project.set_options(&options)?))
-    } else {
-        Ok(project.set_options(&options)?)
+    if manual == 0 || choices != Manual::Erase {
+        return Ok(project.set_options(&options)?);
     }
+    let previous = options.map(|(name, _)| {
+        let value = project.options().text(name).unwrap_or_default();
+        (name, value.to_owned())
+    });
+    let previous = previous.each_ref().map(|(name, value)| (*name, &**value));
+    let erased = associate::erase_manual(project, |project| Ok(project.set_options(&options)?));
+    if erased.is_err() {
+        // The choices are still there, but the options may be stored.
+        project.set_options(&previous)?;
+    }
+    erased
 }
 
 /// Identifiers chosen by hand that do not give the same student in both lists.
 fn moved(
     previous: &Settings,
     settings: &Settings,
-    stored: &Stored,
+    stored: &[Stored],
     key: &str,
     students: &Students,
 ) -> Vec<Moved> {
@@ -97,27 +111,49 @@ fn moved(
         return Vec::new();
     }
     let old = Students::read(previous).ok();
-    let name = |list: &Students, identifier| {
-        let student = list.find(key, identifier)?;
-        Some(student.name.clone())
-    };
+    let name = |student: &Student| student.name.clone();
     let chosen: BTreeSet<_> = stored
-        .sheets
         .iter()
-        .filter(|(_, (_, manual))| manual.is_some())
-        .filter_map(|(sheet, _)| stored.identifier(*sheet))
+        .flat_map(|stored| {
+            let sheets = stored.sheets.keys();
+            sheets.filter_map(|sheet| stored.identifier(*sheet))
+        })
         .collect();
     chosen
         .into_iter()
-        .map(|identifier| Moved {
-            identifier: identifier.to_owned(),
-            before: old.as_ref().and_then(|list| name(list, identifier)),
-            after: name(students, identifier),
-        })
-        .filter(|moved| match (&moved.before, &moved.after) {
-            (Some(before), after) => after.as_ref() != Some(before),
-            // Nothing is known about the previous student.
-            (None, after) => old.is_none() && after.is_none(),
+        .filter_map(|identifier| {
+            let before = old.as_ref().and_then(|list| list.find(key, identifier));
+            let after = students.find(key, identifier);
+            let same = match (&old, before, after) {
+                (Some(old), Some(before), Some(after)) => {
+                    is_same(old, before, students, after, key)
+                }
+                // The identifier is in neither list.
+                (Some(_), None, None) => true,
+                // Nothing tells that this is the student who was chosen.
+                _ => false,
+            };
+            (!same).then(|| Moved {
+                identifier: identifier.to_owned(),
+                before: before.map(name),
+                after: after.map(name),
+            })
         })
         .collect()
+}
+
+/// Whether two lists give the same student for an identifier. If several
+/// students have this name, the other columns must be the same too.
+fn is_same(old: &Students, before: &Student, new: &Students, after: &Student, key: &str) -> bool {
+    let several = |list: &Students| {
+        let same = |student: &&Student| student.name == before.name;
+        list.students.iter().filter(same).nth(1).is_some()
+    };
+    let mut common = old.columns.iter().map(|column| &*column.name);
+    let mut same_row = || {
+        common.all(|column| {
+            column == key || !new.has_column(column) || before.value(column) == after.value(column)
+        })
+    };
+    before.name == after.name && (!(several(old) || several(new)) || same_row())
 }
