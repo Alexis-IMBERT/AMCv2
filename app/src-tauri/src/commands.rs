@@ -345,6 +345,7 @@ impl From<amc_latex::Error> for Failure {
         let code = match error {
             amc_latex::Error::CommandNotAllowed(_) => Some("commands"),
             amc_latex::Error::AlreadyCaptured => Some("captured"),
+            amc_latex::Error::SameSubject(_) => Some("same"),
             amc_latex::Error::AlreadyThere(_) => Some("there"),
             amc_latex::Error::InvalidName(_) => Some("name"),
             _ => None,

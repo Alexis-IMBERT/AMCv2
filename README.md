@@ -1,43 +1,106 @@
 # AMCv2
 
-Réécriture moderne d'[Auto Multiple Choice](https://gitlab.com/auto-multiple-choice/auto-multiple-choice) (AMC) : création de QCM papier, lecture optique des copies et notation automatique.
+Réécriture d'[Auto Multiple Choice](https://gitlab.com/auto-multiple-choice/auto-multiple-choice) (AMC), le logiciel libre de QCM papier : création des sujets, lecture optique des copies et notation. **Vos projets AMC s'ouvrent tels quels, et plusieurs défauts d'AMC sont corrigés.**
 
-**État : conception.** Aucune version utilisable n'est encore publiée.
+[Site en français](https://alexis-imbert.github.io/AMCv2/) · [Website in English](https://alexis-imbert.github.io/AMCv2/en/)
 
-Objectifs de la V1 :
+> **En développement.** Aucune version n'est encore publiée : pour l'essayer, il faut le compiler.
 
-- ouvrir et traiter les projets AMC existants, sans modifier leurs sources ;
-- conserver toutes les fonctionnalités d'AMC ;
-- fournir une application de bureau pour Linux, macOS et Windows, en français et en anglais.
+![L'application montre une copie scannée, avec les cases lues comme cochées en rouge](site/images/pages-fr.webp)
 
-Typst sera ajouté ensuite comme langage source.
+## Compatible avec AMC
 
-## Documentation
+- **Pas d'import.** Les fichiers du projet sont lus et écrits directement. Si ses bases sont au format actuel d'AMC, le projet reste utilisable dans AMC.
+- **Anciens projets.** Ils ne sont mis à niveau qu'à votre demande, après une sauvegarde.
+- **Mêmes sources et mêmes réglages.** LaTeX et AMC-TXT sont acceptés sans changement (un sujet qui utilise LuaLaTeX, latexmk ou d'autres programmes demande votre accord) ; les préférences d'AMC sont lues, jamais modifiées.
 
-- [Inventaire des fonctionnalités d'AMC](docs/inventaire.md)
-- [Architecture proposée](docs/architecture.md)
+Chaque partie est comparée au vrai AMC, sur sa suite de tests et sur des données tirées au hasard :
+
+| Partie | Comparé à AMC | Résultat |
+|---|---|---|
+| Lecture des scans | 11 891 cases de sa suite de tests et 13 014 cases de scans en couleur déformés au hasard | aucun écart, au pixel près |
+| Notes | 800 projets au hasard | mêmes scores et mêmes notes, hors du défaut de formule décrit plus bas |
+| Sources AMC-TXT | 27 000 sources au hasard | même code LaTeX, ou refus aux mêmes lignes, hors écarts voulus |
+| Sujets LaTeX | 65 cas de sa suite de tests | 55 identiques, 8 refusés par les deux, 2 différents et expliqués |
+| Association des étudiants | 5 840 projets au hasard | 5 839 identiques |
+| Export CSV | 5 315 projets au hasard, listes correctes | identiques octet par octet, hors étudiants absents aux identifiants douteux |
+
+La méthode, les écarts et les cas exclus sont dans la [documentation technique](docs/architecture.md).
+
+## Problèmes d'AMC déjà résolus
+
+| Avec AMC | Avec AMCv2 |
+|---|---|
+| Environ 80 pages lues en 3,6 s (150 ppp, 4 cœurs) | 0,65 s |
+| Perl, OpenCV, ImageMagick, poppler, Ghostscript… sont nécessaires | rien de tout cela, sauf Ghostscript pour le PostScript ; LaTeX reste nécessaire pour créer un sujet |
+| Une formule `X*2` dont la variable n'a pas de valeur fausse les notes suivantes | les autres notes restent justes |
+| Les anciens documents sont supprimés avant la compilation | ils ne sont remplacés qu'une fois tout compilé |
+| Après un guillemet jamais fermé, l'association automatique ignore les étudiants suivants | la liste est refusée, avec le numéro de la ligne |
+| Une copie annotée avant un changement de note peut être envoyée | elle est retenue, sauf demande contraire |
+| Les commandes écrites dans un projet sont lancées sans demander | elles sont refusées sans votre accord |
+
+**Prévu, pas encore disponible :** regénérer un sujet déjà distribué en gardant la correction automatique du premier, ce qu'AMC ne permet pas.
+
+## Avancement
+
+- **Dans l'application** : ouvrir un projet, créer le sujet, importer les scans, corriger les cases, noter, associer les étudiants, annoter les copies, exporter les notes.
+- **En ligne de commande seulement** : courriel, impression, copies anonymes et scores externes, pages réunies par code.
+- **Pas encore** : installateurs ; création de projet et réglages dans l'application ; sujets en Typst, après la V1.
+
+Limites connues :
+
+- les formules de barème sont limitées à un sous-ensemble de Perl, les autres arrêtent le calcul avec une erreur visible ([#23](https://github.com/Alexis-IMBERT/AMCv2/issues/23)) ;
+- les extensions d'AMC écrites en Perl ne fonctionnent pas ([#24](https://github.com/Alexis-IMBERT/AMCv2/issues/24)) ;
+- les sujets LaTeX dépendent encore du paquet d'AMC, dont AMCv2 contient une copie ([#25](https://github.com/Alexis-IMBERT/AMCv2/issues/25)) ;
+- pas d'impression directe sous Windows ; MiKTeX n'a pas été essayé ;
+- l'application est compilée et testée automatiquement sur les trois systèmes, et a été essayée sous Linux et macOS, pas encore sous Windows.
+
+## Essayer
+
+Il faut [Rust](https://rustup.rs) et un compilateur C. Travaillez sur une copie de votre projet.
+
+```sh
+cargo build --release -p amc-cli   # crée target/release/amcv2
+```
+
+`PROJET` est le dossier d'un projet AMC :
+
+```sh
+amcv2 info PROJET                            # décrit un projet sans le modifier
+amcv2 upgrade PROJET                         # met ses bases à niveau, après sauvegarde
+amcv2 prepare PROJET                         # crée le sujet et le corrigé avec LaTeX
+amcv2 mark PROJET                            # calcule les notes, avec les réglages du projet
+amcv2 import PROJET copies.pdf               # lit des scans ou des formulaires (PDF, TIFF, images)
+amcv2 capture PROJET copies/*.png            # lit des scans sur place, une page par fichier
+amcv2 associate PROJET                       # associe les copies aux étudiants
+amcv2 export PROJET                          # écrit les notes dans un tableur
+amcv2 annotate PROJET                        # écrit les copies annotées en PDF
+amcv2 anonymize PROJET                       # écrit les copies sans le nom, pour un autre correcteur
+amcv2 print PROJET --folder sujets           # un PDF par copie du sujet
+amcv2 mail PROJET                            # montre les courriels qui enverraient ces copies
+amcv2 diagnose PROJET page.png resultat.png  # dessine ce qui est reconnu
+```
+
+`import` copie les pages dans le dossier `scans` du projet et ne modifie pas les fichiers donnés. `capture` retourne les fichiers scannés à l'envers, comme AMC : travailler sur des copies.
+
+Pour l'application, il faut aussi [Node.js](https://nodejs.org) et, sous Linux, `libwebkit2gtk-4.1-dev` et `librsvg2-dev` :
+
+```sh
+cd app
+npm install
+npm run tauri dev
+```
 
 ## Développement
 
-Il faut [Rust](https://rustup.rs) et un compilateur C.
-
 ```sh
+(cd app && npm install && npm run build)   # les pages de l'application, à compiler une fois
 cargo test --workspace
-cargo run -- info /chemin/vers/un/projet-amc     # décrit un projet sans le modifier
-cargo run -- upgrade /chemin/vers/un/projet-amc  # met ses bases à niveau, après sauvegarde
-cargo run -- mark /chemin/vers/un/projet-amc     # calcule les notes, avec les réglages du projet
-cargo run -- import /chemin/vers/un/projet-amc copies.pdf  # lit des scans ou des formulaires (PDF, TIFF, images)
-cargo run -- capture /chemin/vers/un/projet-amc copies/*.png  # lit des scans sur place, une page par fichier
-cargo run -- associate /chemin/vers/un/projet-amc  # associe les copies aux étudiants
-cargo run -- export /chemin/vers/un/projet-amc   # écrit les notes dans un tableur
-cargo run -- annotate /chemin/vers/un/projet-amc # écrit les copies annotées en PDF
-cargo run -- anonymize /chemin/vers/un/projet-amc # écrit les copies sans le nom, pour un autre correcteur
-cargo run -- print /chemin/vers/un/projet-amc --folder sujets   # un PDF par copie du sujet
-cargo run -- mail /chemin/vers/un/projet-amc     # montre les courriels qui enverraient ces copies
-cargo run -- diagnose /chemin/vers/un/projet-amc page.png resultat.png  # dessine ce qui est reconnu
 ```
 
-`import` copie les pages dans le dossier `scans` du projet et ne modifie pas les fichiers donnés. `capture` retourne les fichiers scannés à l'envers, comme AMC : travailler sur des copies. Compiler avec `--release` pour lire beaucoup de scans.
+- [Architecture et comparaisons avec AMC](docs/architecture.md)
+- [Inventaire des fonctionnalités d'AMC](docs/inventaire.md)
+- Site : fichiers de `site/`, sans compilation, en français et en anglais. Il est publié quand ces fichiers changent sur `main`.
 
 ## Contribuer
 

@@ -649,3 +649,22 @@ fn never_replaces_the_scans_of_a_subject_that_was_kept() {
     assert_eq!(rows(&kept, "capture_page").len(), 1);
     assert_eq!(rows(&exam.project(), "capture_page").len(), 1);
 }
+
+#[test]
+fn finds_any_subject_that_was_kept() {
+    let exam = Exam::new("");
+    let mut settings = exam.settings();
+    settings.keep_previous = true;
+    exam.prepare(&settings).unwrap();
+    capture(&exam.project(), 1);
+    let first = exam.prepare(&settings).unwrap().previous.unwrap();
+    let second = exam.prepare(&settings).unwrap().previous.unwrap();
+    assert_ne!(first.directory, second.directory);
+
+    // AMC makes the first one again: it does not become a third one.
+    make_again(&exam, &Project::open(&first.directory).unwrap());
+    let previous = exam.prepare(&settings).unwrap().previous.unwrap();
+    assert_eq!(previous.directory, first.directory);
+    assert_eq!(exam.project().versions().unwrap().len(), 2);
+    assert_eq!(sheets(&exam.project()), (5, 6));
+}

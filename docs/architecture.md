@@ -543,7 +543,9 @@ La fenêtre n'a accès ni au réseau ni aux fichiers : elle passe par les comman
 
 ## 10. Site
 
-GitHub Pages est disponible, car le dépôt est public. Proposition **à valider** : un dossier `site/` avec Astro Starlight, qui gère nativement plusieurs langues, publié par GitHub Actions. Contenu initial, en français et en anglais : présentation, téléchargement, prise en main, passage depuis AMC. La mise en ligne attendra une première version utilisable.
+Le dossier `site/` contient une page en français et la même en anglais (`site/en/`), en HTML et CSS, sans compilation ni script. `.github/workflows/site.yml` les publie sur GitHub Pages quand ces fichiers changent sur `main`. Il faut d'abord choisir « GitHub Actions » dans les réglages du dépôt, partie Pages ; sans cela, rien n'est publié.
+
+Un générateur comme Astro Starlight pourra être ajouté quand il y aura un mode d'emploi de plusieurs pages.
 
 ## 11. Maintenance et versions
 

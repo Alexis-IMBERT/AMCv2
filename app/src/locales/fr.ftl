@@ -90,6 +90,9 @@ previous-yes = Le remplacer, aucun étudiant ne l'a
 keep-subject = Le garder, des étudiants l'ont
 captured-question = Des scans ont déjà été lus pour ce sujet. Vous pouvez le garder avec ses scans et ses notes, ou les effacer. Les bases sont sauvegardées avant d'être effacées.
 captured-yes = Effacer les scans et les notes
+same-subject =
+    AMC a refait un sujet qui était déjà gardé, avec les mêmes numéros de copies, et les deux ont des données différentes. Rien n'a été changé. Ouvrez les deux sujets et comparez leurs pages : si le sujet actuel n'a rien d'utile, choisissez « Effacer les scans et les notes » ; sinon, déplacez ailleurs le dossier gardé.
+    { $error }
 kept-subjects = Sujets précédents
 kept-subject = Sujet { $number } : copies { $first } à { $last }
 subject-number = Sujet { $number }
