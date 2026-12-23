@@ -69,6 +69,7 @@ export interface Mark {
 
 export interface Marks {
   marks: Mark[];
+  outdated: boolean;
   names_error: string | null;
 }
 
@@ -86,4 +87,5 @@ export const setTicked = (project: string, page: PageId, ticked: [number, number
 export const undoTicked = (project: string, page: PageId) =>
   invoke<void>("undo_ticked", { project, ...id(page) });
 export const marks = (project: string) => invoke<Marks>("marks", { project });
+export const updateStrategy = (project: string) => invoke<Marks>("update_strategy", { project });
 export const computeMarks = (project: string) => invoke<Marks>("compute_marks", { project });

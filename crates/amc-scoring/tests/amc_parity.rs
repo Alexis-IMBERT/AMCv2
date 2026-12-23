@@ -257,3 +257,42 @@ fn an_old_database_is_refused() {
     let error = mark(&project, &Settings::default()).unwrap_err();
     assert!(error.to_string().contains("upgrade"), "{error}");
 }
+
+#[test]
+fn tells_whether_the_marks_are_outdated() {
+    let (_directory, project) = small_project("b=2", true);
+    let settings = Settings::default();
+    mark(&project, &settings).unwrap();
+    let is_outdated = |settings| amc_scoring::is_outdated(&project, settings).unwrap();
+    assert!(!is_outdated(&settings));
+
+    let before = marks(&project);
+    let capture = Connection::open(project.database_path(Module::Capture)).unwrap();
+    let sql = "UPDATE capture_zone SET manual=1-id_b%2";
+    capture.execute(sql, []).unwrap();
+    assert!(is_outdated(&settings));
+    assert_eq!(marks(&project), before);
+    capture
+        .execute("UPDATE capture_zone SET manual=-1", [])
+        .unwrap();
+    assert!(!is_outdated(&settings));
+}
+
+#[test]
+fn marks_nothing_without_a_strategy() {
+    let (_directory, project) = small_project("b=2", true);
+    let db = |module| Connection::open(project.database_path(module)).unwrap();
+    db(Module::Scoring)
+        .execute("DELETE FROM scoring_question", [])
+        .unwrap();
+    db(Module::Layout)
+        .execute(
+            "INSERT INTO layout_box (student,page,question,answer) VALUES (1,1,1,1)",
+            [],
+        )
+        .unwrap();
+    let before = marks(&project);
+    let error = mark(&project, &Settings::default()).unwrap_err();
+    assert!(matches!(error, Error::NoStrategy), "{error}");
+    assert_eq!(marks(&project), before);
+}

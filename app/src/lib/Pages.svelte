@@ -5,7 +5,7 @@
   import Page from "./Page.svelte";
   import { entries, key, matches, sheetName, type Filter } from "./pages";
 
-  let { project, corrected }: { project: string; corrected: () => void } = $props();
+  let { project }: { project: string } = $props();
 
   const filters: Filter[] = ["all", "check", "corrected", "missing"];
   let reading = $state.raw<core.Reading | null>(null);
@@ -26,10 +26,6 @@
     } catch (reason) {
       error = String(reason);
     }
-  }
-  async function changed() {
-    corrected();
-    await load();
   }
   function choose(next: Filter) {
     filter = next;
@@ -99,7 +95,7 @@
         <Page
           {project}
           page={current}
-          {changed}
+          changed={load}
           previous={position > 0 ? () => move(-1) : undefined}
           next={position < shown.length - 1 ? () => move(1) : undefined}
         />

@@ -48,6 +48,8 @@ pub struct SheetMark {
 #[derive(Serialize)]
 pub struct Marks {
     marks: Vec<SheetMark>,
+    /// Whether they must be computed again: something changed since.
+    outdated: bool,
     /// Why the names of the students are unknown.
     names_error: Option<String>,
 }
@@ -170,12 +172,32 @@ pub fn marks(project: PathBuf) -> Result<Marks> {
     stored_marks(&open(&project)?)
 }
 
+/// Stores the marks. The scoring strategy is first read if it never was.
 #[tauri::command(async)]
 pub fn compute_marks(project: PathBuf) -> Result<Marks> {
     let project = open(&project)?;
     let settings = amc_scoring::Settings::from_options(project.options()).map_err(text)?;
-    amc_scoring::mark(&project, &settings).map_err(text)?;
+    let mut report = amc_scoring::mark(&project, &settings);
+    if matches!(report, Err(amc_scoring::Error::NoStrategy)) {
+        read_strategy(&project)?;
+        report = amc_scoring::mark(&project, &settings);
+    }
+    report.map_err(text)?;
     stored_marks(&project)
+}
+
+/// Reads the scoring strategy of the source again, then computes the marks.
+#[tauri::command(async)]
+pub fn update_strategy(project: PathBuf) -> Result<Marks> {
+    read_strategy(&open(&project)?)?;
+    compute_marks(project)
+}
+
+/// Runs LaTeX. A source that needs other programs is refused.
+fn read_strategy(project: &Project) -> Result<()> {
+    let settings = amc_latex::Settings::from_project(project).map_err(text)?;
+    amc_latex::update_strategy(project, &settings, &mut |_| {}).map_err(text)?;
+    Ok(())
 }
 
 fn stored_marks(project: &Project) -> Result<Marks> {
@@ -195,12 +217,22 @@ fn stored_marks(project: &Project) -> Result<Marks> {
         }
     }
     let marks = amc_scoring::marks(project).map_err(text)?;
+    let settings = amc_scoring::Settings::from_options(project.options()).map_err(text)?;
+    let outdated = match marks.is_empty() {
+        true => Ok(false),
+        false => amc_scoring::is_outdated(project, &settings),
+    };
     let with_name = |mark: amc_scoring::Mark| SheetMark {
         name: names.remove(&(mark.student, mark.copy)).flatten(),
         mark,
     };
     Ok(Marks {
         marks: marks.into_iter().map(with_name).collect(),
+        outdated: match outdated {
+            Err(amc_scoring::Error::NoStrategy) => true,
+            // The reason is shown when the marks are computed.
+            outdated => outdated.unwrap_or(false),
+        },
         names_error,
     })
 }

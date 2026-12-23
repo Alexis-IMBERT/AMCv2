@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { onMount, untrack } from "svelte";
   import * as core from "./core";
   import { t } from "./i18n.svelte";
   import { sheetName, type Entry } from "./pages";
@@ -23,36 +23,47 @@
   let size = $state.raw({ width: 0, height: 0 });
   let error = $state("");
   let imageError = $state("");
-  let busy = $state(false);
+  // Changes may still be stored after another page is chosen: they must not go
+  // to that one.
+  const target = untrack(() => ({ project, page }));
+  /** Changes to store, one after the other. */
+  let waiting = $state(0);
+  let queue = Promise.resolve();
 
   // The positions are in pixels of the scan, or in the unit of the subject.
   const area = $derived(content?.scan && size.width > 0 ? size : content);
 
   async function load() {
     try {
-      content = await core.pageBoxes(project, page);
+      content = await core.pageBoxes(target.project, target.page);
     } catch (reason) {
       error = String(reason);
     }
   }
-  async function change(action: () => Promise<void>) {
-    if (busy) return;
-    busy = true;
-    error = "";
-    try {
-      await action();
-      await changed();
-    } catch (reason) {
-      error = String(reason);
-    }
-    await load();
-    busy = false;
+  function change(action: () => Promise<void>) {
+    waiting += 1;
+    queue = queue.then(async () => {
+      error = "";
+      try {
+        await action();
+        await changed();
+      } catch (reason) {
+        error = String(reason);
+      }
+      await load();
+      waiting -= 1;
+    });
   }
-  function toggle(box: core.ReadBox) {
-    const boxes = content?.boxes ?? [];
-    const ticked = boxes.filter((other) => (other === box ? !box.ticked : other.ticked));
-    const ids = ticked.map((b): [number, number] => [b.question, b.answer]);
-    return change(() => core.setTicked(project, page, ids));
+  function toggle({ question, answer }: core.ReadBox) {
+    change(() => {
+      // The changes before this one are now stored.
+      const boxes = content?.boxes ?? [];
+      const ticked = boxes.filter(
+        (box) => box.ticked !== (box.question === question && box.answer === answer),
+      );
+      const ids = ticked.map((box): [number, number] => [box.question, box.answer]);
+      return core.setTicked(target.project, target.page, ids);
+    });
   }
   function onkeydown(event: KeyboardEvent) {
     if (event.key === "PageDown" && next) next();
@@ -66,7 +77,7 @@
   onMount(() => {
     let closed = false;
     void load();
-    core.pageImage(project, page).then(
+    core.pageImage(target.project, target.page).then(
       (file) => {
         if (!closed) image = URL.createObjectURL(new Blob([file], { type: "image/jpeg" }));
       },
@@ -88,8 +99,8 @@
     <h2>{t("sheet", { sheet: sheetName(page) })}, {t("page", { page: page.page })}</h2>
     <button
       class="undo"
-      disabled={busy || page.status !== "corrected"}
-      onclick={() => change(() => core.undoTicked(project, page))}
+      disabled={waiting > 0 || page.status !== "corrected"}
+      onclick={() => change(() => core.undoTicked(target.project, target.page))}
     >
       {content && !content.scan ? t("undo-missing") : t("undo")}
     </button>
@@ -125,7 +136,7 @@
               onkeydown={(event) => {
                 if (event.key !== " " && event.key !== "Enter") return;
                 event.preventDefault();
-                void toggle(box);
+                toggle(box);
               }}
             >
               <title>{label(box)}</title>

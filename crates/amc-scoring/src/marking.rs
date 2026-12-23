@@ -15,6 +15,7 @@ use serde::Serialize;
 use crate::{
     Error, Result, Settings, Warning,
     engine::{Answer, Engine, Question, Reason, Score},
+    marks::{Mark, stored_marks},
     value::{Value, stored},
 };
 
@@ -51,14 +52,46 @@ struct Sheet {
 pub fn mark(project: &Project, settings: &Settings) -> Result<Report> {
     let mut connection = project.writable(Module::Scoring, &[Module::Capture, Module::Layout])?;
     let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
-    let report = Marking {
-        db: &transaction,
-        settings,
-        warnings: Vec::new(),
-    }
-    .run()?;
+    let report = compute(&transaction, settings)?;
     transaction.commit()?;
     Ok(report)
+}
+
+/// Whether the stored marks are not those that [`mark`] would store: a box was
+/// corrected, for instance, or an option changed. Nothing is stored.
+pub fn is_outdated(project: &Project, settings: &Settings) -> Result<bool> {
+    let mut connection = project.writable(Module::Scoring, &[Module::Capture, Module::Layout])?;
+    let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    let stored = stored_marks(&transaction)?;
+    compute(&transaction, settings)?;
+    let computed = stored_marks(&transaction)?;
+    transaction.rollback()?;
+    let is_same = |a: &Mark, b: &Mark| {
+        let values = [(a.total, b.total), (a.maximum, b.maximum), (a.mark, b.mark)];
+        // AMC may have rounded its marks to fewer digits.
+        let close = values.iter().all(|(a, b)| (a - b).abs() < 1e-6);
+        (a.student, a.copy) == (b.student, b.copy) && close
+    };
+    let same = stored.iter().zip(&computed).all(|(a, b)| is_same(a, b));
+    Ok(stored.len() != computed.len() || !same)
+}
+
+fn compute(db: &Transaction, settings: &Settings) -> Result<Report> {
+    let missing: bool = db.query_row(
+        "SELECT NOT EXISTS(SELECT 1 FROM scoring_question) \
+         AND EXISTS(SELECT 1 FROM layout.layout_box WHERE role=?)",
+        [BOX_ROLE_ANSWER],
+        |row| row.get(0),
+    )?;
+    if missing {
+        return Err(Error::NoStrategy);
+    }
+    let marking = Marking {
+        db,
+        settings,
+        warnings: Vec::new(),
+    };
+    marking.run()
 }
 
 /// Reads the codes that tell which pages belong together, like `mark` with the

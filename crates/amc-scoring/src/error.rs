@@ -16,6 +16,11 @@ pub enum Error {
         question: String,
         source: Unsupported,
     },
+    /// All marks would be 0.
+    #[error(
+        "the scoring strategy was not read from the source yet: use the command update-strategy"
+    )]
+    NoStrategy,
     /// The pages of a student cannot be recognized.
     #[error("the subject has no code to write on each page (option \"multi\" of \\AMCcodeGrid)")]
     NoPageCode,
