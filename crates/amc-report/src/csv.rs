@@ -10,6 +10,7 @@ use rusqlite::{Connection, params};
 use crate::{
     Csv, Error, Language, Result, Settings, Ticked,
     marks::{Marks, Thresholds},
+    merged::Merged,
     output::{Report, default_file, write},
     questions::{Exam, ZONE_BOX, code_values, letter},
     topics::Topics,
@@ -18,15 +19,23 @@ use crate::{
 /// Writes the marks of a project to `file`, by default in its `exports`
 /// folder.
 pub fn export_csv(project: &Project, settings: &Settings, file: Option<&Path>) -> Result<Report> {
+    let merged = Merged::read(project)?;
+    let project = merged.as_deref().unwrap_or(project);
     let csv = &settings.csv;
     let encoding = encoding(&csv.encoding)?;
     let marks = Marks::read(project, settings, csv.ticked.is_some())?;
     let scoring = project.current(Module::Scoring)?;
     let capture = project.current(Module::Capture)?;
-    let Exam { codes, questions } = Exam::read(project, &scoring, csv.ticked.is_some())?;
+    let Exam {
+        codes,
+        mut questions,
+    } = Exam::read(project, &scoring, csv.ticked.is_some())?;
     let thresholds = Thresholds::read(&scoring)?;
     let topics = Topics::read(project)?;
     let exported = topics.in_exam();
+    if let Some(merged) = &merged {
+        merged.label(&mut questions, settings.language);
+    }
 
     let mut table = Table::new(csv, &settings.decimal_separator);
     let mut columns = csv.columns.clone();

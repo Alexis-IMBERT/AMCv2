@@ -16,9 +16,17 @@ pub struct Mark {
     pub mark: f64,
 }
 
-/// Marks of all sheets. There is none before the first scan: the one that AMC
+/// Marks of all sheets, of all the subjects of the project. There is none before the first scan: the one that AMC
 /// then stores is that of a perfect sheet.
 pub fn marks(project: &Project) -> Result<Vec<Mark>> {
+    let mut marks = Vec::new();
+    for subject in project.captured_subjects()? {
+        marks.extend(subject_marks(&subject)?);
+    }
+    Ok(marks)
+}
+
+fn subject_marks(project: &Project) -> Result<Vec<Mark>> {
     if project.module(Module::Scoring)?.is_none() {
         return Ok(Vec::new());
     }

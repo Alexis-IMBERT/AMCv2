@@ -1,3 +1,4 @@
+use amc_project::Subject;
 use serde::Serialize;
 
 pub type Result<T> = std::result::Result<T, Error>;
@@ -21,6 +22,9 @@ pub enum Error {
         "the scoring strategy was not read from the source yet: use the command update-strategy"
     )]
     NoStrategy,
+    /// The error is about a subject that was kept after another one was made.
+    #[error("subject {number}: {source}")]
+    KeptSubject { number: u32, source: Box<Error> },
     /// The pages of a student cannot be recognized.
     #[error("the subject has no code to write on each page (option \"multi\" of \\AMCcodeGrid)")]
     NoPageCode,
@@ -28,6 +32,20 @@ pub enum Error {
     UnknownPageCode,
     #[error("invalid value for option {name}: {value:?}")]
     InvalidOption { name: &'static str, value: String },
+}
+
+impl Error {
+    /// Tells which subject has the error, if it is not the current one.
+    pub(crate) fn of(subject: &Subject) -> impl FnOnce(Self) -> Self {
+        let number = subject.number();
+        move |error| match number {
+            Some(number) => Self::KeptSubject {
+                number,
+                source: Box::new(error),
+            },
+            None => error,
+        }
+    }
 }
 
 /// A formula that AMC may accept, but that this crate cannot evaluate.

@@ -174,3 +174,38 @@ fn shows_nothing_before_the_first_scan() {
     undo_ticked(&project, page(1, 1, 0)).unwrap();
     assert!(!project.database_path(Module::Capture).exists());
 }
+
+#[test]
+fn finds_the_pages_of_all_the_subjects() {
+    let (_folder, project) = exam();
+    let (_other, kept) = exam();
+    let version = project.versions_directory().join("1");
+    fs::create_dir_all(version.join("data")).unwrap();
+    fs::write(version.join("options.xml"), "<projetAMC/>").unwrap();
+    for (module, tables) in [
+        (Module::Layout, &["layout_page", "layout_box"][..]),
+        (Module::Capture, &["capture_page", "capture_zone"]),
+    ] {
+        let db = Connection::open(kept.database_path(module)).unwrap();
+        for table in tables {
+            let sql = format!("UPDATE {table} SET student=student+10");
+            db.execute(&sql, []).unwrap();
+        }
+        let database = version.join("data").join(format!("{module}.sqlite"));
+        kept.copy_database(module, &database).unwrap();
+    }
+
+    let read = read_pages(&project, THRESHOLDS).unwrap();
+    let pages: Vec<_> = read.pages.iter().map(|read| read.page).collect();
+    assert_eq!(pages, [page(11, 1, 0), page(1, 1, 0)]);
+    assert_eq!(read.missing, [page(11, 2, 0), page(1, 2, 0)]);
+    assert_eq!(read.unrecognized.len(), 2);
+
+    set_box(&project, page(11, 1, 0), (1, 2), true, THRESHOLDS).unwrap();
+    assert_eq!(ticked(&project, page(11, 1, 0)), [(1, 1), (1, 2)]);
+    assert_eq!(ticked(&project, page(1, 1, 0)), [(1, 1)]);
+    undo_ticked(&project, page(11, 1, 0)).unwrap();
+    assert_eq!(ticked(&project, page(11, 1, 0)), [(1, 1)]);
+    let error = page_boxes(&project, page(21, 1, 0), THRESHOLDS).unwrap_err();
+    assert!(matches!(error, Error::NotInSubject(_)), "{error}");
+}

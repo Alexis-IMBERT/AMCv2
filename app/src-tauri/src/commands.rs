@@ -137,11 +137,12 @@ pub fn page_boxes(project: PathBuf, student: i64, page: i64, copy: i64) -> Resul
 #[tauri::command(async)]
 pub fn page_image(project: PathBuf, student: i64, page: i64, copy: i64) -> Result<Response> {
     let project = open(&project)?;
+    let subject = project.subject_of(student).map_err(text)?;
     let page = sheet_page(student, page, copy);
     let boxes = amc_omr::page_boxes(&project, page, thresholds(&project)?).map_err(text)?;
     let image = match boxes.scan {
         Some(scan) => amc_omr::open_scan(&scan)?,
-        None => subject_page(&project, boxes.subject_page)?,
+        None => subject_page(&subject, boxes.subject_page)?,
     };
     jpeg(&image).map(Response::new)
 }
@@ -194,12 +195,12 @@ pub fn marks(project: PathBuf) -> Result<Marks> {
 pub fn compute_marks(project: PathBuf) -> Result<Marks> {
     let project = open(&project)?;
     let settings = amc_scoring::Settings::from_options(project.options()).map_err(text)?;
-    let mut report = amc_scoring::mark(&project, &settings);
-    if matches!(report, Err(amc_scoring::Error::NoStrategy)) {
-        read_strategy(&project)?;
-        report = amc_scoring::mark(&project, &settings);
+    for subject in project.captured_subjects().map_err(text)? {
+        if !amc_scoring::has_strategy(&subject).map_err(text)? {
+            read_strategy(&subject)?;
+        }
     }
-    report.map_err(text)?;
+    amc_scoring::mark(&project, &settings).map_err(text)?;
     stored_marks(&project)
 }
 
@@ -215,6 +216,15 @@ fn read_strategy(project: &Project) -> Result<()> {
     let settings = amc_latex::Settings::from_project(project).map_err(text)?;
     amc_latex::update_strategy(project, &settings, &mut |_| {}).map_err(text)?;
     Ok(())
+}
+
+fn is_outdated(project: &Project, settings: &amc_scoring::Settings) -> amc_scoring::Result<bool> {
+    for subject in project.captured_subjects()? {
+        if !amc_scoring::has_strategy(&subject)? {
+            return Ok(true);
+        }
+    }
+    amc_scoring::is_outdated(project, settings)
 }
 
 fn stored_marks(project: &Project) -> Result<Marks> {
@@ -237,11 +247,10 @@ fn stored_marks(project: &Project) -> Result<Marks> {
     let settings = amc_scoring::Settings::from_options(project.options()).map_err(text)?;
     let outdated = match marks.is_empty() {
         true => Ok(false),
-        false => amc_scoring::is_outdated(project, &settings),
+        false => is_outdated(project, &settings),
     };
     let (outdated, check_error) = match outdated {
         Ok(outdated) => (outdated, None),
-        Err(amc_scoring::Error::NoStrategy) => (true, None),
         Err(error) => (false, Some(error.to_string())),
     };
     let with_name = |mark: amc_scoring::Mark| SheetMark {

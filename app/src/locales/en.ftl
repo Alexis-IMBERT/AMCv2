@@ -36,8 +36,8 @@ import-result = { $read ->
    *[other] { $read } pages read
 }, of which { $replaced } replaced; { $unrecognized } not recognized.
 import-kept = { $count ->
-    [one] { $count } page is from a previous subject: it is with this subject, in the tab Subject.
-   *[other] { $count } pages are from a previous subject: they are with this subject, in the tab Subject.
+    [one] { $count } page is from a previous subject: it will be marked with that subject.
+   *[other] { $count } pages are from a previous subject: they will be marked with that subject.
 }
 photocopies-question = Were some sheets photocopied, so that several students have the same sheet number?
 photocopies-no = No, each sheet is different

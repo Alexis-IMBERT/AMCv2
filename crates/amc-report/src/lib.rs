@@ -8,6 +8,7 @@ mod external;
 mod list;
 mod mail;
 mod marks;
+mod merged;
 mod ods;
 mod output;
 mod print;

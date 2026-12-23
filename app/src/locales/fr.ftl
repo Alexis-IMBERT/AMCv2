@@ -41,8 +41,8 @@ import-result = { $read ->
    *[other] { $unrecognized } non reconnues
 }.
 import-kept = { $count ->
-    [one] { $count } page vient d'un sujet précédent : elle est avec ce sujet, dans l'onglet Sujet.
-   *[other] { $count } pages viennent d'un sujet précédent : elles sont avec ce sujet, dans l'onglet Sujet.
+    [one] { $count } page vient d'un sujet précédent : elle sera corrigée avec ce sujet.
+   *[other] { $count } pages viennent d'un sujet précédent : elles seront corrigées avec ce sujet.
 }
 photocopies-question = Des copies ont-elles été photocopiées, si bien que plusieurs étudiants ont le même numéro de copie ?
 photocopies-no = Non, chaque copie est différente

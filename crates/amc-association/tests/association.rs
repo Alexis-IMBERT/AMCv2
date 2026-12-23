@@ -359,3 +359,157 @@ fn does_not_lose_manual_associations_with_another_list() {
     choose(&mut project, &other, Manual::Check).unwrap();
     assert_eq!(names(&project, &other), some(["", "", ""]));
 }
+
+#[test]
+fn asks_before_giving_choices_to_unknown_students() {
+    let (directory, mut project, settings) = project(["7", "42", "5"]);
+    let list = |name: &str, content: &str| Settings {
+        list: Some({
+            let list = directory.path().join(name);
+            fs::write(&list, content).unwrap();
+            list
+        }),
+        ..settings.clone()
+    };
+    set_association(&project, &settings, (1, 0), &Target::Student("42".into())).unwrap();
+    let moved = |project: &mut Project, list: &Settings| match choose(project, list, Manual::Check)
+        .unwrap_err()
+    {
+        Error::OtherStudents(moved) => (moved[0].before.clone(), moved[0].after.clone()),
+        error => panic!("{error}"),
+    };
+
+    // Two students with the same name exchanged their identifiers.
+    let twins = list("twins.csv", "id;name;group\n42;Bob;A\n5;Bob;B\n");
+    choose(&mut project, &twins, Manual::Keep).unwrap();
+    let bob = || Some("Bob".to_owned());
+    let swapped = list("swapped.csv", "id;name;group\n5;Bob;A\n42;Bob;B\n");
+    assert_eq!(moved(&mut project, &swapped), (bob(), bob()));
+    let same = list("same.csv", "group;name;id\nA;Bob;42\nB;Bob;5\n");
+    choose(&mut project, &same, Manual::Check).unwrap();
+
+    // The previous list is not there anymore.
+    fs::remove_file(directory.path().join("same.csv")).unwrap();
+    assert_eq!(moved(&mut project, &twins), (None, bob()));
+}
+
+#[test]
+fn keeps_the_options_if_choices_cannot_be_erased() {
+    let (directory, mut project, settings) = project(["7", "42", "5"]);
+    set_association(&project, &settings, (1, 0), &Target::Student("42".into())).unwrap();
+    let list = directory.path().join("other.csv");
+    fs::write(&list, "number;name\n1;Ada\n").unwrap();
+    let other = Settings {
+        list: Some(list),
+        ..settings.clone()
+    };
+    // Another program reads the database: it cannot be changed.
+    let reader = Connection::open(project.database_path(Module::Association)).unwrap();
+    reader
+        .execute_batch("BEGIN; SELECT * FROM association_association;")
+        .unwrap();
+    choose(&mut project, &other, Manual::Erase).unwrap_err();
+    assert_eq!(Settings::from_project(&project), settings);
+    drop(reader);
+    assert_eq!(names(&project, &settings)[0].as_deref(), Some("Bob"));
+}
+
+/// Adds a subject that was kept, whose sheets are 11, 12 and 13.
+fn keep(project: &Project, codes: [&str; 3]) -> Project {
+    let (directory, kept, _) = self::project(codes);
+    let target = project.versions_directory().join("1");
+    fs::create_dir_all(target.join("data")).unwrap();
+    for module in [Module::Capture, Module::Scoring] {
+        for table in ["capture_page", "scoring_mark", "scoring_code"] {
+            if table.starts_with(module.name()) {
+                execute(
+                    &kept,
+                    module,
+                    &format!("UPDATE {table} SET student=student+10"),
+                    [],
+                );
+            }
+        }
+    }
+    let sql = "INSERT INTO layout_page (student,page) VALUES (11,1), (12,1), (13,1)";
+    execute(&kept, Module::Layout, sql, []);
+    fs::copy(
+        directory.path().join("options.xml"),
+        target.join("options.xml"),
+    )
+    .unwrap();
+    for module in Module::ALL {
+        let database = target.join("data").join(format!("{module}.sqlite"));
+        kept.copy_database(module, &database).unwrap();
+    }
+    Project::open(&target).unwrap()
+}
+
+#[test]
+fn associates_the_sheets_of_all_the_subjects() {
+    let (directory, mut project, settings) = project(["7", "5", ""]);
+    let kept = keep(&project, ["42", "5", "8"]);
+    let report = associate(&project, &settings).unwrap();
+    assert_eq!(report.associated, 2);
+    let expected = [
+        Problem::SeveralSheets {
+            code: "5".into(),
+            sheets: 2,
+        },
+        Problem::NotInList {
+            student: 13,
+            copy: 0,
+            code: "8".into(),
+        },
+    ];
+    assert_eq!(report.problems.len(), 2);
+    assert!(
+        expected
+            .iter()
+            .all(|problem| report.problems.contains(problem))
+    );
+    let students = |project: &Project, settings: &Settings| -> Vec<_> {
+        let sheets = associations(project, settings).unwrap().into_iter();
+        let named = sheets.filter_map(|sheet| Some((sheet.student, sheet.name?)));
+        named.collect()
+    };
+    let sheet = |sheet, name: &str| (sheet, name.to_owned());
+    assert_eq!(
+        students(&project, &settings),
+        [sheet(11, "Bob"), sheet(1, "Ada")]
+    );
+
+    // A student has only one sheet, whatever its subject.
+    set_association(&project, &settings, (2, 0), &Target::Student("42".into())).unwrap();
+    assert_eq!(
+        students(&project, &settings),
+        [sheet(1, "Ada"), sheet(2, "Bob")]
+    );
+    set_association(&project, &settings, (12, 0), &Target::Student("007".into())).unwrap();
+    assert_eq!(
+        students(&project, &settings),
+        [sheet(12, "Ada"), sheet(2, "Bob")]
+    );
+
+    // The choices of all the subjects count.
+    let list = directory.path().join("other.csv");
+    fs::write(&list, "number;name\n1;Ada\n").unwrap();
+    let other = Settings {
+        list: Some(list),
+        ..settings.clone()
+    };
+    let error = choose(&mut project, &other, Manual::Check).unwrap_err();
+    assert!(
+        matches!(error, Error::OtherKey { manual: 4, .. }),
+        "{error}"
+    );
+    choose(&mut project, &other, Manual::Erase).unwrap();
+    let manual = Connection::open(kept.database_path(Module::Association)).unwrap();
+    let sql = "SELECT COUNT(manual) FROM association_association";
+    assert_eq!(
+        manual
+            .query_row(sql, [], |row| row.get::<_, i64>(0))
+            .unwrap(),
+        0
+    );
+}

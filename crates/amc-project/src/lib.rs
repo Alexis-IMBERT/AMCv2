@@ -18,5 +18,5 @@ pub use error::{Error, Result};
 pub use options::{Options, Value};
 pub use paths::Shortcuts;
 pub use preferences::Preferences;
-pub use project::{ModuleSummary, Project, Summary, Version};
+pub use project::{ModuleSummary, Project, Subject, Summary, Version};
 pub use upgrade::Upgraded;

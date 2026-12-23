@@ -471,3 +471,91 @@ fn finds_the_indicative_questions_of_identical_sheets() {
     let plain = |text: &str| text.replace('"', "");
     assert_eq!(plain(&marks), plain(&expected("topics.csv")));
 }
+
+/// Moves the sheets 3 and 4 to a subject that was kept, where the questions
+/// have other numbers.
+fn split(project: &Project) -> Project {
+    let kept = project.versions_directory().join("1");
+    fs::create_dir_all(kept.join("data")).unwrap();
+    for file in ["options.xml", "students.csv"] {
+        fs::copy(fixture(file), kept.join(file)).unwrap();
+    }
+    let kept = Project::open(&kept).unwrap();
+    for module in Module::ALL {
+        let database = kept.database_path(module);
+        project.copy_database(module, &database).unwrap();
+        for (project, other_sheets) in [(project, "student>2"), (&kept, "student<=2")] {
+            let db = Connection::open(project.database_path(module)).unwrap();
+            let sql = "SELECT m.name,c.name FROM sqlite_master AS m, \
+                       pragma_table_info(m.name) AS c WHERE m.type='table'";
+            let mut columns = db.prepare(sql).unwrap();
+            let columns = columns.query_map([], |row| Ok((row.get(0)?, row.get(1)?)));
+            let columns: Vec<(String, String)> = columns.unwrap().map(Result::unwrap).collect();
+            for (table, column) in columns {
+                if column == "student" && !table.ends_with("_alias") {
+                    let sql = format!("DELETE FROM {table} WHERE {other_sheets}");
+                    db.execute(&sql, []).unwrap();
+                }
+                if column == "question" && other_sheets == "student<=2" {
+                    let sql = format!("UPDATE {table} SET question=100-question");
+                    db.execute(&sql, []).unwrap();
+                }
+            }
+        }
+    }
+    let db = Connection::open(kept.database_path(Module::Capture)).unwrap();
+    let sql = "UPDATE capture_zone SET id_a=100-id_a WHERE type=4";
+    db.execute(sql, []).unwrap();
+    kept
+}
+
+#[test]
+fn brings_together_the_marks_of_all_the_subjects() {
+    let (directory, project, mut settings) = spreadsheet_project();
+    settings.absent = true;
+    settings.csv.ticked = Some(Ticked::Letters);
+    // Both subjects have all the questions.
+    let db = Connection::open(project.database_path(Module::Scoring)).unwrap();
+    db.execute_batch(
+        "INSERT OR IGNORE INTO scoring_question (student,question,type,indicative) \
+           SELECT 3,question,type,indicative FROM scoring_question WHERE student=1; \
+         INSERT INTO scoring_answer (student,question,answer,correct) \
+           SELECT 3,question,answer,correct FROM scoring_answer WHERE student=1;",
+    )
+    .unwrap();
+    let export = || {
+        let csv = directory.path().join("marks.csv");
+        let report = export_csv(&project, &settings, Some(&csv)).unwrap();
+        assert_eq!((report.sheets, report.absent), (5, 4));
+        let ods = directory.path().join("marks.ods");
+        export_ods(&project, &settings, Some(&ods)).unwrap();
+        let ods = [cells(&ods, false), cells(&ods, true)];
+        (fs::read_to_string(csv).unwrap(), ods)
+    };
+    let before = export();
+    let kept = split(&project);
+    let after = export();
+    assert_eq!(after.0, before.0);
+    assert_eq!(after.1, before.1);
+
+    // Another question with the same title has its own column.
+    let change = |sql: &str| {
+        let db = Connection::open(kept.database_path(Module::Scoring)).unwrap();
+        db.execute_batch(sql).unwrap();
+    };
+    change("UPDATE scoring_question SET strategy='b=2' WHERE question=99");
+    let titles = export().0.lines().next().unwrap().to_owned();
+    assert!(
+        titles.contains("\"10\";") && titles.contains("\"10 (subject 1)\";"),
+        "{titles}"
+    );
+    assert_eq!(titles.matches("subject 1").count(), 2, "{titles}");
+
+    // Marks out of 10 cannot be with marks out of 20.
+    change("INSERT OR REPLACE INTO scoring_variables (name,value) VALUES ('mark_max','10')");
+    let error = export_csv(&project, &settings, None).unwrap_err();
+    assert!(
+        matches!(error, amc_report::Error::OtherMarking(1)),
+        "{error}"
+    );
+}

@@ -125,8 +125,39 @@ struct Work<'a> {
     pages: Vec<Page>,
 }
 
-/// Writes the annotated sheets, for all the scanned sheets by default.
+/// Writes the annotated sheets, for all the scanned sheets by default. Those of
+/// a subject that was kept are in its own folder.
 pub fn annotate(
+    project: &Project,
+    settings: &Settings,
+    annotation: &Annotation,
+    sheets: Option<&[(i64, i64)]>,
+) -> Result<Annotated> {
+    let mut all: Option<Annotated> = None;
+    for subject in project.captured_subjects()? {
+        let annotated = match annotate_subject(&subject, settings, annotation, sheets) {
+            // The other subjects may have some.
+            Err(Error::NoSheets) => continue,
+            annotated => annotated?,
+        };
+        match &mut all {
+            None => all = Some(annotated),
+            Some(all) => {
+                all.sheets.extend(annotated.sheets);
+                all.problems.extend(annotated.problems);
+                all.former_files.extend(annotated.former_files);
+                for problem in annotated.topic_problems {
+                    if !all.topic_problems.contains(&problem) {
+                        all.topic_problems.push(problem);
+                    }
+                }
+            }
+        }
+    }
+    all.ok_or(Error::NoSheets)
+}
+
+fn annotate_subject(
     project: &Project,
     settings: &Settings,
     annotation: &Annotation,

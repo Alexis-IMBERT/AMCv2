@@ -146,7 +146,7 @@
               value={content.key ?? ""}
               onchange={(event) => changeSelect(event.currentTarget, "key")}
             >
-              <option value="">{t("to-choose")}</option>
+              <option value="" disabled={!!content.key}>{t("to-choose")}</option>
               {#each content.columns as column (column.name)}
                 <option
                   value={column.name}

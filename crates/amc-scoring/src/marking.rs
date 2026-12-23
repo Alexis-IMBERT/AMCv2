@@ -29,7 +29,7 @@ const TICKED: &str = "CASE WHEN manual>=0 THEN manual WHEN total<=0 THEN -1 \
     WHEN black>=?1*total AND black<=?2*total THEN 1 ELSE 0 END";
 
 /// Result of [`mark`].
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 pub struct Report {
     /// Number of sheets with a mark.
     pub sheets: usize,
@@ -46,10 +46,30 @@ struct Sheet {
     copy: i64,
 }
 
-/// Computes all the scores and marks of a project and stores them.
+/// Computes all the scores and marks of a project and stores them, for all its
+/// subjects that have scans.
 ///
-/// Previous marks are only replaced if everything succeeds.
+/// Previous marks of a subject are only replaced if everything succeeds.
 pub fn mark(project: &Project, settings: &Settings) -> Result<Report> {
+    let mut all: Option<Report> = None;
+    for subject in project.captured_subjects()? {
+        let report = settings
+            .for_subject(&subject)
+            .and_then(|settings| mark_subject(&subject, &settings))
+            .map_err(Error::of(&subject))?;
+        all = Some(match all {
+            None => report,
+            Some(all) => Report {
+                sheets: all.sheets + report.sheets,
+                fake: all.fake && report.fake,
+                warnings: [all.warnings, report.warnings].concat(),
+            },
+        });
+    }
+    Ok(all.unwrap_or_default())
+}
+
+fn mark_subject(project: &Project, settings: &Settings) -> Result<Report> {
     let mut connection = project.writable(Module::Scoring, &[Module::Capture, Module::Layout])?;
     let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
     let report = compute(&transaction, settings)?;
@@ -60,6 +80,18 @@ pub fn mark(project: &Project, settings: &Settings) -> Result<Report> {
 /// Whether the stored marks are not those that [`mark`] would store: a box was
 /// corrected, for instance, or an option changed. Nothing is stored.
 pub fn is_outdated(project: &Project, settings: &Settings) -> Result<bool> {
+    for subject in project.captured_subjects()? {
+        let outdated = settings
+            .for_subject(&subject)
+            .and_then(|settings| is_subject_outdated(&subject, &settings));
+        if outdated.map_err(Error::of(&subject))? {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+fn is_subject_outdated(project: &Project, settings: &Settings) -> Result<bool> {
     let mut connection = project.writable(Module::Scoring, &[Module::Capture, Module::Layout])?;
     let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
     let stored = stored_marks(&transaction)?;
@@ -76,14 +108,23 @@ pub fn is_outdated(project: &Project, settings: &Settings) -> Result<bool> {
     Ok(stored.len() != computed.len() || !same)
 }
 
-fn compute(db: &Transaction, settings: &Settings) -> Result<Report> {
-    let missing: bool = db.query_row(
+/// Whether the scoring strategy of a subject was read from its source.
+pub fn has_strategy(project: &Project) -> Result<bool> {
+    let db = project.writable(Module::Scoring, &[Module::Layout])?;
+    Ok(!misses_strategy(&db)?)
+}
+
+fn misses_strategy(db: &Connection) -> Result<bool> {
+    Ok(db.query_row(
         "SELECT NOT EXISTS(SELECT 1 FROM scoring_question) \
          AND EXISTS(SELECT 1 FROM layout.layout_box WHERE role=?)",
         [BOX_ROLE_ANSWER],
         |row| row.get(0),
-    )?;
-    if missing {
+    )?)
+}
+
+fn compute(db: &Transaction, settings: &Settings) -> Result<Report> {
+    if misses_strategy(db)? {
         return Err(Error::NoStrategy);
     }
     let marking = Marking {

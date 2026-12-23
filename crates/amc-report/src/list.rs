@@ -12,6 +12,7 @@ use crate::{
     Color, Error, Font, Language, List, Paper, Result, Settings,
     annotate::text::{Block, Writer, paint},
     marks::Marks,
+    merged::Merged,
     output::{Report, default_file, write},
 };
 
@@ -37,6 +38,8 @@ const LINE: f32 = 0.5;
 /// Writes the list of the students with their marks to a PDF file, by default
 /// in the `exports` folder of the project.
 pub fn export_list(project: &Project, settings: &Settings, file: Option<&Path>) -> Result<Report> {
+    let merged = Merged::read(project)?;
+    let project = merged.as_deref().unwrap_or(project);
     let marks = Marks::read(project, settings, false)?;
     let list = &settings.list;
     let decimal = &settings.decimal_separator;

@@ -70,7 +70,8 @@ pub enum Target {
     Automatic,
 }
 
-/// Associates the sheets with the students from the codes that were read.
+/// Associates the sheets of all the subjects with the students, from the codes
+/// that were read.
 ///
 /// The marks must be computed before: this is when the codes are read.
 pub fn associate(project: &Project, settings: &Settings) -> Result<Report> {
@@ -89,25 +90,60 @@ pub fn associate(project: &Project, settings: &Settings) -> Result<Report> {
         }
     }
 
-    project.create(Module::Association)?;
-    let modules = [Module::Scoring, Module::Capture, Module::Layout];
-    let mut connection = project.writable(Module::Association, &modules)?;
-    let db = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
-    outdate_annotations(&db)?;
-    use_key(&db, key)?;
-    db.execute("UPDATE association_association SET auto=NULL", [])?;
-    set_variable(&db, "code", code.name())?;
+    let mut databases = Vec::new();
+    // On how many sheets each code was read.
+    let mut counts: HashMap<String, i64> = HashMap::new();
+    for subject in project.captured_subjects()? {
+        subject.create(Module::Association)?;
+        let modules = [Module::Scoring, Module::Capture, Module::Layout];
+        let db = subject.writable(Module::Association, &modules)?;
+        for read in read_codes(&db, code, settings.several_sheets)? {
+            *counts.entry(read.code).or_default() += read.sheets;
+        }
+        databases.push(db);
+    }
+    if settings.several_sheets {
+        counts.clear();
+    }
 
     let mut report = Report {
         associated: 0,
         problems: Vec::new(),
     };
-    for read in read_codes(&db, code, settings.several_sheets)? {
-        if read.sheets > 1 {
-            report.problems.push(Problem::SeveralSheets {
+    for db in &mut databases {
+        let db = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        outdate_annotations(&db)?;
+        use_key(&db, key)?;
+        db.execute("UPDATE association_association SET auto=NULL", [])?;
+        set_variable(&db, "code", code.name())?;
+        store_codes(&db, code, settings, &identifiers, &counts, &mut report)?;
+        db.commit()?;
+    }
+    Ok(report)
+}
+
+/// Associates the sheets of a subject. `counts` tells on how many sheets of all
+/// the subjects each code is.
+fn store_codes(
+    db: &Connection,
+    code: &Code,
+    settings: &Settings,
+    identifiers: &HashMap<&str, Vec<&str>>,
+    counts: &HashMap<String, i64>,
+    report: &mut Report,
+) -> Result<()> {
+    for read in read_codes(db, code, settings.several_sheets)? {
+        let sheets = counts.get(&read.code).copied().unwrap_or(0);
+        let sheets = sheets.max(read.sheets);
+        if sheets > 1 {
+            let problem = Problem::SeveralSheets {
                 code: read.code,
-                sheets: read.sheets,
-            });
+                sheets,
+            };
+            // It may already be there for another subject.
+            if !report.problems.contains(&problem) {
+                report.problems.push(problem);
+            }
             continue;
         }
         let (student, copy) = (read.student, read.copy);
@@ -139,8 +175,7 @@ pub fn associate(project: &Project, settings: &Settings) -> Result<Report> {
             }),
         }
     }
-    db.commit()?;
-    Ok(report)
+    Ok(())
 }
 
 /// Associates a sheet by hand.
@@ -163,8 +198,9 @@ pub fn set_association(
         Target::Automatic => None,
     };
 
-    project.create(Module::Association)?;
-    let mut connection = project.writable(Module::Association, &[Module::Capture])?;
+    let subject = project.subject_of(student)?;
+    subject.create(Module::Association)?;
+    let mut connection = subject.writable(Module::Association, &[Module::Capture])?;
     let db = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
     let scanned: bool = db.query_row(
         "SELECT EXISTS (SELECT 1 FROM capture_page WHERE student=? AND copy=?)",
@@ -178,57 +214,108 @@ pub fn set_association(
     use_key(&db, key)?;
     let mut changed = vec![(student, copy)];
     if let (Target::Student(_), false) = (target, settings.several_sheets) {
-        let mut others = db.prepare(
-            "SELECT student,copy FROM association_association WHERE COALESCE(manual,auto)=?",
-        )?;
-        let others = others.query_map([identifier], |row| Ok((row.get(0)?, row.get(1)?)))?;
-        changed.extend(others.collect::<rusqlite::Result<Vec<_>>>()?);
-        db.execute(
-            "UPDATE association_association \
-             SET manual=CASE WHEN manual IS NULL OR auto=?1 THEN ?2 END \
-             WHERE COALESCE(manual,auto)=?1",
-            params![identifier, UNKNOWN],
-        )?;
+        changed.extend(release(&db, identifier)?);
     }
     db.execute(
         "INSERT INTO association_association (student,copy,manual) VALUES (?,?,?) \
          ON CONFLICT (student,copy) DO UPDATE SET manual=excluded.manual",
         params![student, copy, identifier],
     )?;
-    for (student, copy) in changed {
-        // Older versions of AMC read this instead.
+    outdate_sheets(&db, &changed)?;
+    db.commit()?;
+    if let (Target::Student(_), false) = (target, settings.several_sheets) {
+        for other in project.captured_subjects()? {
+            let is_same = other.number() == subject.number();
+            // Its identifiers may be those of another column.
+            if is_same || Stored::read(&other)?.key.as_deref() != Some(key) {
+                continue;
+            }
+            let mut connection = other.writable(Module::Association, &[Module::Capture])?;
+            let db = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
+            let changed = release(&db, identifier)?;
+            if !changed.is_empty() {
+                outdate_annotations(&db)?;
+                outdate_sheets(&db, &changed)?;
+            }
+            db.commit()?;
+        }
+    }
+    Ok(())
+}
+
+/// Removes the sheets of a student, and returns them.
+fn release(db: &Connection, identifier: Option<&str>) -> Result<Vec<(i64, i64)>> {
+    let mut sheets = db.prepare(
+        "SELECT student,copy FROM association_association WHERE COALESCE(manual,auto)=?",
+    )?;
+    let sheets = sheets.query_map([identifier], |row| Ok((row.get(0)?, row.get(1)?)))?;
+    let sheets = sheets.collect::<rusqlite::Result<_>>()?;
+    db.execute(
+        "UPDATE association_association \
+         SET manual=CASE WHEN manual IS NULL OR auto=?1 THEN ?2 END \
+         WHERE COALESCE(manual,auto)=?1",
+        params![identifier, UNKNOWN],
+    )?;
+    Ok(sheets)
+}
+
+/// Same as [`outdate_annotations`], for older versions of AMC.
+fn outdate_sheets(db: &Connection, sheets: &[(i64, i64)]) -> Result<()> {
+    for (student, copy) in sheets {
         db.execute(
             "UPDATE capture_page SET timestamp_annotate=0 WHERE student=? AND copy=?",
             [student, copy],
         )?;
     }
-    db.commit()?;
     Ok(())
 }
 
-/// Erases the choices made by hand, if `change` succeeds.
+/// Erases the choices made by hand in all the subjects, if `change` succeeds.
 pub(crate) fn erase_manual(
     project: &mut Project,
     change: impl FnOnce(&mut Project) -> Result<()>,
 ) -> Result<()> {
-    let mut connection = project.writable(Module::Association, &[Module::Capture])?;
-    let db = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
-    outdate_annotations(&db)?;
-    // Older versions of AMC read this instead.
-    db.execute(
-        "UPDATE capture_page SET timestamp_annotate=0 WHERE (student,copy) IN \
-         (SELECT student,copy FROM association_association WHERE manual IS NOT NULL)",
-        [],
-    )?;
-    db.execute("UPDATE association_association SET manual=NULL", [])?;
+    let mut databases = Vec::new();
+    for subject in project.subjects()? {
+        if subject.module(Module::Association)?.is_some() {
+            databases.push(subject.writable(Module::Association, &[Module::Capture])?);
+        }
+    }
+    let mut transactions = Vec::new();
+    for db in &mut databases {
+        let db = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        outdate_annotations(&db)?;
+        // Older versions of AMC read this instead.
+        db.execute(
+            "UPDATE capture_page SET timestamp_annotate=0 WHERE (student,copy) IN \
+             (SELECT student,copy FROM association_association WHERE manual IS NOT NULL)",
+            [],
+        )?;
+        db.execute("UPDATE association_association SET manual=NULL", [])?;
+        transactions.push(db);
+    }
     change(project)?;
-    db.commit()?;
+    for db in transactions {
+        db.commit()?;
+    }
     Ok(())
 }
 
 /// Codes that can identify the students. Those of the sheets are known once the
 /// marks are computed.
 pub fn codes(project: &Project) -> Result<Vec<Code>> {
+    let mut codes = Vec::new();
+    for subject in project.captured_subjects()? {
+        for code in subject_codes(&subject)? {
+            if !codes.contains(&code) {
+                codes.push(code);
+            }
+        }
+    }
+    Ok(codes)
+}
+
+fn subject_codes(project: &Project) -> Result<Vec<Code>> {
     let read = |module, sql: &str| -> Result<Vec<Text>> {
         if project.module(module)?.is_none() {
             return Ok(Vec::new());
@@ -248,27 +335,29 @@ pub fn codes(project: &Project) -> Result<Vec<Code>> {
         .collect())
 }
 
-/// Student of each scanned sheet.
+/// Student of each scanned sheet, for all the subjects.
 pub fn associations(project: &Project, settings: &Settings) -> Result<Vec<Association>> {
     let students = Students::read(settings)?;
     let key = students.key(settings)?;
-    let stored = Stored::read(project)?;
-    let capture = project.current(Module::Capture)?;
-    let mut statement =
-        capture.prepare("SELECT DISTINCT student,copy FROM capture_page ORDER BY student,copy")?;
-    let sheets = statement.query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?;
     let mut associations = Vec::new();
-    for sheet in sheets {
-        let sheet = sheet?;
-        let (automatic, manual) = stored.sheets.get(&sheet).cloned().unwrap_or_default();
-        associations.push(Association {
-            student: sheet.0,
-            copy: sheet.1,
-            automatic,
-            manual,
-            name: None,
-            shared: false,
-        });
+    for subject in project.captured_subjects()? {
+        let stored = Stored::read(&subject)?;
+        let capture = subject.current(Module::Capture)?;
+        let sql = "SELECT DISTINCT student,copy FROM capture_page ORDER BY student,copy";
+        let mut statement = capture.prepare(sql)?;
+        let sheets = statement.query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?;
+        for sheet in sheets {
+            let sheet = sheet?;
+            let (automatic, manual) = stored.sheets.get(&sheet).cloned().unwrap_or_default();
+            associations.push(Association {
+                student: sheet.0,
+                copy: sheet.1,
+                automatic,
+                manual,
+                name: None,
+                shared: false,
+            });
+        }
     }
     let mut counts: HashMap<String, usize> = HashMap::new();
     for identifier in associations.iter().filter_map(Association::identifier) {
