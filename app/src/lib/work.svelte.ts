@@ -15,6 +15,8 @@ export async function exclusive<T>(project: string, action: () => Promise<T>): P
   if (running.has(project)) throw t("busy"); // As the errors of the core.
   running.add(project);
   try {
+    // The boxes changed before must be stored in the project as it is now.
+    await settled();
     return await action();
   } finally {
     running.delete(project);
@@ -31,6 +33,8 @@ export class Preparation {
   error = $state("");
   strategyError = $state("");
   question = $state<"commands" | "captured" | null>(null);
+  /** Number of times so far: the pages that were read may be erased. */
+  finished = $state(0);
   log = $state.raw<string[]>([]);
   #choices = { allowCommands: false, eraseCaptures: false };
 
@@ -66,6 +70,7 @@ export class Preparation {
       this.subject = subject;
       this.strategyError = strategy_error ?? "";
       this.done = true;
+      this.finished += 1;
     } catch (reason) {
       const { code, message } = core.failure(reason);
       if (code === "commands" || code === "captured") this.question = code;
@@ -139,7 +144,6 @@ export class Files {
     this.busy = what;
     this.error = "";
     try {
-      await settled();
       await exclusive(this.project, action);
     } catch (reason) {
       this.error = String(reason);

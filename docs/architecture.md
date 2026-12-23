@@ -491,7 +491,7 @@ Les notes affichées sont comparées à celles qu'un nouveau calcul donnerait, s
 
 La liste des étudiants, la colonne qui les identifie et le code des copies sont enregistrés dans `options.xml`, comme le fait AMC, sans toucher aux autres options. Si AMC a le projet ouvert au même moment, il peut ensuite réécrire ses propres valeurs. L'application refuse de changer de colonne tant que des copies sont associées à la main. Les exports et l'annotation suivent les options du projet, qui ne se changent pas encore dans l'application.
 
-L'application demande avant de lancer d'autres programmes que LaTeX, avant d'effacer des scans déjà lus et, au premier import, si des copies ont été photocopiées. Les chemins des documents viennent du projet : seuls des fichiers `.pdf`, `.tex`, `.txt`, `.csv` et `.ods` sont ouverts avec le programme habituel du système, après avoir suivi les liens, et un document doit être dans le dossier du projet.
+L'application demande avant de lancer d'autres programmes que LaTeX, avant d'effacer des scans déjà lus et, au premier import, si des copies ont été photocopiées. Les chemins des documents viennent du projet : seuls des fichiers `.pdf`, `.tex`, `.txt`, `.csv` et `.ods` sont ouverts avec le programme habituel du système, d'après l'extension du vrai fichier, une fois les liens suivis.
 
 Un clic sur une case ne change qu'elle : les autres gardent leur état dans la base, même si l'écran est en retard. Un seul travail long (documents, import, notes, association, annotation, exports) tourne à la fois sur un projet, et il continue si l'on change d'onglet.
 

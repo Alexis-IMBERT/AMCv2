@@ -51,7 +51,7 @@ pub fn annotate(project: PathBuf, language: &str) -> Result<Annotated> {
 /// Opens a file with the usual program of the system.
 #[tauri::command(async)]
 pub fn open_result(file: &Path) -> Result<()> {
-    open_file(file, &["ods", "csv", "pdf", "txt"], None)
+    open_file(file, &["ods", "csv", "pdf", "txt"])
 }
 
 /// Shows a file in its folder.

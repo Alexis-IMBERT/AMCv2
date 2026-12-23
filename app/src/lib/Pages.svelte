@@ -5,12 +5,13 @@
   import ImportScans from "./ImportScans.svelte";
   import Page from "./Page.svelte";
   import { entries, key, matches, sheetName, type Filter } from "./pages";
-  import { scanImport } from "./work.svelte";
+  import { preparation, scanImport } from "./work.svelte";
 
   let { project }: { project: string } = $props();
 
   // Not in a derived value, which would not follow an object that it creates.
   const scans = untrack(() => scanImport(project));
+  const documents = untrack(() => preparation(project));
   const filters: Filter[] = ["all", "check", "corrected", "missing"];
   let reading = $state.raw<core.Reading | null>(null);
   let error = $state("");
@@ -47,9 +48,9 @@
     await load();
     if (!current) choose(filter);
   }
-  const imports = $derived(scans.finished);
+  const versions = $derived(scans.finished + documents.finished);
   $effect(() => {
-    void imports;
+    void versions;
     untrack(() => void refresh());
   });
 </script>
@@ -99,8 +100,8 @@
       {/if}
     </aside>
     {#if current}
-      <!-- An import may replace the page that is shown. -->
-      {#key `${selected} ${imports}`}
+      <!-- An import or a new subject may replace the page that is shown. -->
+      {#key `${selected} ${versions}`}
         <Page
           {project}
           page={current}
