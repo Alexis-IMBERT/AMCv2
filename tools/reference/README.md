@@ -39,6 +39,12 @@ python3 tools/reference/latex.py crates/amc-latex/tests/fixtures/exam
 
 Les sujets `exam` et `odd` ont été écrits pour ces tests.
 
+`text.pl` traduit des sources AMC-TXT en LaTeX avec AMC. Les sources ont été écrites pour ces tests.
+
+```sh
+perl tools/reference/text.pl crates/amc-txt/tests/fixtures/*.txt
+```
+
 ## Origine des données
 
 - `mult-copies/` et les fichiers `options/2011.xml` et `options/1.7.xml` viennent des tests d'AMC (`mult-copies-upgrade` et `upgrade`), sous GPL 2 ou ultérieure. Les références actuelles ont été produites avec la branche `master` d'AMC, version de développement postérieure à 1.7.0.

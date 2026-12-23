@@ -1,0 +1,71 @@
+# Marks, groups and questions of every kind
+Title: A [*bold*] title & more
+Lang: FR
+PaperSize: A4
+Columns: 2
+BoxColor: #ff8000
+L-None: None of [_these_]
+L-Question: Exercise
+L-OpenText: See below
+L-OpenReserved: Reserved
+DefaultScoringS: b=2
+PackageOptions: noshuffle,,nowatermark
+Presentation: Answer \all questions: 50% ~ {2} #1 $3 a_b x^2 a-b *
+
+[== Part ==] [/under/] [|code|] [[$\frac{1}{2}$]] [latex]\emph{x}[/latex]
+!{center}[width=2cm]image.png! and !other.png!
+
+* Simple question
+over two lines
++ yes
+- no
+
+** Multiple, with the default scoring
++ a
++ b
+- c
+
+**[id=points]{b=1,m=-1} Multiple
++[A]{b=2} a
+-[B] b [verbatim]one line[/verbatim]
+
+*<lines=3,dots=false>[id=open] Open question
+-[W]{0} w
++[R]{1} r
+
+**[name=survey,indicative,columns=2,horiz,ordered] Survey
+- 1
+- 2
+
+*([group=Sums,needspace=3cm,numquestions=1] Header - of the group
+*[first] First
++ 1
+- 2
+* Element
++ 1
+- 2
+*[next] Follows the element
++ 1
+- 2
+*[last] Last
++ 1
+- 2
+*) Footer
+on two lines
+
+*([shuffle=false,columns=3,custom] Nested
+*([cut]
+* Inside
+- 1
++ 2
+*) End
+*)
+
+*[group=Sums] Out of its group
+[verbatim]
+if (a_b) {
+    # not a comment
+}
+[/verbatim]
++ 1
+- 2

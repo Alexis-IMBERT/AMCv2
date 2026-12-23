@@ -23,6 +23,8 @@ pub enum Error {
     MissingMark { page: String, mark: &'static str },
     #[error("cannot write {}: {source}", .path.display())]
     Write { path: PathBuf, source: io::Error },
+    #[error(transparent)]
+    Source(#[from] amc_txt::Error),
     #[error("the project has no source file")]
     NoSource,
     #[error("the source file {} does not exist", .0.display())]

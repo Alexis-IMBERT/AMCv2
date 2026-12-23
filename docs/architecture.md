@@ -156,7 +156,23 @@ Pendant la compilation, l'extension LaTeX `automultiplechoice` écrit deux fichi
 - Les documents qui ne sont pas demandés sont supprimés : ils ne correspondraient plus au nouveau sujet.
 - Comme l'interface d'AMC, `amcv2 prepare` écrit dans `options.xml` les options que la source choisit : formulaire PDF, moteur LaTeX, place des notes sur les copies corrigées. Le reste du fichier ne change pas. Les autres options demandées par la source sont ignorées, alors qu'AMC les accepte toutes : elles pourraient déplacer les dossiers du projet.
 
-Les sources AMC-TXT ne sont pas encore lues.
+### Sources AMC-TXT
+
+`amc-txt` traduit le format texte d'AMC en LaTeX. Le résultat est écrit dans le fichier `DOC-filtered.tex`, puis compilé comme les autres sources. Il est identique, octet par octet, à celui d'AMC :
+
+- pour les 25 sources AMC-TXT de sa suite de tests et de ses modèles ;
+- pour 27 000 sources tirées au hasard : même code LaTeX quand AMC l'accepte, refus aux mêmes lignes sinon.
+
+Il y a quelques écarts voulus :
+
+- `IncludeFile` fonctionne en début de ligne. AMC inclut le fichier, puis signale une option inconnue et refuse le sujet ;
+- un fichier qui s'inclut lui-même est refusé ;
+- la marque d'ordre des octets, que certains éditeurs de Windows ajoutent, est ignorée. Avec AMC, elle fait perdre la première ligne ;
+- le paquet `fancyvrb` est toujours chargé s'il y a du texte `[verbatim]` ;
+- les questions hors de tout groupe (après un `*)` de trop) sont absentes du sujet, comme avec AMC, mais elles sont signalées ;
+- les polices ne sont pas vérifiées avant la compilation : LaTeX signale celles qui manquent.
+
+La consigne du numéro d'étudiant, que la source peut omettre, est écrite dans la langue du système, en français ou en anglais (`--language`).
 
 ### Sécurité
 
@@ -195,7 +211,9 @@ Compilation complète, à partir des sources LaTeX de la suite de tests d'AMC (6
 | Refusé par les deux (police ou extension LaTeX absente, réglage propre au test) | 8 |
 | Différent | 2 |
 
-Les deux différences : les accents (voir ci-dessous), et un projet déjà noté, dont `amc-latex` efface les anciennes notes comme le fait l'interface d'AMC. La graine de pgf enregistrée avec le barème n'est pas comparée : elle vaut la minute du jour multipliée par l'année, donc elle change d'une compilation à l'autre.
+Sur les 15 cas AMC-TXT, 14 sont identiques. Le dernier diffère par les accents (voir ci-dessous).
+
+Les deux différences des sources LaTeX : les accents (voir ci-dessous), et un projet déjà noté, dont `amc-latex` efface les anciennes notes comme le fait l'interface d'AMC. La graine de pgf enregistrée avec le barème n'est pas comparée : elle vaut la minute du jour multipliée par l'année, donc elle change d'une compilation à l'autre.
 
 Différences voulues avec AMC :
 
@@ -227,5 +245,5 @@ Ordre proposé, chaque point étant comparé à AMC :
 1. `amc-project` : ouvrir les projets des tests `upgrade` et `mult-copies-upgrade`.
 2. `amc-scoring` : tests `scoring`, `scoringenv`, puis notes complètes.
 3. `amc-omr` : tous les scans des tests, avec mesures de vitesse, puis l'import des PDF et des formulaires. Fait.
-4. `amc-latex` et `amc-txt`. `amc-latex` est fait.
+4. `amc-latex` et `amc-txt`. Fait.
 5. `amc-report`.

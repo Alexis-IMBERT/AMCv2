@@ -12,7 +12,7 @@ use rusqlite::{OptionalExtension, Transaction};
 use serde::Serialize;
 
 use crate::{
-    Document, Engine, Error, Layout, Result, Strategy, check,
+    Document, Engine, Error, Language, Layout, Result, Strategy, check,
     compile::{Compiler, Output, remove},
     files::{self, Message, annotations_outdated, read, regex, update},
     paths, positions, store_strategy,
@@ -26,9 +26,9 @@ const KEPT: &str = ".amcv2-";
 const PREVIOUS: &str = "previous-";
 /// Start of the names of the variables that are options of the project.
 const OPTION: &str = "project:";
-/// Options that the LaTeX package or the top of the source may give. The others
+/// Options that the LaTeX package or the source may give. The others
 /// could move the folders of the project, or make it unusable.
-const SOURCE_OPTIONS: [&str; 2] = ["moteur_latex_b", "pdfform"];
+const SOURCE_OPTIONS: [&str; 3] = ["moteur_latex_b", "nombre_copies", "pdfform"];
 
 /// Choices for the preparation of a project.
 #[derive(Debug, Clone)]
@@ -46,8 +46,9 @@ pub struct Settings {
     pub allow_commands: bool,
     /// Accepts to erase the scans and the marks, after a backup.
     pub erase_captures: bool,
-    /// Whether the source may start with options for AMC.
-    header: bool,
+    /// Language of the texts that a source in AMC-TXT does not give.
+    pub language: Language,
+    format: Format,
     pub(crate) job: String,
     pub(crate) build_directory: PathBuf,
     pub(crate) filtered_source: PathBuf,
@@ -55,15 +56,27 @@ pub struct Settings {
     pub(crate) positions: PathBuf,
 }
 
+/// How to read a source.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Format {
+    Latex,
+    /// LaTeX that may start with options for AMC.
+    LatexWithHeader,
+    /// AMC-TXT.
+    Text,
+}
+
 impl Settings {
     pub fn from_project(project: &Project) -> Result<Self> {
         let options = project.options();
         let text = |key| options.text(key).filter(|value| !value.is_empty());
         let path = |key, default| project.shortcuts().resolve(text(key).unwrap_or(default));
-        let filter = text("filter").unwrap_or_default();
-        if !matches!(filter, "" | "latex") {
-            return Err(Error::UnsupportedFormat(filter.to_owned()));
-        }
+        let format = match text("filter").unwrap_or_default() {
+            "" => Format::Latex,
+            "latex" => Format::LatexWithHeader,
+            "plain" => Format::Text,
+            filter => return Err(Error::UnsupportedFormat(filter.to_owned())),
+        };
         let mut positions = "DOC-calage.xy";
         // Very old projects read the positions from a PDF file.
         if let Some(path) = text("doc_setting").filter(|path| !path.ends_with(".pdf")) {
@@ -90,7 +103,8 @@ impl Settings {
             individual_solution: false,
             allow_commands: false,
             erase_captures: false,
-            header: filter == "latex",
+            language: Language::default(),
+            format,
             job: text("jobname").unwrap_or(paths::DEFAULT_JOB).to_owned(),
             build_directory: path("build_dir", "."),
             filtered_source: path("filtered_source", "DOC-filtered.tex"),
@@ -134,7 +148,7 @@ pub struct Prepared {
     pub interrupted: Vec<PathBuf>,
 }
 
-/// Options for AMC, at the top of the source.
+/// What the source asks for, beside the documents.
 #[derive(Default)]
 struct Header {
     engine: Option<String>,
@@ -142,9 +156,39 @@ struct Header {
     preprocess: Vec<String>,
     /// Whether this program must run for each document.
     each_document: bool,
+    /// LaTeX code of a source in another format.
+    translation: Option<String>,
+    /// Whether the source has one sheet for each student of a list.
+    nominative: bool,
 }
 
 impl Header {
+    fn new(settings: &Settings, log: &mut dyn FnMut(&str)) -> Result<Self> {
+        match settings.format {
+            Format::Latex => Ok(Self::default()),
+            Format::LatexWithHeader => Self::read(&settings.source),
+            Format::Text => {
+                let translation = amc_txt::translate(&settings.source, settings.language)?;
+                for line in translation.ignored {
+                    log(&format!(
+                        "% The question at line {line} is not in any group: it is ignored"
+                    ));
+                }
+                Ok(Self {
+                    engine: Some(translation.engine),
+                    translation: Some(translation.latex),
+                    nominative: translation.nominative,
+                    ..Self::default()
+                })
+            }
+        }
+    }
+
+    /// Whether LaTeX compiles another file than the source.
+    fn changes_source(&self) -> bool {
+        self.translation.is_some() || !self.preprocess.is_empty()
+    }
+
     fn read(source: &Path) -> Result<Self> {
         let option = regex(r"^%%AMC:\s*([a-zA-Z0-9_-]+)\s*=\s*(.*)");
         let content = read(source)?;
@@ -175,6 +219,7 @@ struct Builder<'a> {
     settings: &'a Settings,
     header: Header,
     compiler: Compiler<'a>,
+    /// Whether the file that LaTeX compiles is ready.
     preprocessed: bool,
 }
 
@@ -187,11 +232,7 @@ impl<'a> Builder<'a> {
         if !settings.source.is_file() {
             return Err(Error::MissingSource(settings.source.clone()));
         }
-        let header = if settings.header {
-            Header::read(&settings.source)?
-        } else {
-            Header::default()
-        };
+        let header = Header::new(settings, log)?;
         let engine = header.engine.as_deref().map(Engine::new);
         let engine = engine.unwrap_or_else(|| settings.engine.clone());
         paths::check(project, settings, &engine)?;
@@ -206,16 +247,16 @@ impl<'a> Builder<'a> {
                 return Err(Error::CommandNotAllowed(engine.to_string()));
             }
         }
-        let source = if header.preprocess.is_empty() {
-            &settings.source
-        } else {
+        let source = if header.changes_source() {
             &settings.filtered_source
+        } else {
+            &settings.source
         };
         let (Some(directory), Some(name)) = (source.parent(), source.file_name()) else {
             return Err(Error::MissingSource(source.clone()));
         };
         let mut definitions = Vec::new();
-        if settings.sheets > 0 {
+        if settings.sheets > 0 && !header.nominative {
             definitions.push(("AMCNombreCopies", settings.sheets.to_string()));
         }
         if !settings.package_options.is_empty() {
@@ -242,8 +283,13 @@ impl<'a> Builder<'a> {
     }
 
     fn build(&mut self, document: Document) -> Result<Output> {
-        if !self.header.preprocess.is_empty() && (!self.preprocessed || self.header.each_document) {
-            self.preprocess()?;
+        if !self.preprocessed || self.header.each_document {
+            if let Some(latex) = &self.header.translation {
+                let path = &self.settings.filtered_source;
+                fs::write(path, latex).map_err(Error::write(path))?;
+            } else if !self.header.preprocess.is_empty() {
+                self.preprocess()?;
+            }
             self.preprocessed = true;
         }
         self.compiler.compile(document)
@@ -326,6 +372,9 @@ pub fn prepare(
     let mut variables = variables(&subject)?;
     if let Some(engine) = &builder.header.engine {
         variables.insert(format!("{OPTION}moteur_latex_b"), engine.clone());
+    }
+    if builder.header.nominative {
+        variables.insert(format!("{OPTION}nombre_copies"), "0".to_owned());
     }
     variables.extend(output.package.map(|v| ("styversion".to_owned(), v)));
 
@@ -736,5 +785,20 @@ mod tests {
             assert_eq!(fs::read_to_string(path(name)).unwrap(), name);
         }
         assert!(!path("created").exists());
+    }
+
+    #[test]
+    fn puts_the_options_back() {
+        let (project, previous) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let path = project.path().join("options.xml");
+        let before = "<project><pdfform>1</pdfform></project>";
+        fs::write(&path, before).unwrap();
+        let options = [("pdfform".to_owned(), "0".to_owned())].into();
+        let mut replaced = Replaced::new(previous.path());
+        let opened = Project::open(project.path()).unwrap();
+        store_options(&opened, &options, previous.path(), &mut replaced).unwrap();
+        assert!(fs::read_to_string(&path).unwrap().contains(">0<"));
+        replaced.undo().unwrap();
+        assert_eq!(fs::read_to_string(&path).unwrap(), before);
     }
 }

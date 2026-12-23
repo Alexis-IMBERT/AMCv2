@@ -1,0 +1,9 @@
+PreAssociation: list.csv
+PreAssociationKey: number
+PreAssociationName: \surname{}
+Lang: JA
+Code: 7
+Title: 試験
+* 質問
++ はい
+- いいえ

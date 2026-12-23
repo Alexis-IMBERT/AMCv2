@@ -14,6 +14,7 @@ amc-latex = { path = "crates/amc-latex" }
 amc-omr = { path = "crates/amc-omr" }
 amc-project = { path = "crates/amc-project" }
 amc-scoring = { path = "crates/amc-scoring" }
+amc-txt = { path = "crates/amc-txt" }
 clap = { version = "4.6", features = ["derive"] }
 fax = "0.2.7"
 hayro = "0.10"

@@ -1,0 +1,33 @@
+title: Questions
+AnswerSheetTitle: Answers
+AnswerSheetPresentation: Fill the boxes.
+AnswerSheetColumns: maths:2;!maths, physics:1;1
+SeparateAnswerSheet: 1
+AutoMarks: yes
+CompleteMulti: no
+QuestionBlocks: False
+ShuffleQuestions: 0
+Code: 8
+CodeDigitsDirection: horizontal
+Pages: 2+1
+SingleSided: 1
+ManualDuplex: 1
+NameFieldWidth: 6cm
+NameFieldLines: 3
+L-Name: Your name
+RandomSeed: 42
+LaTeX: 1
+LaTeX-Preambule: \usepackage{tikz}
+\newcommand{\x}{y}
+LaTeX-BeginDocument: \parindent0pt
+LaTeX-BeginCopy: \hrule
+LaTeX-EndCopy: \vfill
+PDF-BeginCopy: before.pdf
+PDF-EndCopy: after.pdf
+LaTeXEngine: pdflatex
+Font:
+xltxtra: 0
+Disable: images
+* Is $x-y$ [*positive*] !really!?
++ yes
+- no
