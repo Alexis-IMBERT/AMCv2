@@ -5,7 +5,7 @@ use serde::Serialize;
 
 use crate::{
     Error, Module, Options, Result, Shortcuts, Status,
-    database::{create_capture, open, version},
+    database::{create, open, version},
     upgrade::{self, Upgraded},
 };
 
@@ -98,14 +98,16 @@ impl Project {
         Ok(connection)
     }
 
-    /// Creates the database of the scans if it does not exist: AMC only does
-    /// so when the first scans are read.
-    pub fn create_capture(&self) -> Result<()> {
-        let path = self.database_path(Module::Capture);
+    /// Creates a database if it does not exist: AMC only does so when it first
+    /// needs it.
+    pub fn create(&self, module: Module) -> Result<()> {
+        let path = self.database_path(module);
         if path.is_file() {
             return Ok(());
         }
-        create_capture(&path)
+        let directory = self.data_directory();
+        std::fs::create_dir_all(&directory).map_err(Error::io(directory))?;
+        create(module, &path)
     }
 
     /// Opens a database for writing, with others attached under their own name,

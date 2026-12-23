@@ -8,6 +8,7 @@ mod error;
 mod options;
 mod paths;
 mod project;
+mod schema;
 mod upgrade;
 
 pub use database::{Module, Status};

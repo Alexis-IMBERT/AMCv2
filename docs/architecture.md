@@ -112,7 +112,7 @@ Différences voulues avec AMC :
 
 AMC appelle pour cela `pdfimages`, `qpdf`, `pdftk`, Ghostscript, ImageMagick et poppler. `amc-omr` utilise [`hayro`](https://github.com/LaurenzV/hayro), en Rust (Apache-2.0 ou MIT). Seul le PostScript demande encore Ghostscript, s'il est installé.
 
-- Une page de PDF faite d'une seule image donne cette image, sans rééchantillonnage. Les autres sont dessinées à 250 ppp, comme dans l'interface d'AMC.
+- Une page de PDF faite d'une seule image donne cette image, sans rééchantillonnage. Les autres sont dessinées à 250 ppp, comme dans l'interface d'AMC, avec au plus 40 millions de pixels par page.
 - Les réponses et le nom d'un formulaire PDF sont lus directement. Si rien n'y est coché, le fichier est traité comme un scan, car il a pu être imprimé.
 
 Comparaison avec AMC, à partir des fichiers d'origine de sa suite de tests (mêmes pages reconnues, mêmes échecs) :
@@ -137,28 +137,52 @@ Différences voulues avec AMC :
 - un champ de formulaire absent du sujet est ignoré ;
 - le mot de passe du projet n'empêche pas de lire un PDF qui n'en demande pas.
 
-## 6. Traductions
+## 6. Préparation des sujets
+
+Pendant la compilation, l'extension LaTeX `automultiplechoice` écrit deux fichiers à côté du PDF : `.xy`, la position des cases et des marques, et `.amc`, les questions et leur barème. `amc-latex` les vérifie et remplit les bases `layout` et `scoring`, créées si besoin :
+
+```sh
+amcv2 read-latex PROJET --strategy BAREME.amc --layout SUJET.xy --characters CATALOGUE.amc --corrected-pages CORRIGES.xy
+```
+
+Chaque fichier est facultatif. S'il y a une erreur dans les questions (nombre de bonnes réponses d'une question simple, question ou réponse en double), rien n'est enregistré, comme avec AMC. Les défauts de mise en page (pas de champ pour le nom, case hors de la page, marques décalées…) sont signalés et enregistrés.
+
+La compilation elle-même, et la lecture des sources AMC-TXT, ne sont pas encore faites.
+
+Comparaison avec AMC : les bases sont identiques, aux 15 chiffres près qu'AMC garde des positions.
+
+| Fichiers | Position des cases | Barème | Catalogue | Corrigés |
+|---|---|---|---|---|
+| Suite de tests d'AMC | 67 sujets | 64 sur 65, le dernier à cause des accents | 65 | 46 |
+| Les mêmes, modifiés au hasard | 1 300, dont 627 refusés par les deux | 1 800, dont 1 127 avec les mêmes erreurs trouvées par les deux | | |
+
+Différences voulues avec AMC :
+
+- les accents des noms de questions et des lettres des cases sont lus en UTF-8 ; dans la base du barème, AMC enregistre `dÃ©jÃ ` pour `déjà` ;
+- la fin d'une question qui n'a pas commencé est ignorée ; AMC ajoute une question sans numéro.
+
+## 7. Traductions
 
 - Application : fichiers Fluent, un dossier par langue. L'anglais est la langue de repli.
 - Les traductions d'AMC (dix fichiers `.po`) pourront être réutilisées après la V1.
 - Un contrôle automatique signalera les clés manquantes en français ou en anglais.
 
-## 7. Site
+## 8. Site
 
 GitHub Pages est disponible, car le dépôt est public. Proposition **à valider** : un dossier `site/` avec Astro Starlight, qui gère nativement plusieurs langues, publié par GitHub Actions. Contenu initial, en français et en anglais : présentation, téléchargement, prise en main, passage depuis AMC. La mise en ligne attendra une première version utilisable.
 
-## 8. Maintenance et versions
+## 9. Maintenance et versions
 
 - **Dependabot** suit GitHub Actions et Cargo. npm sera ajouté avec l'application.
 - **release-please** prépare une pull request de version à partir des commits, avec une version unique pour tous les composants.
 - **Installateurs** : une compilation par système à chaque version. La signature pour macOS et Windows reste à décider ; sans elle, ces systèmes affichent un avertissement.
 
-## 9. Suite : étape 2
+## 10. Suite : étape 2
 
 Ordre proposé, chaque point étant comparé à AMC :
 
 1. `amc-project` : ouvrir les projets des tests `upgrade` et `mult-copies-upgrade`.
 2. `amc-scoring` : tests `scoring`, `scoringenv`, puis notes complètes.
 3. `amc-omr` : tous les scans des tests, avec mesures de vitesse, puis l'import des PDF et des formulaires. Fait.
-4. `amc-latex` et `amc-txt`.
+4. `amc-latex` et `amc-txt`. La lecture des fichiers écrits par LaTeX est faite.
 5. `amc-report`.

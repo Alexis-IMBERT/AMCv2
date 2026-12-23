@@ -1,0 +1,38 @@
+\documentclass{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[box,separateanswersheet]{automultiplechoice}
+\begin{document}
+\AMCrandomseed{17}
+\baremeDefautS{e=0,b=1,m=-0.25}
+\baremeDefautM{formula=NBC/NB\% 5}
+\element{general}{\begin{question}{sum}\bareme{b=2}
+  One and one?
+  \begin{reponseshoriz}\bonne{Two}\bareme{b=3}\mauvaise{Three}\mauvaise{Four}\end{reponseshoriz}
+\end{question}\par}
+\element{general}{\begin{questionmult}{even}
+  Even numbers?
+  \begin{reponses}\bonne{2}\mauvaise{3}\bonne{4}\end{reponses}
+\end{questionmult}\par}
+\element{general}{\begin{question}{survey}\QuestionIndicative
+  Was it long?
+  \begin{reponseshoriz}\mauvaise{Yes}\mauvaise{No}\end{reponseshoriz}
+\end{question}\par}
+\exemplaire{2}{
+  \noindent Exam\par
+  \begin{questionmultx}{square}
+    Eleven squared?
+    \AMCnumericChoices{121}{digits=3,sign=false,scoreexact=2}
+  \end{questionmultx}\par
+  \restituegroupe{general}
+  \begin{question}{essay}
+    Explain.
+    \AMCOpen{lines=2}{\mauvaise[W]{W}\bareme{0}\bonne[C]{C}\bareme{2}}
+  \end{question}
+  \AMCcleardoublepage
+  \AMCformBegin
+  \AMCcode{number}{2}\par
+  \champnom{\fbox{Name}}\par
+  \AMCform
+}
+\end{document}

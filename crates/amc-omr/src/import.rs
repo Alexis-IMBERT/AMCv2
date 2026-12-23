@@ -183,6 +183,8 @@ fn is_postscript(file: &[u8]) -> bool {
 
 /// PostScript is a programming language: this needs Ghostscript.
 fn postscript_to_pdf(path: &Path) -> std::result::Result<Vec<u8>, String> {
+    // Ghostscript takes a relative path that starts with a dash for an option.
+    let path = std::path::absolute(path).map_err(|e| e.to_string())?;
     let names = if cfg!(windows) {
         ["gswin64c", "gswin32c"].as_slice()
     } else {
@@ -192,7 +194,7 @@ fn postscript_to_pdf(path: &Path) -> std::result::Result<Vec<u8>, String> {
         let output = Command::new(name)
             .args(["-q", "-dSAFER", "-dBATCH", "-dNOPAUSE", "-sDEVICE=pdfwrite"])
             .args(["-sstdout=%stderr", "-sOutputFile=-"])
-            .arg(path)
+            .arg(&path)
             .output();
         match output {
             Ok(output) if output.status.success() => return Ok(output.stdout),

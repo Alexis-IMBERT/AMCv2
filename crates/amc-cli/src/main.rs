@@ -45,6 +45,12 @@ enum Command {
         #[command(flatten)]
         options: CaptureOptions,
     },
+    /// Store the files that LaTeX wrote with the subject
+    ReadLatex {
+        project: PathBuf,
+        #[command(flatten)]
+        files: LatexFiles,
+    },
     /// Draw how a scan is understood, to find out why it is not recognized
     Diagnose {
         project: PathBuf,
@@ -54,6 +60,53 @@ enum Command {
         #[command(flatten)]
         options: CaptureOptions,
     },
+}
+
+#[derive(Args)]
+#[group(required = true, multiple = true)]
+struct LatexFiles {
+    /// Positions of the boxes: `.xy` file of the subject
+    #[arg(long)]
+    layout: Option<PathBuf>,
+    /// Questions and scoring strategies: `.amc` file made for the marks
+    ///
+    /// Nothing is stored if there are mistakes in the questions.
+    #[arg(long)]
+    strategy: Option<PathBuf>,
+    /// Characters of the boxes: `.amc` file of the catalog
+    #[arg(long)]
+    characters: Option<PathBuf>,
+    /// Pages of the individual solutions: `.xy` file of these solutions
+    #[arg(long)]
+    corrected_pages: Option<PathBuf>,
+}
+
+impl LatexFiles {
+    fn store(self, project: &Project) -> amc_latex::Result<serde_json::Value> {
+        let mut result = serde_json::Map::new();
+        if let Some(path) = self.strategy {
+            let mistakes = amc_latex::check(&path)?;
+            if !mistakes.is_empty() {
+                result.insert("mistakes".into(), serde_json::json!(mistakes));
+                return Ok(result.into());
+            }
+            let strategy = amc_latex::store_strategy(project, &path)?;
+            result.insert("strategy".into(), serde_json::json!(strategy));
+        }
+        if let Some(path) = self.layout {
+            let layout = amc_latex::store_layout(project, &path)?;
+            result.insert("layout".into(), serde_json::json!(layout));
+        }
+        if let Some(path) = self.characters {
+            let count = amc_latex::store_characters(project, &path)?;
+            result.insert("characters".into(), count.into());
+        }
+        if let Some(path) = self.corrected_pages {
+            let count = amc_latex::store_corrected_pages(project, &path)?;
+            result.insert("corrected_pages".into(), count.into());
+        }
+        Ok(result.into())
+    }
 }
 
 /// Settings that replace those of the project.
@@ -148,6 +201,7 @@ fn run(command: Command) -> Result<serde_json::Value, Box<dyn std::error::Error>
             settings.pdf_density = pdf_density.map_or(settings.pdf_density, f64::from);
             serde_json::json!(amc_omr::import(&project, &settings, &files)?)
         }
+        Command::ReadLatex { project, files } => files.store(&Project::open(&project)?)?,
         Command::Diagnose {
             project,
             scan,
