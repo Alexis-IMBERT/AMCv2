@@ -80,12 +80,16 @@ impl Engine {
             })
     }
 
-    /// The program, which TeX Live lets write files only below the current
-    /// folder, unless `write_anywhere` is set.
-    fn program(&self, write_anywhere: bool) -> Command {
+    /// The program. Unless it is `trusted`, TeX Live lets the document write
+    /// files only below the current folder, and run only a few safe programs.
+    fn program(&self, trusted: bool) -> Command {
         let mut program = Command::new(&self.command);
-        if !write_anywhere {
+        if !trusted {
             program.env("openout_any", "p");
+            // A stricter choice must stay.
+            if runs_any_program(&setting(&self.command, "shell_escape")) {
+                program.env("shell_escape", "p");
+            }
         }
         program
     }
@@ -107,6 +111,24 @@ impl Engine {
         }
         directory
     }
+}
+
+/// Value of a setting of TeX Live, or nothing with other distributions.
+fn setting(engine: &str, name: &str) -> String {
+    let output = Command::new("kpsewhich")
+        .arg(format!("-progname={engine}"))
+        .arg(format!("-var-value={name}"))
+        .stdin(Stdio::null())
+        .output();
+    output.map_or_else(
+        |_| String::new(),
+        |output| String::from_utf8_lossy(&output.stdout).trim().to_owned(),
+    )
+}
+
+/// Whether `shell_escape` lets a document run any program.
+fn runs_any_program(shell_escape: &str) -> bool {
+    shell_escape.starts_with(['t', 'y', '1'])
 }
 
 impl fmt::Display for Engine {
@@ -166,8 +188,9 @@ pub(crate) struct Compiler<'a> {
     /// Folder where the engine writes its files, if it is not `directory`.
     pub build_directory: PathBuf,
     pub engine: Engine,
-    /// Whether the document may write files in any folder.
-    pub write_anywhere: bool,
+    /// Whether the document may write any file and run any program that the
+    /// settings of TeX Live accept.
+    pub trusted: bool,
     /// Definitions given to the LaTeX package.
     pub definitions: Vec<(&'static str, String)>,
     pub log: &'a mut dyn FnMut(&str),
@@ -294,7 +317,7 @@ impl Compiler<'_> {
         (self.log)(&format!("% {document}: {}", command.join(" ")));
         let mut child = self
             .engine
-            .program(self.write_anywhere)
+            .program(self.trusted)
             .args(&command[1..])
             .current_dir(&self.directory)
             // Keeps long paths on one line.
@@ -432,7 +455,10 @@ mod tests {
         let engine = Engine::new("pdflatex");
         let limited = engine.program(false);
         let expected = ("openout_any".as_ref(), Some("p".as_ref()));
-        assert_eq!(limited.get_envs().collect::<Vec<_>>(), [expected]);
+        assert!(limited.get_envs().any(|variable| variable == expected));
+        for (value, any) in [("t", true), ("p", false), ("f", false), ("", false)] {
+            assert_eq!(runs_any_program(value), any);
+        }
         assert_eq!(engine.program(true).get_envs().count(), 0);
     }
 

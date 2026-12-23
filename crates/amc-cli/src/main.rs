@@ -48,13 +48,14 @@ enum Command {
     /// Make the documents with LaTeX, and store the layout of the subject
     Prepare {
         project: PathBuf,
-        /// Do not make the solution
+        /// Do not make the solution. The previous one is removed
         #[arg(long)]
         no_solution: bool,
-        /// Do not make the catalog of questions
+        /// Do not make the catalog of questions. The previous one is removed
         #[arg(long)]
         no_catalog: bool,
-        /// Make the sheets of the students with the correct answers
+        /// Make the sheets of the students with the correct answers. Without
+        /// this option, the previous ones are removed
         #[arg(long)]
         individual_solution: bool,
         /// Erase the scans and marks that were already read, after a backup

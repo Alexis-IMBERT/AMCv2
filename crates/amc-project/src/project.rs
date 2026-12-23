@@ -9,6 +9,8 @@ use crate::{
     upgrade::{self, Upgraded},
 };
 
+const OPTIONS: &str = "options.xml";
+
 /// A project folder, opened without modifying it.
 #[derive(Debug)]
 pub struct Project {
@@ -47,7 +49,7 @@ pub struct Summary {
 impl Project {
     pub fn open(directory: &Path) -> Result<Self> {
         let directory = std::path::absolute(directory).map_err(Error::io(directory))?;
-        let options_file = directory.join("options.xml");
+        let options_file = directory.join(OPTIONS);
         if !options_file.is_file() {
             return Err(Error::NotAProject(directory));
         }
@@ -60,6 +62,10 @@ impl Project {
 
     pub fn directory(&self) -> &Path {
         &self.directory
+    }
+
+    pub fn options_path(&self) -> PathBuf {
+        self.directory.join(OPTIONS)
     }
 
     pub fn options(&self) -> &Options {

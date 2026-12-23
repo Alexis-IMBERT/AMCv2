@@ -24,6 +24,8 @@ const PRINTED: i64 = 3;
 /// that they receive.
 const KEPT: &str = ".amcv2-";
 const PREVIOUS: &str = "previous-";
+/// Start of the names of the variables that are options of the project.
+const OPTION: &str = "project:";
 
 /// Choices for the preparation of a project.
 #[derive(Debug, Clone)]
@@ -117,9 +119,10 @@ pub struct Prepared {
     pub layout: Layout,
     /// Names that some systems may change, because of their accents.
     pub unusual_names: Vec<String>,
-    /// Values given by the source. Those that start with `project:` are
-    /// options that AMC adds to the project.
+    /// Values given by the source.
     pub variables: BTreeMap<String, String>,
+    /// Options of the project that the source chooses.
+    pub options: BTreeMap<String, String>,
     /// Images made from the previous scans that could not be removed.
     pub not_removed: Vec<PathBuf>,
     /// Folders with the documents that an interrupted preparation was
@@ -226,7 +229,7 @@ impl<'a> Builder<'a> {
                 job: settings.job.clone(),
                 build_directory: settings.build_directory.clone(),
                 engine,
-                write_anywhere: settings.allow_commands,
+                trusted: settings.allow_commands,
                 definitions,
                 log,
             },
@@ -317,6 +320,9 @@ pub fn prepare(
     files.insert(Document::Subject, keep(&output, "pdf", "subject.pdf")?);
     let positions = keep(&output, "xy", "subject.xy")?;
     let mut variables = variables(&subject)?;
+    if let Some(engine) = &builder.header.engine {
+        variables.insert(format!("{OPTION}moteur_latex_b"), engine.clone());
+    }
     variables.extend(output.package.map(|v| ("styversion".to_owned(), v)));
 
     if settings.solution {
@@ -348,6 +354,7 @@ pub fn prepare(
         Module::Association,
         Module::Report,
     ];
+    let options = project_options(&variables);
     let mut replaced = Replaced::new(kept.path());
     let result = update(project, Module::Layout, &others, |db| {
         erase(db)?;
@@ -370,6 +377,7 @@ pub fn prepare(
             replaced.replace(path, files.get(document).map(PathBuf::as_path))?;
         }
         replaced.replace(&settings.positions, Some(&positions))?;
+        store_options(project, &options, kept.path(), &mut replaced)?;
         Ok(layout)
     });
     // The files must stay with the data that match them.
@@ -396,9 +404,62 @@ pub fn prepare(
         layout,
         unusual_names,
         variables,
+        options,
         not_removed,
         interrupted,
     })
+}
+
+/// Options that the source gives to the project, chosen as AMC does.
+fn project_options(variables: &BTreeMap<String, String>) -> BTreeMap<String, String> {
+    let is_set = |name: &str| {
+        let value = variables.get(name).map_or("", String::as_str);
+        !matches!(value, "" | "0")
+    };
+    // Where to write the scores of the questions on the corrected sheets.
+    let position = if is_set("scorezones") {
+        "zones"
+    } else if is_set("ensemble") {
+        "cases"
+    } else {
+        "marges"
+    };
+    variables
+        .iter()
+        .filter_map(|(name, value)| Some((name.strip_prefix(OPTION)?, value.as_str())))
+        .chain([("annote_position", position)])
+        .map(|(name, value)| (name.to_owned(), value.to_owned()))
+        .collect()
+}
+
+/// Changes the options of the project, only if some values are different.
+fn store_options(
+    project: &Project,
+    options: &BTreeMap<String, String>,
+    directory: &Path,
+    replaced: &mut Replaced,
+) -> Result<()> {
+    let changed: Vec<_> = options
+        .iter()
+        .filter(|(name, value)| project.options().text(name) != Some(value))
+        .map(|(name, value)| (name.as_str(), value.as_str()))
+        .collect();
+    if changed.is_empty() {
+        return Ok(());
+    }
+    let path = project.options_path();
+    // The file may have changed since the project was opened.
+    let content = fs::read_to_string(&path).map_err(|source| Error::Read {
+        path: path.clone(),
+        source,
+    })?;
+    let edited = Options::edit(&content, &changed).map_err(|source| {
+        let path = path.clone();
+        Error::Project(amc_project::Error::Xml { path, source })
+    })?;
+    let new = directory.join("options.xml");
+    fs::write(&new, edited).map_err(Error::write(&new))?;
+    replaced.overwrite(&path, &new)
 }
 
 /// Reads again the questions and the strategies of the source, which may
@@ -566,6 +627,16 @@ impl<'a> Replaced<'a> {
         }
         self.files.push((path.to_owned(), previous));
         new.map_or(Ok(()), |new| move_file(new, path))
+    }
+
+    /// Replaces a file that must exist at any time.
+    fn overwrite(&mut self, path: &Path, new: &Path) -> Result<()> {
+        let previous = self
+            .directory
+            .join(format!("{PREVIOUS}{}", self.files.len()));
+        fs::copy(path, &previous).map_err(Error::write(&previous))?;
+        self.files.push((path.to_owned(), Some(previous)));
+        move_file(new, path)
     }
 
     /// Puts the previous files back.
