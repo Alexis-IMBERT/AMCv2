@@ -283,7 +283,7 @@ Les thèmes (`topics.yml`) ne sont pas encore exportés. Le résultat de la comm
 
 La liste des noms et des notes reprend la mise en page d'AMC : colonnes, taille du papier, titre, sens de lecture. Comparaison sur 200 projets tirés au hasard (19 361 étudiants, 310 pages) : mêmes pages, mêmes lignes à 0,6 point près en hauteur, mêmes textes quand aucun nom n'est coupé, sauf un nom juste à la limite dont AMC retire une lettre. Les noms longs sont un peu moins larges, parce que Pango arrondit la largeur des lettres : l'écart atteint 11 points.
 
-Différences voulues avec AMC : un nom trop long finit par « … » au lieu d'être coupé sans le dire, un titre trop long continue à la ligne, et un nombre de colonnes trop grand pour le papier est refusé.
+Différences voulues avec AMC : un nom trop long finit par « … » au lieu d'être coupé sans le dire, un titre trop long continue à la ligne, une note sans arrondi est écrite plus petit pour tenir dans sa cellule, et un nombre de colonnes trop grand pour le papier est refusé.
 
 ### Copies annotées
 

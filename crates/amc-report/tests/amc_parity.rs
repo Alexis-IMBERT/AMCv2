@@ -382,3 +382,14 @@ fn reads_the_settings_of_the_list() {
     };
     assert_eq!(list, expected);
 }
+
+#[test]
+fn only_the_list_needs_its_settings() {
+    let (directory, _) = project();
+    let options = "<project><export_ncols>abc</export_ncols></project>";
+    fs::write(directory.path().join("options.xml"), options).unwrap();
+    let project = Project::open(directory.path()).unwrap();
+    let settings = Settings::from_project(&project).unwrap();
+    assert!(export_csv(&project, &settings, None).is_ok());
+    assert!(export_list(&project, &settings, None).is_err());
+}
