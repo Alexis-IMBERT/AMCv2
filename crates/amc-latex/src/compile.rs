@@ -12,32 +12,31 @@ use serde::Serialize;
 
 use crate::{Error, Result, files::regex};
 
-/// Engines that do not run other programs, unless their arguments say so.
-const SAFE_ENGINES: [&str; 8] = [
+/// Engines that neither run any program nor write in any folder, unless their
+/// arguments say so. With `lualatex`, the Lua code of a document can write any
+/// file.
+const SAFE_ENGINES: [&str; 6] = [
     "latex",
     "pdflatex",
     "xelatex",
-    "lualatex",
-    "dvilualatex",
     "platex",
     "uplatex",
     "pdfplatex",
 ];
-const SAFE_ARGUMENTS: [&str; 10] = [
+const SAFE_ARGUMENTS: [&str; 9] = [
     "8bit",
     "etex",
     "file-line-error",
     "halt-on-error",
     "interaction",
     "no-shell-escape",
-    "output-dir",
     "output-directory",
     "recorder",
     "synctex",
 ];
 const PDF_CONVERTERS: [&str; 4] = ["dvipdfmx", "dvipdfm", "xdvipdfmx", "dvipdf"];
 /// Files written by a compilation.
-const OUTPUTS: [&str; 5] = ["pdf", "dvi", "ps", "xy", "amc"];
+pub(crate) const OUTPUTS: [&str; 5] = ["pdf", "dvi", "ps", "xy", "amc"];
 /// Lines kept to explain an error.
 const ERROR_LINES: usize = 3;
 
@@ -66,8 +65,8 @@ impl Engine {
         }
     }
 
-    /// Whether it may run any program that the project asks for. The settings
-    /// of latexmk are programs too.
+    /// Whether it may run any program that the project asks for, or write any
+    /// file. The settings of latexmk are programs too.
     pub fn runs_commands(&self) -> bool {
         let converter = self.converter.as_deref().unwrap_or(PDF_CONVERTERS[0]);
         !SAFE_ENGINES.contains(&self.command.as_str())
@@ -77,6 +76,22 @@ impl Engine {
                 let name = name.split('=').next().unwrap_or(name);
                 argument.starts_with('-') && !SAFE_ARGUMENTS.contains(&name)
             })
+    }
+
+    /// Folder that the arguments give for the files, instead of the current one.
+    pub(crate) fn output_directory(&self) -> Option<&str> {
+        let mut arguments = self.arguments.iter();
+        let mut directory = None;
+        while let Some(argument) = arguments.next() {
+            let name = argument.trim_start_matches('-');
+            directory = match name.split_once('=') {
+                _ if !argument.starts_with('-') => directory,
+                Some(("output-directory", value)) => Some(value),
+                None if name == "output-directory" => arguments.next().map(String::as_str),
+                _ => directory,
+            };
+        }
+        directory
     }
 }
 
@@ -195,6 +210,8 @@ impl Compiler<'_> {
             }
         }
         let settings = self.directory.join(format!("{}-config.tex", self.job));
+        // It could be a link to another file.
+        remove(&settings)?;
         fs::write(&settings, self.settings(document)).map_err(Error::write(&settings))?;
         let result = self.run_as_needed(document);
         remove(&settings)?;
@@ -417,13 +434,29 @@ mod tests {
         }
         for text in [
             "latexmk -pdf",
+            "lualatex",
             "./pdflatex",
             "latex+./convert",
-            "lualatex --shell-escape",
+            "xelatex --shell-escape",
             "pdflatex -enable-write18",
-            "lualatex --lua=script.lua",
+            "pdflatex -fmt=other",
         ] {
             assert!(Engine::new(text).runs_commands(), "{text}");
+        }
+    }
+
+    #[test]
+    fn finds_the_output_directory() {
+        for (text, expected) in [
+            ("pdflatex", None),
+            ("pdflatex -output-directory=.. -recorder", Some("..")),
+            ("pdflatex --output-directory a", Some("a")),
+            (
+                "pdflatex -output-directory a -output-directory=/b",
+                Some("/b"),
+            ),
+        ] {
+            assert_eq!(Engine::new(text).output_directory(), expected, "{text}");
         }
     }
 

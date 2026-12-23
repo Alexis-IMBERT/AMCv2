@@ -97,8 +97,8 @@ struct LatexOptions {
     /// Options added to those of the LaTeX package
     #[arg(long)]
     package_options: Option<String>,
-    /// Run the programs that the project asks for: use it with projects that
-    /// you trust
+    /// Accept programs that can run others or write any file, such as
+    /// lualatex, latexmk or a preprocessor: only for projects that you trust
     #[arg(long)]
     allow_commands: bool,
 }

@@ -9,6 +9,7 @@ mod compile;
 mod defects;
 mod error;
 mod files;
+mod paths;
 mod positions;
 mod prepare;
 mod strategy;

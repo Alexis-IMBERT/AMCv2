@@ -212,17 +212,89 @@ fn asks_before_running_other_programs() {
 }
 
 #[test]
-fn writes_only_in_the_project() {
+fn never_replaces_other_files() {
     for options in [
         "<jobname>../job</jobname>",
-        "<doc_question>%HOME/exam.pdf</doc_question>",
+        "<doc_question>%PROJETS/exam.pdf</doc_question>",
         "<doc_setting>%PROJET/../a.xy</doc_setting>",
+        "<build_dir>%PROJETS</build_dir>",
+        // The source, whatever the case.
+        "<doc_question>%PROJET/exam.tex</doc_question>",
+        "<filtered_source>%PROJET/Exam.tex</filtered_source>",
+        // Another output.
+        "<doc_catalog>DOC-sujet.pdf</doc_catalog>",
+        "<doc_solution>data/layout.sqlite</doc_solution>",
+        "<doc_solution>folder.pdf</doc_solution>",
+        "<jobname>exam</jobname><texsrc>exam-config.tex</texsrc>",
     ] {
         let exam = Exam::new("");
         exam.options(options);
-        let error = Settings::from_project(&exam.project()).unwrap_err();
-        assert!(matches!(error, Error::OutsideProject(_)), "{error}");
+        fs::create_dir(exam.path("folder.pdf")).unwrap();
+        fs::copy(exam.path("exam.tex"), exam.path("exam-config.tex")).unwrap();
+        let mut settings = exam.settings();
+        if options.contains("exam-config") {
+            settings.source = exam.path("exam-config.tex");
+        }
+        let error = exam.prepare(&settings).unwrap_err();
+        assert!(
+            matches!(error, Error::ForbiddenOutput(_)),
+            "{options}: {error}"
+        );
+        assert!(exam.runs().is_empty());
+        assert!(exam.path("exam-config.tex").exists());
     }
+
+    // The name used beside a source that is not in the project.
+    let (exam, other) = (Exam::new(""), Exam::new(""));
+    exam.options("<jobname>thesis</jobname>");
+    let mut settings = exam.settings();
+    settings.source = other.path("exam.tex");
+    let error = exam.prepare(&settings).unwrap_err();
+    assert!(matches!(error, Error::ForbiddenOutput(_)), "{error}");
+}
+
+#[test]
+fn asks_before_writing_elsewhere() {
+    let elsewhere = std::env::temp_dir();
+    for directory in ["..", "a/../..", elsewhere.to_str().unwrap()] {
+        for separator in [' ', '='] {
+            let exam = Exam::new("");
+            let mut settings = exam.settings();
+            settings.allow_commands = false;
+            let engine = format!("pdflatex -output-directory{separator}{directory}");
+            settings.engine = Engine::new(&engine);
+            match exam.prepare(&settings) {
+                Err(Error::CommandNotAllowed(command)) => assert_eq!(command, engine),
+                result => panic!("{result:?}"),
+            }
+        }
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn does_not_follow_links_out_of_the_project() {
+    let outside = tempfile::tempdir().unwrap();
+    let file = outside.path().join("a.pdf");
+    fs::write(&file, "kept").unwrap();
+    for (link, target) in [
+        ("out", outside.path().to_owned()),
+        ("DOC-sujet.pdf", file.clone()),
+        ("DOC-sujet.pdf", outside.path().join("missing.pdf")),
+    ] {
+        let exam = Exam::new("");
+        std::os::unix::fs::symlink(&target, exam.path(link)).unwrap();
+        if link == "out" {
+            exam.options("<doc_question>out/a.pdf</doc_question>");
+        }
+        let error = exam.prepare(&exam.settings()).unwrap_err();
+        assert!(matches!(error, Error::ForbiddenOutput(_)), "{error}");
+    }
+    let exam = Exam::new("");
+    std::os::unix::fs::symlink(&file, exam.path("amc-compiled-config.tex")).unwrap();
+    exam.prepare(&exam.settings()).unwrap();
+    assert_eq!(fs::read_to_string(&file).unwrap(), "kept");
+    assert_eq!(fs::read_dir(outside.path()).unwrap().count(), 1);
 }
 
 #[cfg(unix)]

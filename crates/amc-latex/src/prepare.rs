@@ -3,7 +3,7 @@
 use std::{
     collections::BTreeMap,
     fs,
-    path::{Component, Path, PathBuf},
+    path::{Path, PathBuf},
     process::{Command, Stdio},
 };
 
@@ -15,7 +15,7 @@ use crate::{
     Document, Engine, Error, Layout, Result, Strategy, check,
     compile::{Compiler, Output, remove},
     files::{self, Message, annotations_outdated, read, regex, update},
-    positions, store_strategy,
+    paths, positions, store_strategy,
 };
 
 /// Printed sheets, in the `report_student` table.
@@ -39,11 +39,11 @@ pub struct Settings {
     pub erase_captures: bool,
     /// Whether the source may start with options for AMC.
     header: bool,
-    job: String,
-    build_directory: PathBuf,
-    filtered_source: PathBuf,
-    documents: BTreeMap<Document, PathBuf>,
-    positions: PathBuf,
+    pub(crate) job: String,
+    pub(crate) build_directory: PathBuf,
+    pub(crate) filtered_source: PathBuf,
+    pub(crate) documents: BTreeMap<Document, PathBuf>,
+    pub(crate) positions: PathBuf,
 }
 
 impl Settings {
@@ -69,7 +69,7 @@ impl Settings {
                 path("doc_indiv_solution", "DOC-indiv-solution.pdf"),
             ),
         ];
-        let settings = Self {
+        Ok(Self {
             source: project
                 .shortcuts()
                 .resolve(text("texsrc").ok_or(Error::NoSource)?),
@@ -82,38 +82,12 @@ impl Settings {
             allow_commands: false,
             erase_captures: false,
             header: filter == "latex",
-            job: text("jobname").unwrap_or("amc-compiled").to_owned(),
+            job: text("jobname").unwrap_or(paths::DEFAULT_JOB).to_owned(),
             build_directory: path("build_dir", "."),
             filtered_source: path("filtered_source", "DOC-filtered.tex"),
             documents: documents.into(),
             positions: project.shortcuts().resolve(positions),
-        };
-        settings.check_outputs(project)?;
-        Ok(settings)
-    }
-}
-
-impl Settings {
-    /// A project may come from someone else: it must not replace other files.
-    fn check_outputs(&self, project: &Project) -> Result<()> {
-        if self.job.contains(['/', '\\', ':']) || self.job.starts_with('.') {
-            return Err(Error::OutsideProject(self.job.clone().into()));
-        }
-        let outputs = [
-            &self.positions,
-            &self.filtered_source,
-            &self.build_directory,
-        ];
-        for path in outputs.into_iter().chain(self.documents.values()) {
-            let inside = path.strip_prefix(project.directory()).is_ok_and(|path| {
-                let mut parts = path.components();
-                parts.all(|part| matches!(part, Component::Normal(_) | Component::CurDir))
-            });
-            if !inside {
-                return Err(Error::OutsideProject(path.clone()));
-            }
-        }
-        Ok(())
+        })
     }
 }
 
@@ -125,6 +99,11 @@ fn sheets(options: &Options) -> Result<u32> {
     value
         .parse()
         .map_err(|_| Error::InvalidNumber(value.to_owned()))
+}
+
+/// Folder where LaTeX runs, if no program changes the source.
+fn source_directory(settings: &Settings) -> &Path {
+    settings.source.parent().unwrap_or(Path::new(""))
 }
 
 /// Result of the preparation.
@@ -184,10 +163,15 @@ struct Builder<'a> {
 }
 
 impl<'a> Builder<'a> {
-    fn new(settings: &'a Settings, log: &'a mut dyn FnMut(&str)) -> Result<Self> {
+    fn new(
+        project: &Project,
+        settings: &'a Settings,
+        log: &'a mut dyn FnMut(&str),
+    ) -> Result<Self> {
         if !settings.source.is_file() {
             return Err(Error::MissingSource(settings.source.clone()));
         }
+        paths::check(project, settings)?;
         let header = if settings.header {
             Header::read(&settings.source)?
         } else {
@@ -199,7 +183,10 @@ impl<'a> Builder<'a> {
             if !header.preprocess.is_empty() {
                 return Err(Error::CommandNotAllowed(header.preprocess.join(" ")));
             }
-            if engine.runs_commands() {
+            let outside = engine.output_directory().is_some_and(|path| {
+                !paths::is_inside(project, &source_directory(settings).join(path))
+            });
+            if engine.runs_commands() || outside {
                 return Err(Error::CommandNotAllowed(engine.to_string()));
             }
         }
@@ -296,7 +283,7 @@ pub fn prepare(
     if captured && !settings.erase_captures {
         return Err(Error::AlreadyCaptured);
     }
-    let mut builder = Builder::new(settings, log)?;
+    let mut builder = Builder::new(project, settings, log)?;
     let directory = project.directory();
     let kept = tempfile::Builder::new()
         .prefix(".amcv2-")
@@ -350,7 +337,8 @@ pub fn prepare(
         Module::Association,
         Module::Report,
     ];
-    let layout = update(project, Module::Layout, &others, |db| {
+    let mut replaced = Replaced::new(kept.path());
+    let result = update(project, Module::Layout, &others, |db| {
         erase(db)?;
         let source = project.shortcuts().shorten(&settings.positions);
         let layout = layout.store(db, &source, files::modified(&positions))?;
@@ -367,16 +355,22 @@ pub fn prepare(
             )?;
         }
         annotations_outdated(db)?;
-        // Last, so that the files stay with the data that match them.
         for (document, path) in &settings.documents {
-            match files.get(document) {
-                Some(file) => move_file(file, path)?,
-                None => remove(path)?,
-            }
+            replaced.replace(path, files.get(document).map(PathBuf::as_path))?;
         }
-        move_file(&positions, &settings.positions)?;
+        replaced.replace(&settings.positions, Some(&positions))?;
         Ok(layout)
-    })?;
+    });
+    // The files must stay with the data that match them.
+    let layout = match result {
+        Ok(layout) => layout,
+        Err(error) => {
+            if replaced.undo().is_err() {
+                return Err(Error::NotRestored(kept.keep()));
+            }
+            return Err(error);
+        }
+    };
     if captured {
         remove_reports(&project.report_directory())?;
     }
@@ -423,7 +417,7 @@ pub fn update_strategy(
         Err(amc_project::Error::Missing(_)) => {}
         Err(error) => return Err(error.into()),
     }
-    let mut builder = Builder::new(&settings, log)?;
+    let mut builder = Builder::new(project, &settings, log)?;
     builder
         .compiler
         .definitions
@@ -508,6 +502,48 @@ fn unusual_names(path: &Path) -> Result<Vec<String>> {
     Ok(names)
 }
 
+/// Files that were replaced, with the previous ones.
+struct Replaced<'a> {
+    directory: &'a Path,
+    /// Each file, and its previous version if there was one.
+    files: Vec<(PathBuf, Option<PathBuf>)>,
+}
+
+impl<'a> Replaced<'a> {
+    /// `directory` receives the previous files.
+    fn new(directory: &'a Path) -> Self {
+        Self {
+            directory,
+            files: Vec::new(),
+        }
+    }
+
+    /// Replaces a file by another one, or removes it.
+    fn replace(&mut self, path: &Path, new: Option<&Path>) -> Result<()> {
+        let exists = path.symlink_metadata().is_ok();
+        let previous = exists.then(|| {
+            let name = format!("previous-{}", self.files.len());
+            self.directory.join(name)
+        });
+        if let Some(previous) = &previous {
+            move_file(path, previous)?;
+        }
+        self.files.push((path.to_owned(), previous));
+        new.map_or(Ok(()), |new| move_file(new, path))
+    }
+
+    /// Puts the previous files back.
+    fn undo(self) -> Result<()> {
+        for (path, previous) in self.files.into_iter().rev() {
+            match previous {
+                Some(previous) => move_file(&previous, &path)?,
+                None => remove(&path)?,
+            }
+        }
+        Ok(())
+    }
+}
+
 fn move_file(from: &Path, to: &Path) -> Result<()> {
     if let Some(directory) = to.parent() {
         fs::create_dir_all(directory).map_err(Error::write(directory))?;
@@ -516,4 +552,39 @@ fn move_file(from: &Path, to: &Path) -> Result<()> {
     fs::rename(from, to)
         .or_else(|_| fs::copy(from, to).and_then(|_| fs::remove_file(from)))
         .map_err(Error::write(to))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn puts_files_back() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = |name: &str| directory.path().join(name);
+        let previous = tempfile::tempdir().unwrap();
+        for name in ["replaced", "removed", "new"] {
+            fs::write(path(name), name).unwrap();
+        }
+        let mut replaced = Replaced::new(previous.path());
+        replaced
+            .replace(&path("replaced"), Some(&path("new")))
+            .unwrap();
+        replaced.replace(&path("removed"), None).unwrap();
+        fs::write(path("new"), "new").unwrap();
+        replaced
+            .replace(&path("created"), Some(&path("new")))
+            .unwrap();
+        // This one fails after the previous file was set aside.
+        fs::write(path("last"), "last").unwrap();
+        let error = replaced.replace(&path("last"), Some(&path("missing")));
+        assert!(error.is_err());
+        assert!(!path("removed").exists() && path("created").exists());
+
+        replaced.undo().unwrap();
+        for name in ["replaced", "removed", "last"] {
+            assert_eq!(fs::read_to_string(path(name)).unwrap(), name);
+        }
+        assert!(!path("created").exists());
+    }
 }

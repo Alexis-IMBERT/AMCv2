@@ -29,11 +29,15 @@ pub enum Error {
     MissingSource(PathBuf),
     #[error("sources in the format {0:?} cannot be prepared yet")]
     UnsupportedFormat(String),
-    #[error("the project asks to write {}, which is not in its folder", .0.display())]
-    OutsideProject(PathBuf),
+    #[error("the project asks to write {}, which could replace another file", .0.display())]
+    ForbiddenOutput(PathBuf),
+    #[error("the previous documents could not be put back: they are in {}", .0.display())]
+    NotRestored(PathBuf),
     #[error("invalid command: {0:?}")]
     InvalidCommand(String),
-    #[error("the project asks to run {0:?}, which must be allowed first")]
+    #[error(
+        "the project asks to run {0:?}, which can run other programs or write any file: allow it only if you trust the project"
+    )]
     CommandNotAllowed(String),
     #[error("cannot run {command}: {source}")]
     Command { command: String, source: io::Error },

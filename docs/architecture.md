@@ -157,7 +157,16 @@ Les sources AMC-TXT ne sont pas encore lues.
 
 ### Sécurité
 
-Un projet peut venir d'une autre personne. Or il peut demander de lancer un programme : commande de prétraitement, `--shell-escape`, `latexmk` (dont les réglages sont en Perl), moteur inconnu. AMC les lance sans demander. `amc-latex` refuse et indique la commande ; il faut l'accepter avec `--allow-commands`. Il refuse aussi d'écrire des documents hors du dossier du projet.
+Un projet peut venir d'une autre personne. AMC lance sans demander tout ce que le projet indique. `amc-latex` refuse, sauf avec `--allow-commands`, ce qui peut lancer un programme ou écrire n'importe quel fichier :
+
+- la commande de prétraitement, `--shell-escape`, un moteur ou une option inconnus ;
+- `latexmk`, dont les réglages sont en Perl ;
+- `lualatex` : le code Lua d'un document peut écrire hors du projet ;
+- un dossier de sortie hors du projet.
+
+Essais faits avec TeX Live 2023 et Ghostscript 10.02 : `lualatex` a créé un fichier hors du projet. `pdflatex`, `xelatex`, `dvipdfmx`, `xdvipdfmx` et `dvipdf` ne l'ont pas fait, sauf dans le dossier temporaire, que Ghostscript laisse ouvert. Aucun n'a lancé de programme donné par le document.
+
+Les documents ne peuvent remplacer ni la source, ni un autre document, ni un fichier hors du dossier du projet, liens symboliques compris.
 
 ### Comparaison avec AMC
 
@@ -172,15 +181,15 @@ Compilation complète, à partir des sources LaTeX de la suite de tests d'AMC (6
 
 | Résultat | Cas |
 |---|---|
-| Identique | 54 |
+| Identique | 55 |
 | Refusé par les deux (police ou extension LaTeX absente, réglage propre au test) | 8 |
-| Différent | 3 |
+| Différent | 2 |
 
-Les trois différences : les accents (voir ci-dessous), une valeur qui dépend de l'heure (la graine de pgf vaut la minute du jour multipliée par l'année), et un projet déjà noté, dont `amc-latex` efface les anciennes notes comme le fait l'interface d'AMC.
+Les deux différences : les accents (voir ci-dessous), et un projet déjà noté, dont `amc-latex` efface les anciennes notes comme le fait l'interface d'AMC. La graine de pgf enregistrée avec le barème n'est pas comparée : elle vaut la minute du jour multipliée par l'année, donc elle change d'une compilation à l'autre.
 
 Différences voulues avec AMC :
 
-- les documents et les données ne sont remplacés qu'une fois tout compilé ; AMC supprime les anciens documents dès le début ;
+- les documents et les données ne sont remplacés qu'une fois tout compilé ; AMC supprime les anciens documents dès le début ; si un remplacement échoue, les anciens sont remis en place ;
 - si des scans ont déjà été lus, la préparation est refusée ; avec `--erase-captures`, les bases sont copiées avant d'être effacées ;
 - les accents des noms de questions et des lettres des cases sont lus en UTF-8 ; dans la base du barème, AMC enregistre `dÃ©jÃ ` pour `déjà` ;
 - la fin d'une question qui n'a pas commencé est ignorée ; AMC ajoute une question sans numéro.
