@@ -1,0 +1,26 @@
+---
+preferences:
+  odscolumns: "value,level"
+
+include:
+  - topics-common.yml
+
+topics:
+  - id: groups
+    questions: "g:*"
+    conf: rates
+    decimalspc: 1
+  - id: twenty
+    questions: ["*"]
+    exclude_questions: "g:?"
+    value: ratio:20:0.25
+    floor: 0
+  - id: best
+    questions: ^g:|^[0-9]
+    value: score
+    aggregate: maxscore
+    decimals: 2
+  - id: empty
+    questions: "*"
+    aggregate: countwhy(V)
+    value: score

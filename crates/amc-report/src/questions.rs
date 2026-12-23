@@ -1,6 +1,6 @@
 //! Questions and codes of the exam.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use amc_project::{Module, Project};
 use amc_scoring::Value;
@@ -114,6 +114,32 @@ pub fn letter(position: usize) -> String {
         first.make_ascii_uppercase();
     }
     letters.iter().rev().collect()
+}
+
+/// Sheet with the same questions, whose scoring strategies are stored.
+pub fn strategy(scoring: &Connection, student: i64) -> Result<i64> {
+    let mut statement = scoring.prepare_cached("SELECT see FROM scoring_alias WHERE student=?")?;
+    let mut seen = vec![student];
+    let mut current = student;
+    while let Some(Some(next)) = statement
+        .query_row([current], |row| row.get::<_, Option<i64>>(0))
+        .optional()?
+    {
+        current = next;
+        if seen.contains(&next) {
+            break;
+        }
+        seen.push(next);
+    }
+    Ok(current)
+}
+
+/// Questions that do not count in the mark of a sheet.
+pub fn indicative(scoring: &Connection, student: i64) -> Result<HashSet<i64>> {
+    let sql = "SELECT question FROM scoring_question WHERE student=? AND indicative<>0";
+    let mut statement = scoring.prepare_cached(sql)?;
+    let questions = statement.query_map([strategy(scoring, student)?], |row| row.get(0))?;
+    Ok(questions.collect::<rusqlite::Result<_>>()?)
 }
 
 /// Value of each code read on a sheet.

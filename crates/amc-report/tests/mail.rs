@@ -277,6 +277,16 @@ fn leaves_out_the_sheets_annotated_before_a_change() {
         }
     }
 
+    // A file included by the topics counts too.
+    let path = |name: &str| exam.directory.path().join(name);
+    fs::write(path("topics.yml"), "include: levels.yml").unwrap();
+    fs::write(path("levels.yml"), "topics: []").unwrap();
+    touch(&path("topics.yml"), 1000);
+    for (time, count) in [(2000, 2), (1000, 0)] {
+        touch(&path("levels.yml"), time);
+        assert_eq!(outdated(&exam), count, "topics {time}");
+    }
+
     // The sheet of a student is given to another one by hand.
     let sql = "INSERT INTO capture_page (student,page,copy) VALUES (1,1,0)";
     let capture = Connection::open(exam.project.database_path(Module::Capture)).unwrap();
@@ -427,4 +437,29 @@ fn has_default_texts() {
 fn hides_the_password() {
     let (server, _) = server("nobody", 1);
     assert!(!format!("{server:?}").contains("secret"));
+}
+
+#[test]
+fn tells_why_the_subjects_cannot_be_checked() {
+    let mut exam = Exam::new();
+    let count = exam.mails().mails.len();
+    let file = exam.project.data_directory().join("amcv2-printed.sqlite");
+    fs::write(
+        file,
+        "this is not a database, but it is long enough".repeat(20),
+    )
+    .unwrap();
+    // The annotated sheets do not need it.
+    assert_eq!(exam.mails().mails.len(), count);
+    let sql = "INSERT INTO layout_association (student,id) VALUES (1,'5');";
+    let layout = Connection::open(exam.project.database_path(Module::Layout)).unwrap();
+    layout.execute_batch(sql).unwrap();
+    let subject = exam.directory.path().join("1.pdf");
+    fs::write(&subject, "%PDF-1.5").unwrap();
+    let sql = "INSERT INTO report_student (type,student,copy,file,timestamp) VALUES (3,1,0,?,1)";
+    let report = exam.report();
+    report.execute(sql, [subject.to_str()]).unwrap();
+    exam.mailing.kind = MailKind::Subject;
+    let result = amc_report::mails(&exam.project, &exam.settings, &exam.mailing, None);
+    assert!(matches!(result, Err(Error::Sql(_))), "{result:?}");
 }

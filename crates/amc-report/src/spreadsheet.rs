@@ -1,7 +1,8 @@
 //! OpenDocument spreadsheets, for LibreOffice, Excel and others.
 
 use std::{
-    collections::BTreeMap,
+    borrow::Cow,
+    collections::{BTreeMap, BTreeSet},
     fmt::Write as _,
     io::{Cursor, Write as _},
 };
@@ -24,6 +25,8 @@ pub struct Document {
     pub title: String,
     /// File `styles.xml`, with the styles that the cells name.
     pub styles: String,
+    /// Styles that depend on the content of the cells.
+    pub conditional_styles: String,
     pub sheets: Vec<Sheet>,
 }
 
@@ -35,13 +38,14 @@ pub struct Sheet {
     /// In centimetres.
     widths: BTreeMap<usize, f64>,
     heights: BTreeMap<usize, f64>,
+    hidden: BTreeSet<usize>,
     /// First and last cells of the table to filter, as (row, column).
     pub filter: Option<((usize, usize), (usize, usize))>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Cell {
-    pub style: &'static str,
+    pub style: Cow<'static, str>,
     /// For a formula, its result: programs that do not compute formulas show
     /// it.
     pub content: Content,
@@ -61,15 +65,15 @@ pub enum Content {
 }
 
 impl Cell {
-    pub fn new(style: &'static str, content: Content) -> Self {
+    pub fn new(style: impl Into<Cow<'static, str>>, content: Content) -> Self {
         Self {
-            style,
+            style: style.into(),
             content,
             ..Self::default()
         }
     }
 
-    pub fn text(style: &'static str, text: impl Into<String>) -> Self {
+    pub fn text(style: impl Into<Cow<'static, str>>, text: impl Into<String>) -> Self {
         Self::new(style, Content::Text(text.into()))
     }
 }
@@ -89,6 +93,7 @@ impl Sheet {
             rows: Vec::new(),
             widths: BTreeMap::new(),
             heights: BTreeMap::new(),
+            hidden: BTreeSet::new(),
             filter: None,
         }
     }
@@ -108,6 +113,16 @@ impl Sheet {
         self.widths.insert(column, centimetres);
     }
 
+    pub fn hide(&mut self, column: usize) {
+        self.hidden.insert(column);
+    }
+
+    /// Address of a cell in the document.
+    pub fn address(&self, (row, column): (usize, usize)) -> String {
+        let name = self.name.replace('\'', "''");
+        format!("'{name}'.{}{}", column_name(column), row + 1)
+    }
+
     pub fn set_height(&mut self, row: usize, centimetres: f64) {
         self.heights.insert(row, centimetres);
     }
@@ -122,6 +137,11 @@ pub fn column_name(column: usize) -> String {
         rest = (rest - 1) / 26;
     }
     name.iter().rev().collect()
+}
+
+/// Digits that spreadsheets keep: 2.4999999999999996 is 2.5.
+pub fn digits(number: f64) -> f64 {
+    format!("{number:.14e}").parse().unwrap_or(number)
 }
 
 /// A cell in a formula.
@@ -200,9 +220,8 @@ impl Document {
         for sheet in &self.sheets {
             sheet.write(&mut tables, &mut sizes);
             if let Some((first, last)) = sheet.filter {
-                let name = format!("'{}'", sheet.name.replace('\'', "''"));
-                let cell = |(row, column)| format!("{name}.{}{}", column_name(column), row + 1);
-                let range = escape(&format!("{}:{}", cell(first), cell(last)));
+                let (first, last) = (sheet.address(first), sheet.address(last));
+                let range = escape(&format!("{first}:{last}"));
                 filters += &format!(
                     "<table:database-range table:name=\"filter\" \
                      table:display-filter-buttons=\"true\" \
@@ -215,10 +234,11 @@ impl Document {
         }
         format!(
             "<office:document-content {NAMESPACES}>\
-             <office:automatic-styles>{}</office:automatic-styles>\
+             <office:automatic-styles>{}{}</office:automatic-styles>\
              <office:body><office:spreadsheet>{tables}{filters}</office:spreadsheet></office:body>\
              </office:document-content>",
             sizes.styles(),
+            self.conditional_styles,
         )
     }
 }
@@ -280,6 +300,9 @@ impl Sheet {
             if let Some(width) = self.widths.get(&column) {
                 let style = Sizes::index(&mut sizes.widths, *width);
                 let _ = write!(xml, " table:style-name=\"co{style}\"");
+            }
+            if self.hidden.contains(&column) {
+                *xml += " table:visibility=\"collapse\"";
             }
             *xml += "/>";
         }
@@ -373,7 +396,7 @@ fn paragraphs(text: &str) -> String {
     xml
 }
 
-fn escape(text: &str) -> String {
+pub fn escape(text: &str) -> String {
     let mut xml = String::with_capacity(text.len());
     for c in text.chars() {
         match c {

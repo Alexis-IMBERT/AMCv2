@@ -292,8 +292,8 @@ impl<'a> Output<'a> {
         for sheet in sheets {
             for (suffix, _) in sheet.parts(printing.answer_sheet) {
                 let file = path.join(format!("{}{suffix}.pdf", sheet.name));
-                let own = registry.is_same(&file, None).unwrap_or_else(|| {
-                    // AMC can have printed it.
+                let own = registry.is_same(&file, None)?.unwrap_or_else(|| {
+                    // Without a fingerprint, AMC can have printed it.
                     let time = registered.get(&*file.to_string_lossy());
                     time.is_some_and(|time| seconds(&file) <= *time)
                 });

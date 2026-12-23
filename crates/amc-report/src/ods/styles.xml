@@ -100,6 +100,14 @@
     <style:style style:name="GroupMaximum" style:family="table-cell" style:parent-style-name="GroupRate">
       <style:text-properties fo:font-size="6pt"/>
     </style:style>
+    <style:style style:name="TopicHeader" style:family="table-cell" style:parent-style-name="VerticalHeader">
+      <style:table-cell-properties fo:background-color="#eaeaea"/>
+    </style:style>
+    <style:style style:name="Topic" style:family="table-cell" style:parent-style-name="Score">
+      <style:table-cell-properties fo:background-color="#eaeaea"/>
+    </style:style>
+    <style:style style:name="Level" style:family="table-cell" style:parent-style-name="Topic"/>
+    {topics}
     <style:style style:name="Question" style:family="table-cell" style:parent-style-name="Table">
       <style:table-cell-properties fo:background-color="#c4ddff"/>
       <style:paragraph-properties fo:text-align="center"/>

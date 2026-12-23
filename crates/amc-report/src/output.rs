@@ -21,14 +21,14 @@ pub struct Report {
     pub replaced: usize,
     /// Whether no sheet was scanned: the marks are those of perfect sheets.
     pub fake: bool,
-    /// Whether the project has topics. They are not exported yet.
-    pub topics_ignored: bool,
+    /// What is wrong in the topics of the project.
+    pub topic_problems: Vec<String>,
     /// Whether LibreOffice has the former file open: it still shows it.
     pub open: bool,
 }
 
 impl Report {
-    pub(crate) fn new(project: &Project, marks: &Marks, file: PathBuf) -> Self {
+    pub(crate) fn new(marks: &Marks, file: PathBuf) -> Self {
         let sheets = marks.rows.iter().filter(|row| row.sheet.is_some()).count();
         let name = file.file_name().unwrap_or_default().to_string_lossy();
         Self {
@@ -36,15 +36,11 @@ impl Report {
             absent: marks.rows.len() - sheets,
             replaced: 0,
             fake: marks.fake,
-            topics_ignored: has_topics(project),
+            topic_problems: Vec::new(),
             open: file.with_file_name(format!(".~lock.{name}#")).exists(),
             file,
         }
     }
-}
-
-pub fn has_topics(project: &Project) -> bool {
-    project.directory().join("topics.yml").is_file()
 }
 
 /// File with the code of the exam, or the name of the project.
