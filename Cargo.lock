@@ -165,7 +165,7 @@ dependencies = [
  "serde_json",
  "sha2",
  "shlex",
- "skrifa 0.42.1",
+ "skrifa 0.50.0",
  "tempfile",
  "thiserror 2.0.21",
  "zip",
@@ -1027,7 +1027,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d045de693cb712d0b22c6a64be5b953f67b3ce00ab5ad3dd5d8b441886ab8e1a"
 dependencies = [
  "quote",
- "syn 3.0.10",
+ "syn 2.0.119",
 ]
 
 [[package]]
