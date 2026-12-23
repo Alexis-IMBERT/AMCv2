@@ -29,6 +29,16 @@ python3 tools/reference/scans.py PROJET/data COPIE-DES-SCANS crates/amc-omr/test
 
 Les cas présents viennent de la suite de tests d'AMC (GPL 2 ou ultérieure), sous le nom du test. Les fichiers de `tiff/` sont des dessins sans rapport avec AMC, encodés avec libtiff. `password.pdf` est une page vide, chiffrée avec qpdf.
 
+## Préparation des sujets
+
+`latex.py` compile `subject.tex` avec AMC, garde les fichiers écrits par LaTeX, puis enregistre le contenu des bases remplies par AMC. Sans `subject.tex`, il part de `subject.xy`.
+
+```sh
+python3 tools/reference/latex.py crates/amc-latex/tests/fixtures/exam
+```
+
+Les sujets `exam` et `odd` ont été écrits pour ces tests.
+
 ## Origine des données
 
 - `mult-copies/` et les fichiers `options/2011.xml` et `options/1.7.xml` viennent des tests d'AMC (`mult-copies-upgrade` et `upgrade`), sous GPL 2 ou ultérieure. Les références actuelles ont été produites avec la branche `master` d'AMC, version de développement postérieure à 1.7.0.

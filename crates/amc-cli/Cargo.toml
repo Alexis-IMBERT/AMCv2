@@ -13,6 +13,7 @@ name = "amcv2"
 path = "src/main.rs"
 
 [dependencies]
+amc-latex.workspace = true
 amc-omr.workspace = true
 amc-project.workspace = true
 amc-scoring.workspace = true

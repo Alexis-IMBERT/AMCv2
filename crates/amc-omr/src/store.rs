@@ -36,7 +36,7 @@ pub(crate) struct Store<'a> {
 
 impl<'a> Store<'a> {
     pub fn open(project: &'a Project) -> Result<Self> {
-        project.create_capture()?;
+        project.create(Module::Capture)?;
         let images = project.report_directory();
         fs::create_dir_all(&images).map_err(write_error(&images))?;
         Ok(Self {

@@ -10,6 +10,7 @@ license = "GPL-3.0-or-later"
 repository = "https://github.com/Alexis-IMBERT/AMCv2"
 
 [workspace.dependencies]
+amc-latex = { path = "crates/amc-latex" }
 amc-omr = { path = "crates/amc-omr" }
 amc-project = { path = "crates/amc-project" }
 amc-scoring = { path = "crates/amc-scoring" }
@@ -18,6 +19,7 @@ fax = "0.2.7"
 hayro = "0.10"
 image = { version = "0.25.10", default-features = false, features = ["bmp", "gif", "jpeg", "png", "pnm", "tiff", "webp"] }
 rayon = "1.12"
+regex = "1"
 roxmltree = "0.21"
 rusqlite = { version = "0.44", features = ["bundled"] }
 serde = { version = "1", features = ["derive"] }
