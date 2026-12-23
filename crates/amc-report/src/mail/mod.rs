@@ -33,7 +33,7 @@ use crate::{
     Error, Result, Settings,
     annotate::{files, texts},
     marks::{Marks, Row, variable},
-    print::PRINTED,
+    print::{PRINTED, Registry},
     questions::code_values,
 };
 use server::Transport;
@@ -211,6 +211,7 @@ pub fn send(
     let attachments = attachments.collect::<Result<Vec<_>>>()?;
     // Nothing is sent if the result cannot be stored.
     let db = project.writable(Module::Report, &[])?;
+    let registry = Registry::read(project)?;
     let transport = Transport::connect(server)?;
     for (index, mail) in mails.mails.iter_mut().enumerate() {
         if index > 0 {
@@ -219,7 +220,7 @@ pub fn send(
         let message = message(&headers, mailing, mail, &attachments);
         // The file was read just before: it can be that of another student if
         // the sheets were annotated again since the emails were prepared.
-        if !is_current(&db, mailing.kind, mail)? {
+        if !is_current(&db, registry.as_ref(), mailing.kind, mail)? {
             mails.stopped = Some(CHANGED.into());
             break;
         }
@@ -332,6 +333,7 @@ struct Registered {
 /// Files that can be sent.
 struct Files {
     registered: HashMap<(i64, i64), Registered>,
+    printed: Option<Registry>,
     /// Folder of the annotated sheets.
     directory: PathBuf,
     /// Older files are out of date.
@@ -343,6 +345,7 @@ impl Files {
         let list = settings.students.list.as_deref().map_or(0, files::seconds);
         let mut files = Self {
             registered: HashMap::new(),
+            printed: Registry::read(project)?,
             directory: files::directory(project),
             changed: match mailing.kind {
                 MailKind::Annotated => files::source_change(project)?.max(list),
@@ -386,7 +389,7 @@ impl Files {
             Err(NotSentReason::AlreadySent)
         } else if !possible {
             Err(missing())
-        } else if is_replaced(mailing.kind, &file, registered.time) {
+        } else if is_replaced(self.printed.as_ref(), mailing.kind, &file, registered.time) {
             Err(NotSentReason::Replaced)
         } else if registered.time <= self.changed && !mailing.outdated {
             Err(NotSentReason::Outdated)
@@ -398,8 +401,13 @@ impl Files {
 
 /// Whether something else wrote the file of a subject. Its folder can be used by
 /// several projects, unlike that of the annotated sheets.
-fn is_replaced(kind: MailKind, file: &Path, registered: i64) -> bool {
-    kind == MailKind::Subject && files::seconds(file) > registered
+fn is_replaced(printed: Option<&Registry>, kind: MailKind, file: &Path, time: i64) -> bool {
+    if kind != MailKind::Subject {
+        return false;
+    }
+    let same = printed.and_then(|printed| printed.is_same(file, Some(time)));
+    // Only the date is known for the files that AMC printed.
+    !same.unwrap_or_else(|| files::seconds(file) <= time)
 }
 
 /// Whether the content of a file is a PDF document: a project of someone else
@@ -520,8 +528,13 @@ fn read(file: &Path) -> Result<(String, Vec<u8>)> {
 }
 
 /// Whether the file of an email is still registered for the same sheet.
-fn is_current(db: &Connection, kind: MailKind, mail: &Mail) -> Result<bool> {
-    if is_replaced(kind, &mail.file, mail.time) {
+fn is_current(
+    db: &Connection,
+    printed: Option<&Registry>,
+    kind: MailKind,
+    mail: &Mail,
+) -> Result<bool> {
+    if is_replaced(printed, kind, &mail.file, mail.time) {
         return Ok(false);
     }
     Ok(db.query_row(

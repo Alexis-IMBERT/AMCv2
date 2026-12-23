@@ -361,8 +361,8 @@ Différences voulues avec AMC :
 - l'impression s'arrête à la première erreur et le dit ; AMC continue ;
 - une copie demandée qui n'existe pas est une erreur ;
 - avec des noms choisis par le sujet, deux copies n'ont jamais le même fichier, et les parties d'une copie imprimée séparément non plus : AMC écrase la première ;
-- un fichier du dossier que ce projet n'a pas enregistré n'est pas écrasé, sauf avec `--replace` : ce peut être le sujet d'un autre examen. Il faut aussi `--replace` pour imprimer dans le même dossier après une nouvelle préparation du sujet ;
-- un sujet dont le fichier a été réécrit après l'impression n'est jamais envoyé ;
+- un fichier du dossier que ce projet n'a pas enregistré n'est pas écrasé, sauf avec `--replace` : ce peut être le sujet d'un autre examen. AMCv2 garde une empreinte (SHA-256) de ce qu'il imprime dans `data/amcv2-printed.sqlite`, qu'AMC ignore. La même impression peut donc être relancée ;
+- un sujet dont le contenu a changé depuis l'impression n'est pas envoyé. Pour un fichier imprimé par AMC, seule la date est connue, à la seconde ;
 - une partie de copie n'est pas enregistrée, pour ne pas l'envoyer à l'étudiant à la place du sujet entier ;
 - le mot de passe du projet ne sert que pour les fichiers : une imprimante ne pourrait pas les ouvrir. Le chiffrement est toujours AES-256 ;
 - dans le courriel d'un sujet, `%(nom)` vient de l'étudiant pour qui le sujet a été fait ; AMC ne le connaît pas avant l'association des copies ;

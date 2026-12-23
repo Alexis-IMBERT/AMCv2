@@ -8,8 +8,8 @@ use std::{
 
 use amc_project::{Module, Project};
 use amc_report::{
-    AnswerSheet, Destination, Error, Language, MailKind, Mailing, NotSentReason, Printed, Printing,
-    Settings, mails, print,
+    AnswerSheet, Destination, Error, Language, MailKind, MailState, Mailing, NotSentReason,
+    Printed, Printing, Security, Server, Settings, Smtp, mails, print, send,
 };
 use lopdf::{Document, Object, dictionary};
 use rusqlite::Connection;
@@ -133,7 +133,7 @@ fn pages_of(file: &Path) -> Vec<i64> {
     pages(&Document::load(file).unwrap())
 }
 
-fn names(printed: &Printed) -> Vec<String> {
+fn names_of(printed: &Printed) -> Vec<String> {
     let files = printed.sheets.iter().flat_map(|sheet| &sheet.files);
     let names = files.map(|file| file.file_name().unwrap().to_string_lossy().into_owned());
     names.collect()
@@ -146,7 +146,7 @@ fn writes_a_file_for_each_sheet() {
     printing.sheets = Some(BTreeSet::from([3, 1]));
     let printed = exam.print(&printing);
     assert_eq!(printed.stopped, None);
-    assert_eq!(names(&printed), ["Exam_ 1-0001.pdf", "Exam_ 1-0003.pdf"]);
+    assert_eq!(names_of(&printed), ["Exam_ 1-0001.pdf", "Exam_ 1-0003.pdf"]);
     let files = &printed.sheets[1].files;
     let document = Document::load(&files[0]).unwrap();
     assert_eq!(pages(&document), [7, 8, 9]);
@@ -185,7 +185,7 @@ fn moves_the_answer_sheets() {
         "sheet-0002-1A.pdf",
         "sheet-0002-2S.pdf",
     ];
-    assert_eq!(names(&printed), expected);
+    assert_eq!(names_of(&printed), expected);
     let read: Vec<_> = printed.sheets[0]
         .files
         .iter()
@@ -209,7 +209,7 @@ fn makes_files_for_given_students() {
     let printed = exam.print(&exam.printing());
     // Two students cannot have the same file.
     let expected = ["Zoé_A.pdf", "zoé_a-0002.pdf", "sheet-0003.pdf"];
-    assert_eq!(names(&printed), expected);
+    assert_eq!(names_of(&printed), expected);
     let file = &printed.sheets[0].files[0];
     for (password, valid) in [("secret", true), ("own", true), ("other", false)] {
         let document = Document::load_with_password(file, password);
@@ -246,6 +246,11 @@ fn makes_files_for_given_students() {
 #[test]
 fn does_not_mix_two_exams() {
     let (a, b) = (Exam::new("", RECEIVERS), Exam::new("", RECEIVERS));
+    let mut other = subject(9);
+    other.version = "1.6".into();
+    other
+        .save(b.directory.path().join("DOC-sujet.pdf"))
+        .unwrap();
     let printed = a.print(&a.printing());
     let mut printing = b.printing();
     let mut print_b = |replace| {
@@ -266,30 +271,88 @@ fn does_not_mix_two_exams() {
     let ready = || mails(&a.project, &settings, &mailing, None).unwrap();
     assert_eq!(ready().mails.len(), 2);
     print_b(true).unwrap();
-    // As if the second exam was printed later.
-    let later = std::time::SystemTime::now() + std::time::Duration::from_secs(10);
-    let written = fs::File::options().write(true).open(file).unwrap();
-    written.set_modified(later).unwrap();
-    let ready = ready();
-    assert_eq!(ready.mails.len(), 1);
-    assert_eq!(ready.not_sent[0].reason, NotSentReason::Replaced);
+    // This happens in the same second.
+    assert_eq!(ready().mails, []);
+    assert_eq!(ready().not_sent[0].reason, NotSentReason::Replaced);
+
+    // Only the date is known for the files that AMC printed.
+    fs::remove_file(a.directory.path().join("data/amcv2-printed.sqlite")).unwrap();
+    let touch = |seconds| {
+        let time = std::time::SystemTime::now() + std::time::Duration::from_secs(seconds);
+        let file = fs::File::options().write(true).open(file).unwrap();
+        file.set_modified(time).unwrap();
+    };
+    touch(0);
+    let change = "UPDATE report_student SET timestamp=timestamp+5";
+    let report = Connection::open(a.project.database_path(Module::Report)).unwrap();
+    report.execute(change, []).unwrap();
+    assert_eq!(ready().mails.len(), 2);
+    touch(100);
+    assert_eq!(ready().mails.len(), 1);
+    assert_eq!(ready().not_sent[0].reason, NotSentReason::Replaced);
 }
 
-/// The file of a sheet can have the name of a part of another one.
+/// The file is replaced after the preview.
 #[test]
-fn forgets_the_files_that_are_replaced() {
+fn does_not_send_a_file_that_changed() {
+    let exam = Exam::new("", RECEIVERS);
+    let printed = exam.print(&exam.printing());
+    let settings = Settings::from_project(&exam.project).unwrap();
+    let mut mailing = Mailing::from_project(&exam.project, MailKind::Subject, Language::English);
+    mailing.sender = "prof@example.org".into();
+    let ready = mails(&exam.project, &settings, &mailing, None).unwrap();
+    fs::write(&printed.sheets[0].files[0], "%PDF-other").unwrap();
+    // This server only says hello: an email would fail.
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    std::thread::spawn(move || {
+        use std::io::{BufRead, BufReader, Write};
+        let (mut stream, _) = listener.accept().unwrap();
+        let lines = BufReader::new(stream.try_clone().unwrap()).lines();
+        stream.write_all(b"220 test\r\n").unwrap();
+        for _ in lines.map_while(Result::ok) {
+            stream.write_all(b"250 ok\r\n").unwrap();
+        }
+    });
+    let server = Server::Smtp(Smtp {
+        host: "127.0.0.1".into(),
+        port: Some(port),
+        security: Security::None,
+        user: None,
+    });
+    let result = send(&exam.project, &mailing, &server, ready, |_| {}).unwrap();
+    assert!(result.stopped.is_some());
+    assert!(
+        result
+            .mails
+            .iter()
+            .all(|mail| mail.state == MailState::Ready)
+    );
+}
+
+/// The file of a sheet cannot have the name of a part of another one.
+#[test]
+fn separates_the_parts_and_the_sheets() {
     let names = "INSERT INTO layout_association (student,id,filename) VALUES
         (1,'10','A'), (2,'20','A-0S');";
     let exam = Exam::new("", names);
     let mut printing = exam.printing();
-    exam.print(&printing);
-    assert_eq!(exam.registered().len(), 3);
-    printing.sheets = Some(BTreeSet::from([1]));
+    let printed = exam.print(&printing);
+    assert_eq!(
+        names_of(&printed),
+        ["A.pdf", "A-0S-0002.pdf", "sheet-0003.pdf"]
+    );
     printing.answer_sheet = AnswerSheet::Separate;
-    exam.print(&printing);
-    let registered = exam.registered();
-    let sheets: Vec<_> = registered.iter().map(|(sheet, _)| *sheet).collect();
-    assert_eq!(sheets, [1, 3]);
+    // The parts can be printed again too, even after a new preparation.
+    for _ in 0..2 {
+        assert_eq!(exam.print(&printing).sheets.len(), 3);
+        let report = Connection::open(exam.project.database_path(Module::Report)).unwrap();
+        report.execute("DELETE FROM report_student", []).unwrap();
+    }
+    let part = exam.folder().join("A-0S.pdf");
+    fs::write(&part, "written by the teacher").unwrap();
+    let error = print(&exam.project, &printing, |_| {}).unwrap_err();
+    assert!(matches!(error, Error::OtherFile(file) if file == part));
 }
 
 #[test]
