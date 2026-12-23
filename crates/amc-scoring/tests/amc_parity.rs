@@ -340,7 +340,7 @@ fn marks_the_sheets_of_all_the_subjects() {
     assert!(amc_scoring::is_outdated(&project, &settings).unwrap());
 
     db(Module::Scoring)
-        .execute("UPDATE scoring_question SET strategy='b=exec(1)'", [])
+        .execute("UPDATE scoring_question SET strategy='formula=N x 2'", [])
         .unwrap();
     let error = mark(&project, &settings).unwrap_err();
     assert!(
