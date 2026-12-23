@@ -224,6 +224,8 @@ Avec AMC, un nouveau sujet remplace les positions et le barème du premier : ses
 - **Les numéros de copies ne servent qu'une fois** : après un sujet de 200 copies, le suivant commence à 201, par le compteur `\AMCid@etudstart` du paquet LaTeX d'AMC. Si les numéros obtenus sont quand même déjà pris, la préparation est refusée. Le numéro tient sur 12 cases : 4 095 copies au plus pour tous les sujets d'un projet.
 - **`versions/source/`** contient les fichiers de la source du sujet actuel, copiés quand LaTeX les a lus (option `-recorder`). En effet, la source a en général déjà changé quand on refait le sujet. Si la source d'origine n'est pas connue (sujet fait par AMC, puis source modifiée), la version n'en contient pas : ses copies restent corrigibles, mais son barème ne peut plus être relu.
 
+`amcv2 import` lit le numéro de chaque page et range la page, ou le formulaire, avec son sujet : même commande pour des copies mélangées. Si AMC a refait un sujet entre-temps, deux sujets peuvent avoir le même code ; ces pages ne sont alors pas lues, et le problème est signalé. `amcv2 capture`, sans copie des fichiers, ne lit que le sujet actuel.
+
 Limite : les fichiers de la source placés hors du projet ne sont pas copiés, sauf le fichier principal.
 
 ### Sources AMC-TXT

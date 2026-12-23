@@ -19,6 +19,10 @@ use crate::{
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Reading {
     pub scan: PathBuf,
+    /// Number of the subject of this page, if it is not the current one but one
+    /// that was kept.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub kept_subject: Option<u32>,
     #[serde(flatten)]
     pub outcome: Outcome,
 }
@@ -117,6 +121,7 @@ pub fn capture(project: &Project, settings: &Settings, scans: &[PathBuf]) -> Res
                 };
                 readings.push(Reading {
                     scan: scan.clone(),
+                    kept_subject: None,
                     outcome,
                 });
             }

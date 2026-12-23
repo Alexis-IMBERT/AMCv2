@@ -79,6 +79,8 @@ export interface Marks {
 export interface Imported {
   read: number;
   replaced: number;
+  /** Pages of the subjects that were kept, among those that were read. */
+  kept: number;
   unrecognized: number;
   problems: string[];
 }

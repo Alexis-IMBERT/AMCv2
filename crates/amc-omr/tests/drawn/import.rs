@@ -5,11 +5,13 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use amc_omr::{Error, Grouping, Import, Outcome, Page, Settings, import};
+use amc_omr::{Error, Grouping, Import, Outcome, Page, Problem, Reading, Settings, import};
+use amc_project::{Module, Project};
 use image::{
     DynamicImage, GrayImage, Luma,
     imageops::{rotate180, rotate270},
 };
+use rusqlite::Connection;
 use tiff::{
     encoder::{TiffEncoder, colortype::Gray8},
     tags::Tag,
@@ -335,4 +337,99 @@ fn reads_forms() {
     assert!(result.files[0].form[0].replaced);
     let result = import_files(&exam, &photocopies(Grouping::Strict), &files[..1]);
     assert_eq!(result.files[0].form[0].copy, 1);
+}
+
+/// The subject of the exam is kept, and replaced by another one whose sheets
+/// start after `last`.
+fn replace_subject(exam: &Exam, last: i64) -> Project {
+    let kept = exam.path("versions/1");
+    fs::create_dir_all(kept.join("data")).unwrap();
+    for file in ["options.xml", "data/layout.sqlite"] {
+        fs::copy(exam.path(file), kept.join(file)).unwrap();
+    }
+    let db = Connection::open(exam.path("data/layout.sqlite")).unwrap();
+    for table in ["page", "mark", "digit", "box", "zone"] {
+        let sql = format!("UPDATE layout_{table} SET student=student+?");
+        db.execute(&sql, [last]).unwrap();
+    }
+    // As in `check_number`.
+    let sql = "UPDATE layout_page SET checksum=(student*3+page)%8";
+    db.execute(sql, []).unwrap();
+    // Its boxes are not at the same place.
+    let sql = "UPDATE layout_box SET ymin=ymin+200,ymax=ymax+200";
+    db.execute(sql, []).unwrap();
+    Project::open(&kept).unwrap()
+}
+
+#[test]
+fn reads_each_page_with_its_subject() {
+    let exam = Exam::new();
+    let kept = replace_subject(&exam, 3);
+    let blank = exam.path("blank.png");
+    GrayImage::from_pixel(WIDTH, HEIGHT, Luma([255]))
+        .save(&blank)
+        .unwrap();
+    let files = [
+        exam.scan("a.png", (2, 1), 3),
+        exam.scan("b.png", (5, 1), 1),
+        blank,
+        // In no subject.
+        exam.scan("c.png", (9, 1), 1),
+        write(&exam, "form.pdf", &form(1, 2, "")),
+        write(&exam, "new.pdf", &form(4, 2, "")),
+    ];
+    let result = import_files(&exam, &single(), &files);
+    let read = |reading: &Reading| match &reading.outcome {
+        Outcome::Read(read) => Some((reading.kept_subject, read.page.student)),
+        Outcome::Failed(_) => None,
+    };
+    let readings: Vec<_> = result.readings.iter().map(read).collect();
+    assert_eq!(readings, [Some((Some(1), 2)), Some((None, 5)), None, None]);
+    let forms = result.files.iter().flat_map(|file| &file.form);
+    let forms: Vec<_> = forms.map(|p| (p.kept_subject, p.page.student)).collect();
+    assert_eq!(forms, [(Some(1), 1), (None, 4)]);
+
+    // The files and the answers are with their subject.
+    let scan = &result.files[0].scans[0];
+    assert_eq!(*scan, kept.directory().join("scans").join("1_a.png"));
+    assert_eq!(result.readings[0].scan, *scan);
+    assert!(scan.is_file());
+    assert_eq!(copies(&exam), ["2_b.png", "3_blank.png", "4_c.png"]);
+    let ticked = |project: &Project| -> Vec<(i64, i64)> {
+        let db = project.current(Module::Capture).unwrap();
+        let sql = "SELECT student,id_b FROM capture_zone \
+                   WHERE type=4 AND black>0.5*total ORDER BY student";
+        let mut boxes = db.prepare(sql).unwrap();
+        let boxes = boxes.query_map([], |row| Ok((row.get(0)?, row.get(1)?)));
+        boxes.unwrap().collect::<Result<_, _>>().unwrap()
+    };
+    assert_eq!(ticked(&kept), [(1, 2), (2, 3)]);
+    // Its boxes are lower than what is drawn.
+    assert_eq!(ticked(&exam.project()), [(4, 2)]);
+}
+
+#[test]
+fn does_not_choose_between_two_subjects() {
+    let exam = Exam::new();
+    // Sheet 3 is in both of them.
+    let kept = replace_subject(&exam, 2);
+    let files = [
+        exam.scan("a.png", (3, 1), 1),
+        exam.scan("b.png", (2, 1), 1),
+        write(&exam, "c.pdf", &form(3, 1, "")),
+    ];
+    let result = import_files(&exam, &single(), &files);
+    let page = Page {
+        student: 3,
+        page: 1,
+    };
+    let expected = Outcome::Failed(Problem::SeveralSubjects { page });
+    assert_eq!(result.readings[0].outcome, expected);
+    assert_eq!(result.readings[1].kept_subject, Some(1));
+    assert_eq!(exam.failed(), ["%PROJET/scans/1_a.png"]);
+    assert!(result.files[2].form.is_empty() && result.files[2].problems.len() == 1);
+    let db = kept.current(Module::Capture).unwrap();
+    let count = "SELECT COUNT(*) FROM capture_page WHERE student=3";
+    let count: i64 = db.query_row(count, [], |row| row.get(0)).unwrap();
+    assert_eq!(count, 0);
 }

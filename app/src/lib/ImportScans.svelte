@@ -35,6 +35,7 @@
         unrecognized: work.result.unrecognized,
       })}
     </p>
+    {#if work.result.kept > 0}<p>{t("import-kept", { count: work.result.kept })}</p>{/if}
     {#each work.result.problems as problem, index (index)}<p class="error">{problem}</p>{/each}
   {/if}
 </div>

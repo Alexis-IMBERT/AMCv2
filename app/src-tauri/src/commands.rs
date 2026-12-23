@@ -303,6 +303,8 @@ impl From<amc_latex::Error> for Failure {
 pub struct Imported {
     read: usize,
     replaced: usize,
+    /// Pages of the subjects that were kept, among those that were read.
+    kept: usize,
     unrecognized: usize,
     /// Files, or pages, that were left out, and why.
     problems: Vec<String>,
@@ -323,6 +325,7 @@ pub fn import_scans(
     let mut imported = Imported {
         read: 0,
         replaced: 0,
+        kept: 0,
         unrecognized: 0,
         problems: Vec::new(),
     };
@@ -331,13 +334,22 @@ pub fn import_scans(
             amc_omr::Outcome::Read(read) => {
                 imported.read += 1;
                 imported.replaced += usize::from(read.replaced);
+                imported.kept += usize::from(reading.kept_subject.is_some());
             }
-            amc_omr::Outcome::Failed(_) => imported.unrecognized += 1,
+            amc_omr::Outcome::Failed(problem) => {
+                imported.unrecognized += 1;
+                // The scans that are not recognized are shown, but not why.
+                if let amc_omr::Problem::SeveralSubjects { .. } = problem {
+                    imported.problems.push(problem.to_string());
+                }
+            }
         }
     }
     for file in &import.files {
         imported.read += file.form.len();
         imported.replaced += file.form.iter().filter(|page| page.replaced).count();
+        let kept = file.form.iter().filter(|page| page.kept_subject.is_some());
+        imported.kept += kept.count();
         let name = file.file.file_name().unwrap_or(file.file.as_os_str());
         let name = name.to_string_lossy();
         imported
