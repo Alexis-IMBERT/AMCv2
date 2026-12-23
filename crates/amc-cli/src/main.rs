@@ -1,4 +1,7 @@
-use std::{path::PathBuf, process::ExitCode};
+use std::{
+    path::{Path, PathBuf},
+    process::ExitCode,
+};
 
 use amc_project::Project;
 use clap::{Args, Parser, Subcommand, ValueEnum};
@@ -110,9 +113,13 @@ enum Command {
         #[command(flatten)]
         options: StudentOptions,
     },
-    /// Write the marks to a CSV file, with the options of the project
+    /// Write the marks to a spreadsheet or a CSV file, with the options of the
+    /// project
     Export {
         project: PathBuf,
+        /// That of the file to write by default, or that of the project
+        #[arg(short, long)]
+        format: Option<Format>,
         /// File to write, in the "exports" folder of the project by default
         #[arg(short, long)]
         output: Option<PathBuf>,
@@ -205,6 +212,26 @@ struct LatexOptions {
     /// lualatex, latexmk or a preprocessor: only for projects that you trust
     #[arg(long)]
     allow_commands: bool,
+}
+
+/// Kind of file for the marks.
+#[derive(Clone, Copy, clap::ValueEnum)]
+enum Format {
+    Csv,
+    Ods,
+}
+
+impl Format {
+    fn of_file(file: &Path) -> Option<Self> {
+        clap::ValueEnum::from_str(file.extension()?.to_str()?, true).ok()
+    }
+
+    fn of_project(project: &Project) -> Option<Self> {
+        Some(match amc_report::Format::from_project(project)? {
+            amc_report::Format::Csv => Self::Csv,
+            amc_report::Format::Ods => Self::Ods,
+        })
+    }
 }
 
 #[derive(Clone, Copy, ValueEnum)]
@@ -434,22 +461,27 @@ fn run(command: Command) -> Result<serde_json::Value, Box<dyn std::error::Error>
         }
         Command::Export {
             project,
+            format,
             output,
             language,
             options,
         } => {
             let project = Project::open(&project)?;
+            let format = format
+                .or_else(|| Format::of_file(output.as_deref()?))
+                .or_else(|| Format::of_project(&project))
+                .ok_or("the project has another format of export: choose one with --format")?;
             let mut settings = amc_report::Settings::from_project(&project)?;
             settings.students = options.settings(&project);
             settings.language = match language.unwrap_or_else(Language::of_system) {
                 Language::En => amc_report::Language::English,
                 Language::Fr => amc_report::Language::French,
             };
-            serde_json::json!(amc_report::export_csv(
-                &project,
-                &settings,
-                output.as_deref()
-            )?)
+            let export = match format {
+                Format::Csv => amc_report::export_csv,
+                Format::Ods => amc_report::export_ods,
+            };
+            serde_json::json!(export(&project, &settings, output.as_deref())?)
         }
         Command::Diagnose {
             project,

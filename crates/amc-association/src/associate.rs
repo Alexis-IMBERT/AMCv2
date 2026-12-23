@@ -33,6 +33,14 @@ pub enum Problem {
         copy: i64,
         code: String,
     },
+    /// Several students of the list have this code. As in AMC, the sheet is
+    /// associated with the identifier of one of them.
+    SeveralStudents {
+        student: i64,
+        copy: i64,
+        code: String,
+        students: usize,
+    },
     /// The same code was read on several sheets.
     SeveralSheets { code: String, sheets: i64 },
 }
@@ -72,10 +80,12 @@ pub fn associate(project: &Project, settings: &Settings) -> Result<Report> {
     }
     let key = students.key(settings)?;
     let code = settings.code.as_ref().ok_or(Error::NoCode)?;
-    let mut identifiers = HashMap::new();
+    // As in AMC, zeros at the start do not count: spreadsheets remove them.
+    let mut identifiers: HashMap<&str, Vec<&str>> = HashMap::new();
     for identifier in students.students.iter().filter_map(|s| s.value(key)) {
         if !identifier.is_empty() {
-            identifiers.insert(identifier.trim_start_matches('0'), identifier);
+            let same = identifiers.entry(identifier.trim_start_matches('0'));
+            same.or_default().push(identifier);
         }
     }
 
@@ -101,14 +111,26 @@ pub fn associate(project: &Project, settings: &Settings) -> Result<Report> {
             continue;
         }
         let (student, copy) = (read.student, read.copy);
-        match identifiers.get(read.code.trim_start_matches('0')) {
-            Some(identifier) => {
+        if read.code.is_empty() {
+            continue;
+        }
+        let same = identifiers.get(read.code.trim_start_matches('0'));
+        match same.and_then(|same| Some((same.last()?, same.len()))) {
+            Some((identifier, students)) => {
                 db.execute(
                     "INSERT INTO association_association (student,copy,auto) VALUES (?,?,?) \
                      ON CONFLICT (student,copy) DO UPDATE SET auto=excluded.auto",
                     params![student, copy, identifier],
                 )?;
                 report.associated += 1;
+                if students > 1 {
+                    report.problems.push(Problem::SeveralStudents {
+                        student,
+                        copy,
+                        code: read.code,
+                        students,
+                    });
+                }
             }
             None => report.problems.push(Problem::NotInList {
                 student,
@@ -250,20 +272,23 @@ impl Stored {
         })
     }
 
-    /// Identifier of a sheet as AMC writes it: `NONE` if the student is
-    /// known to be missing from the list.
+    /// Identifier of the student who filled a sheet, if known.
     pub fn identifier(&self, sheet: (i64, i64)) -> Option<&str> {
         let (automatic, manual) = self.sheets.get(&sheet)?;
-        manual.as_deref().or(automatic.as_deref())
+        chosen(automatic.as_deref(), manual.as_deref())
     }
 }
 
 impl Association {
     /// Identifier of the student in the list.
     pub fn identifier(&self) -> Option<&str> {
-        let identifier = self.manual.as_deref().or(self.automatic.as_deref());
-        identifier.filter(|identifier| !matches!(*identifier, "" | UNKNOWN))
+        chosen(self.automatic.as_deref(), self.manual.as_deref())
     }
+}
+
+fn chosen<'a>(automatic: Option<&'a str>, manual: Option<&'a str>) -> Option<&'a str> {
+    let identifier = manual.or(automatic);
+    identifier.filter(|identifier| !matches!(*identifier, "" | UNKNOWN))
 }
 
 struct Read {
@@ -276,6 +301,9 @@ struct Read {
 /// Codes read on the sheets, or student for whom they were printed.
 fn codes(db: &Connection, code: &Code, several_sheets: bool) -> Result<Vec<Read>> {
     let sql = match code {
+        // As in AMC, a photocopy (`copy` is not 0) has no student: anyone may
+        // have filled it. The parameter is only there to have the same one in
+        // the three requests.
         Code::Printed => {
             "SELECT m.student,m.copy,l.id,COUNT(*) FROM scoring_mark AS m \
              JOIN layout_association AS l ON m.student=l.student AND m.copy=0 \

@@ -1,0 +1,139 @@
+<office:document-styles
+    xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0"
+    xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0"
+    xmlns:number="urn:oasis:names:tc:opendocument:xmlns:datastyle:1.0"
+    xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0"
+    office:version="1.2">
+  <office:styles>
+    <number:number-style style:name="N-Score">
+      <number:number number:decimal-places="2" number:min-decimal-places="0" number:min-integer-digits="1" number:grouping="true"/>
+    </number:number-style>
+    <!-- The zeros are hidden. -->
+    <number:number-style style:name="N-Zero">
+      <number:text/>
+    </number:number-style>
+    <number:number-style style:name="N-Negative">
+      <number:text>-</number:text>
+      <number:number number:decimal-places="2" number:min-decimal-places="0" number:min-integer-digits="1" number:grouping="true"/>
+    </number:number-style>
+    <number:number-style style:name="N-Special">
+      <number:number number:decimal-places="2" number:min-decimal-places="0" number:min-integer-digits="1" number:grouping="true"/>
+      <style:map style:condition="value()=0" style:apply-style-name="N-Zero"/>
+      <style:map style:condition="value()&lt;0" style:apply-style-name="N-Negative"/>
+    </number:number-style>
+    <number:number-style style:name="N-Mark">
+      <number:number number:decimal-places="{decimals}" number:min-decimal-places="{decimals}" number:min-integer-digits="1" number:grouping="true"/>
+    </number:number-style>
+    <number:percentage-style style:name="N-Percentage">
+      <number:number number:decimal-places="0" number:min-integer-digits="1"/>
+      <number:text>%</number:text>
+    </number:percentage-style>
+    <style:style style:name="Default" style:family="table-cell">
+      <style:text-properties fo:font-family="Arial" fo:font-size="10pt"/>
+    </style:style>
+    <style:style style:name="Title" style:family="table-cell" style:parent-style-name="Default">
+      <style:text-properties fo:font-weight="bold" fo:font-size="16pt"/>
+    </style:style>
+    <style:style style:name="Header" style:family="table-cell" style:parent-style-name="Default">
+      <style:table-cell-properties fo:border="0.039cm solid #000000" fo:padding="1mm" style:vertical-align="bottom"/>
+      <style:paragraph-properties fo:text-align="center"/>
+      <style:text-properties fo:font-weight="bold"/>
+    </style:style>
+    <style:style style:name="VerticalHeader" style:family="table-cell" style:parent-style-name="Header">
+      <style:table-cell-properties style:rotation-angle="90"/>
+    </style:style>
+    <style:style style:name="GroupHeader" style:family="table-cell" style:parent-style-name="VerticalHeader">
+      <style:table-cell-properties fo:background-color="#c4eeba"/>
+    </style:style>
+    <style:style style:name="IndicativeHeader" style:family="table-cell" style:parent-style-name="VerticalHeader">
+      <style:table-cell-properties fo:background-color="#e6e6ff"/>
+    </style:style>
+    <style:style style:name="Table" style:family="table-cell" style:parent-style-name="Default">
+      <style:table-cell-properties fo:border="0.039cm solid #000000"/>
+    </style:style>
+    <style:style style:name="FilterHeader" style:family="table-cell" style:parent-style-name="Table">
+      <style:table-cell-properties fo:background-color="#d5ebff"/>
+      <style:paragraph-properties fo:text-align="center"/>
+      <style:text-properties fo:font-style="italic"/>
+    </style:style>
+    <style:style style:name="Label" style:family="table-cell" style:parent-style-name="Table">
+      <style:paragraph-properties fo:text-align="start" fo:margin-left="0.1cm"/>
+    </style:style>
+    <style:style style:name="Sheet" style:family="table-cell" style:parent-style-name="Table">
+      <style:paragraph-properties fo:text-align="center"/>
+    </style:style>
+    <style:style style:name="Identifier" style:family="table-cell" style:parent-style-name="Table">
+      <style:table-cell-properties fo:background-color="#ffddc4"/>
+      <style:paragraph-properties fo:text-align="center"/>
+    </style:style>
+    <style:style style:name="Mark" style:family="table-cell" style:parent-style-name="Table" style:data-style-name="N-Mark">
+      <style:table-cell-properties fo:padding-right="0.2cm"/>
+      <style:paragraph-properties fo:text-align="end"/>
+    </style:style>
+    <style:style style:name="Score" style:family="table-cell" style:parent-style-name="Table" style:data-style-name="N-Score">
+      <style:paragraph-properties fo:text-align="center"/>
+    </style:style>
+    <style:style style:name="NoAnswer" style:family="table-cell" style:parent-style-name="Score" style:data-style-name="N-Special">
+      <style:table-cell-properties fo:background-color="#ffff99"/>
+    </style:style>
+    <style:style style:name="Cancelled" style:family="table-cell" style:parent-style-name="Score" style:data-style-name="N-Special">
+      <style:table-cell-properties fo:background-color="#b1e3e9"/>
+    </style:style>
+    <style:style style:name="Invalid" style:family="table-cell" style:parent-style-name="Score" style:data-style-name="N-Special">
+      <style:table-cell-properties fo:background-color="#ffbaba"/>
+    </style:style>
+    <style:style style:name="NotApplicable" style:family="table-cell" style:parent-style-name="Score" style:data-style-name="N-Special">
+      <style:table-cell-properties fo:background-color="#b3b3b3"/>
+    </style:style>
+    <style:style style:name="Indicative" style:family="table-cell" style:parent-style-name="Score">
+      <style:table-cell-properties fo:background-color="#e6e6ff"/>
+    </style:style>
+    <style:style style:name="Group" style:family="table-cell" style:parent-style-name="Score">
+      <style:table-cell-properties fo:background-color="#c4eeba"/>
+    </style:style>
+    <style:style style:name="Rate" style:family="table-cell" style:parent-style-name="Table" style:data-style-name="N-Percentage">
+      <style:paragraph-properties fo:text-align="center"/>
+    </style:style>
+    <style:style style:name="GroupRate" style:family="table-cell" style:parent-style-name="Rate">
+      <style:table-cell-properties fo:background-color="#c4eeba"/>
+    </style:style>
+    <style:style style:name="GroupMaximum" style:family="table-cell" style:parent-style-name="GroupRate">
+      <style:text-properties fo:font-size="6pt"/>
+    </style:style>
+    <style:style style:name="Question" style:family="table-cell" style:parent-style-name="Table">
+      <style:table-cell-properties fo:background-color="#c4ddff"/>
+      <style:paragraph-properties fo:text-align="center"/>
+      <style:text-properties fo:font-weight="bold" fo:font-size="14pt"/>
+    </style:style>
+    <style:style style:name="IndicativeQuestion" style:family="table-cell" style:parent-style-name="Question">
+      <style:table-cell-properties fo:background-color="#e6e6ff"/>
+    </style:style>
+    <style:style style:name="StatisticsHeader" style:family="table-cell" style:parent-style-name="Table">
+      <style:paragraph-properties fo:text-align="center"/>
+      <style:text-properties fo:font-weight="bold"/>
+    </style:style>
+    <style:style style:name="Correct" style:family="table-cell" style:parent-style-name="Label">
+      <style:table-cell-properties fo:background-color="#c9ffd1"/>
+    </style:style>
+    <style:style style:name="Wrong" style:family="table-cell" style:parent-style-name="Label">
+      <style:table-cell-properties fo:background-color="#ffc8a0"/>
+    </style:style>
+    <style:style style:name="Variable" style:family="table-cell" style:parent-style-name="Label">
+      <style:table-cell-properties fo:background-color="#e2e2e2"/>
+    </style:style>
+    <style:style style:name="NoAnswerLabel" style:family="table-cell" style:parent-style-name="Label">
+      <style:table-cell-properties fo:background-color="#ffff99"/>
+    </style:style>
+    <style:style style:name="InvalidLabel" style:family="table-cell" style:parent-style-name="Label">
+      <style:table-cell-properties fo:background-color="#ffbaba"/>
+    </style:style>
+  </office:styles>
+  <office:automatic-styles>
+    <style:page-layout style:name="Landscape">
+      <style:page-layout-properties fo:page-width="29.7cm" fo:page-height="21cm" style:print-orientation="landscape" fo:margin="1cm" style:scale-to-X="1" style:scale-to-Y="0"/>
+    </style:page-layout>
+  </office:automatic-styles>
+  <office:master-styles>
+    <style:master-page style:name="Default" style:page-layout-name="Landscape"/>
+  </office:master-styles>
+</office:document-styles>

@@ -33,6 +33,7 @@ shlex = "2"
 tempfile = "3"
 thiserror = "2"
 tiff = "0.11"
+zip = { version = "9.10", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

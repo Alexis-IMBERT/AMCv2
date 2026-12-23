@@ -29,8 +29,8 @@ pub struct Row {
     /// Number of the sheet among those of the student, from 1.
     pub version: Option<usize>,
     pub mark: Value,
-    total: Value,
-    maximum: Value,
+    pub total: Value,
+    pub maximum: Value,
     /// When the first page was read.
     creation: Value,
 }
@@ -85,7 +85,7 @@ impl Marks {
             let student = identifier
                 .and_then(|identifier| list.as_ref()?.find(&key, identifier))
                 .cloned();
-            if let Some(identifier) = identifier.filter(|identifier| !identifier.is_empty()) {
+            if let Some(identifier) = identifier {
                 several_sheets |= !keys.insert(identifier.to_owned());
             }
             keys.extend(student.as_ref().and_then(|s| s.value(&key)).map(Into::into));
@@ -183,6 +183,26 @@ pub fn variable(db: &Connection, name: &str) -> Result<Value> {
     Ok(value.unwrap_or_default())
 }
 
+/// Darkness of the ticked boxes when the marks were computed.
+pub struct Thresholds {
+    pub low: f64,
+    pub high: f64,
+}
+
+impl Thresholds {
+    pub fn read(scoring: &Connection) -> Result<Self> {
+        let high = variable(scoring, "darkness_threshold_up")?;
+        Ok(Self {
+            low: variable(scoring, "darkness_threshold")?.number(),
+            high: if high.is_defined() {
+                high.number()
+            } else {
+                1.0
+            },
+        })
+    }
+}
+
 fn creations(project: &Project) -> Result<HashMap<(i64, i64), Value>> {
     let capture = project.current(Module::Capture)?;
     let mut statement = capture
@@ -198,7 +218,7 @@ fn number_sheets(rows: &mut [Row]) {
     let mut last = None;
     let mut version = 0;
     for row in rows {
-        let key = row.key.clone().filter(|key| !key.is_empty());
+        let key = row.key.clone();
         version = if key.is_some() && key == last {
             version + 1
         } else {

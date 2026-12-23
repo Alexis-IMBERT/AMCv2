@@ -47,3 +47,19 @@ letters i 0 AB ,
 lowest m 1 - ,
 line l 1 - ,
 LIST
+
+# Le tableur a besoin de quelques données de plus.
+sed '/^--/d' "$fixtures/spreadsheet.sql" | sqlite3 "$work/data/scoring.sqlite"
+while read -r name groups statistics; do
+  perl "$scripts/AMC-export.pl" --module ods $list --fich-noms "$work/students.csv" \
+    --association-key id --sort i --useall 0 --option-out nom=Exam \
+    --option-out "groupsums=$groups" --option-out groupsep=: \
+    --option-out "stats=${statistics#-}" --option-out "statsindic=${statistics#-}" \
+    --option-out columns=student.copy,student.key,student.name \
+    --output "$work/$name.ods" 2>/dev/null
+  python3 -I "$(dirname "$0")/cells.py" "$work/$name.ods" >"$fixtures/$name.cells"
+done <<LIST
+sums 1 -
+percentages 2 -
+statistics 0 v
+LIST
