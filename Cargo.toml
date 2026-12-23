@@ -20,7 +20,7 @@ amc-txt = { path = "crates/amc-txt" }
 clap = { version = "4.6", features = ["derive"] }
 deunicode = "1.6"
 encoding_rs = "0.8.44"
-fax = "0.2.7"
+fax = "0.3.0"
 # The font library of Linux is only loaded when it is needed.
 fontique = { version = "0.14", features = ["fontconfig-dlopen"] }
 getrandom = { version = "0.4", features = ["std"] }
