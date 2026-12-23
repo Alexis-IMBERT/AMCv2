@@ -403,6 +403,22 @@ fn annotates_again_when_the_topics_change() {
     fs::remove_file(path("topics.yml")).unwrap();
     check("removed topics");
 
+    // The database is made again if it cannot be read.
+    let damaged = exam.project.data_directory().join("amcv2-annotated.sqlite");
+    for content in ["", &"this is not a database".repeat(50)] {
+        fs::write(&damaged, content).unwrap();
+        assert_eq!(outdated(), 1);
+        // The other sheet is still out of date.
+        let sheets = Some(&[(2, 0)][..]);
+        annotate(&exam.project, &exam.settings, &exam.annotation, sheets).unwrap();
+        assert_eq!(outdated(), 1);
+        let sheets = exam.annotate().sheets;
+        let states: Vec<_> = sheets.iter().map(|sheet| sheet.state).collect();
+        // The second sheet comes first: it has no name.
+        assert_eq!(states, [State::Unchanged, State::Written]);
+        assert_eq!(outdated(), 0);
+    }
+
     // AMC wrote the files again: what AMCv2 stored is not about them.
     write("topics.yml", "topics: []");
     assert_eq!(outdated(), 1);
