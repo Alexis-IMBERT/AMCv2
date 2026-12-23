@@ -66,8 +66,16 @@ prepared = Les documents sont prêts.
 log = Messages de LaTeX
 commands-question = Cette source doit lancer d'autres programmes sur votre ordinateur. N'acceptez que si vous faites confiance à la personne qui l'a écrite.
 commands-yes = Lancer ces programmes
-captured-question = Des scans ont déjà été lus pour ce sujet. Un nouveau sujet les efface, avec les notes. Une sauvegarde des bases est faite avant.
+previous-question = Il y a déjà un sujet. Si des étudiants l'ont reçu, gardez-le : leurs copies pourront encore être corrigées, et les nouvelles auront d'autres numéros.
+previous-yes = Le remplacer, aucun étudiant ne l'a
+keep-subject = Le garder, des étudiants l'ont
+captured-question = Des scans ont déjà été lus pour ce sujet. Vous pouvez le garder avec ses scans et ses notes, ou les effacer. Les bases sont sauvegardées avant d'être effacées.
 captured-yes = Effacer les scans et les notes
+kept-subjects = Sujets précédents
+kept-subject = Sujet { $number } : copies { $first } à { $last }
+subject-number = Sujet { $number }
+kept-subject-hint = Ce sujet a été gardé pour corriger ses copies. Les nouveaux documents se créent depuis le projet.
+back-to-project = Revenir au projet
 
 no-page = Aucune page ici.
 no-scan = Aucun scan n'a encore été lu.

@@ -3,14 +3,16 @@
   import Project from "./lib/Project.svelte";
   import { language, setLanguage } from "./lib/i18n.svelte";
 
-  let project = $state<string | null>(null);
+  // A subject that was kept is opened from its project, which comes back after.
+  let projects = $state<string[]>([]);
+  const project = $derived(projects.at(-1));
   setLanguage(language());
 </script>
 
 {#if project}
   {#key project}
-    <Project {project} close={() => (project = null)} />
+    <Project {project} close={() => projects.pop()} openProject={(path) => projects.push(path)} />
   {/key}
 {:else}
-  <Home open={(path) => (project = path)} />
+  <Home open={(path) => projects.push(path)} />
 {/if}

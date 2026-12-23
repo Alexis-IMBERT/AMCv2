@@ -103,6 +103,10 @@ enum Command {
         /// Erase the scans and marks that were already read, after a backup
         #[arg(long)]
         erase_captures: bool,
+        /// Keep the previous subject, whose sheets were handed out, with its
+        /// scans and marks. The new sheets get the next numbers
+        #[arg(long, conflicts_with = "erase_captures")]
+        keep_previous: bool,
         #[command(flatten)]
         options: LatexOptions,
     },
@@ -918,6 +922,7 @@ fn run(user: &User, command: Command) -> Result<serde_json::Value, Box<dyn std::
             no_catalog,
             individual_solution,
             erase_captures,
+            keep_previous,
             options,
         } => {
             let project = user.open(&project)?;
@@ -926,6 +931,7 @@ fn run(user: &User, command: Command) -> Result<serde_json::Value, Box<dyn std::
             settings.catalog &= !no_catalog;
             settings.individual_solution |= individual_solution;
             settings.erase_captures = erase_captures;
+            settings.keep_previous = keep_previous;
             let log = &mut |line: &str| eprintln!("{line}");
             serde_json::json!(amc_latex::prepare(&project, &settings, log)?)
         }

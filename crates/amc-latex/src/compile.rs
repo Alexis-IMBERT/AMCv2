@@ -42,7 +42,7 @@ const SAFE_ARGUMENTS: [&str; 9] = [
 const PACKAGE: &str = include_str!("../tex/automultiplechoice.sty");
 const PDF_CONVERTERS: [&str; 4] = ["dvipdfmx", "dvipdfm", "xdvipdfmx", "dvipdf"];
 /// Files written by a compilation.
-pub(crate) const OUTPUTS: [&str; 5] = ["pdf", "dvi", "ps", "xy", "amc"];
+pub(crate) const OUTPUTS: [&str; 6] = ["pdf", "dvi", "ps", "xy", "amc", "fls"];
 /// Lines kept to explain an error.
 const ERROR_LINES: usize = 3;
 
@@ -82,6 +82,12 @@ impl Engine {
                 let name = name.split('=').next().unwrap_or(name);
                 argument.starts_with('-') && !SAFE_ARGUMENTS.contains(&name)
             })
+    }
+
+    /// Whether it accepts the arguments of LaTeX, unlike a script.
+    fn is_latex(&self) -> bool {
+        let name = Path::new(&self.command).file_stem().unwrap_or_default();
+        name.to_string_lossy().contains("latex")
     }
 
     /// The program. Unless it is `trusted`, TeX Live lets the document write
@@ -198,6 +204,8 @@ pub(crate) struct Compiler<'a> {
     pub trusted: bool,
     /// Definitions given to the LaTeX package.
     pub definitions: Vec<(&'static str, String)>,
+    /// Number of the first sheet, if it is not the usual one.
+    pub first_sheet: Option<i64>,
     pub log: &'a mut dyn FnMut(&str),
 }
 
@@ -308,6 +316,12 @@ impl Compiler<'_> {
             .chain(definitions)
             .map(|(name, value)| format!("\\def\\{name}{{{value}}}"))
             .collect();
+        if let Some(first) = self.first_sheet {
+            // The package sets this counter after it reads this file.
+            settings.push_str(&format!(
+                "\\AtBeginDocument{{\\csname AMCid@etudstart\\endcsname={first}\\relax}}"
+            ));
+        }
         settings.push('\n');
         settings
     }
@@ -346,6 +360,8 @@ impl Compiler<'_> {
         let mut child = self
             .engine
             .program(self.trusted)
+            // LaTeX lists the files that it reads.
+            .args(self.engine.is_latex().then_some("-recorder"))
             .args(&command[1..])
             .current_dir(&self.directory)
             // Keeps long paths on one line.

@@ -13,6 +13,7 @@ mod paths;
 mod positions;
 mod prepare;
 mod strategy;
+mod versions;
 
 pub use amc_txt::Language;
 pub use check::{Mistake, check};
@@ -22,3 +23,4 @@ pub use error::{Error, Result};
 pub use positions::{Layout, store_characters, store_corrected_pages, store_layout};
 pub use prepare::{Prepared, Settings, prepare, update_strategy};
 pub use strategy::{Strategy, store_strategy};
+pub use versions::{Kept, sheet_numbers};

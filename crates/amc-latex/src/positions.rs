@@ -136,6 +136,16 @@ impl Expressions {
 }
 
 impl Positions {
+    /// Lowest number of a sheet, or 0 without any page.
+    pub fn first_sheet(&self) -> Result<i64> {
+        let sheets = self.pages.iter().map(|page| {
+            let sheet = page.name.split('/').next().unwrap_or_default();
+            integer(sheet)
+        });
+        let sheets: Vec<_> = sheets.collect::<Result<_>>()?;
+        Ok(sheets.into_iter().min().unwrap_or_default())
+    }
+
     pub fn read(path: &Path) -> Result<Self> {
         Self::parse(&read(path)?)
     }

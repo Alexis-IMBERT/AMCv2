@@ -20,6 +20,14 @@ pub struct Project {
     shortcuts: Shortcuts,
 }
 
+/// A subject that was replaced by another one, kept to mark its sheets.
+#[derive(Debug)]
+pub struct Version {
+    pub number: u32,
+    /// A complete project, with the databases and the scans of this subject.
+    pub project: Project,
+}
+
 /// State of one database of the project.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct ModuleSummary {
@@ -132,6 +140,32 @@ impl Project {
 
     pub fn database_path(&self, module: Module) -> PathBuf {
         self.data_directory().join(format!("{module}.sqlite"))
+    }
+
+    /// Folder of the subjects that were replaced. AMC does not use it.
+    pub fn versions_directory(&self) -> PathBuf {
+        self.directory.join("versions")
+    }
+
+    /// The subjects that were replaced, from the first one.
+    pub fn versions(&self) -> Result<Vec<Version>> {
+        let directory = self.versions_directory();
+        let entries = match std::fs::read_dir(&directory) {
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+            entries => entries.map_err(Error::io(&directory))?,
+        };
+        let mut versions = Vec::new();
+        for entry in entries {
+            let entry = entry.map_err(Error::io(&directory))?;
+            let Some(number) = entry.file_name().to_str().and_then(|n| n.parse().ok()) else {
+                continue;
+            };
+            let mut project = Self::open(&entry.path())?;
+            project.options.share_preferences(&self.options);
+            versions.push(Version { number, project });
+        }
+        versions.sort_by_key(|version| version.number);
+        Ok(versions)
     }
 
     /// Opens a database in read-only mode, whatever its version.
@@ -273,6 +307,15 @@ impl Project {
             }
         }
         Ok(copies)
+    }
+
+    /// Copies a database to a new file. Unlike a copy of the file, this is right
+    /// even if AMC is writing.
+    pub fn copy_database(&self, module: Module, to: &Path) -> Result<()> {
+        self.database(module)?
+            .execute("VACUUM INTO ?", [to.to_string_lossy()])
+            .map_err(Error::sql(module))?;
+        Ok(())
     }
 
     /// Upgrades the databases written by an older AMC, as AMC itself does.

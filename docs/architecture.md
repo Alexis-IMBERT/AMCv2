@@ -200,6 +200,7 @@ Comparaison avec le code d'AMC, sur les projets de sa suite de tests, après des
 
 ```sh
 amcv2 prepare PROJET --individual-solution   # sujet, corrigé, catalogue, corrigés individuels
+amcv2 prepare PROJET --keep-previous         # autre sujet, en gardant celui qui a été distribué
 amcv2 update-strategy PROJET                 # barème seul, s'il change après l'examen
 ```
 
@@ -212,6 +213,18 @@ Pendant la compilation, l'extension LaTeX `automultiplechoice` écrit deux fichi
 
 - Les documents qui ne sont pas demandés sont supprimés : ils ne correspondraient plus au nouveau sujet.
 - Comme l'interface d'AMC, `amcv2 prepare` écrit dans `options.xml` les options que la source choisit : formulaire PDF, moteur LaTeX, place des notes sur les copies corrigées. Le reste du fichier ne change pas. Les autres options demandées par la source sont ignorées, alors qu'AMC les accepte toutes : elles pourraient déplacer les dossiers du projet.
+
+### Refaire un sujet déjà distribué
+
+Avec AMC, un nouveau sujet remplace les positions et le barème du premier : ses copies ne peuvent plus être corrigées automatiquement. Le code imprimé sur une page (numéro de copie, page, contrôle) ne dit pas non plus de quel sujet elle vient : le contrôle ne dépend que du rang de la page. AMC peut donc lire une copie de l'ancien sujet avec les positions du nouveau, sans avertissement.
+
+`amcv2 prepare --keep-previous` garde le sujet précédent, puis numérote les nouvelles copies à la suite :
+
+- **`versions/1/`, `versions/2/`…** sont des projets AMC complets : bases, `options.xml`, documents, scans, corrections et notes du sujet remplacé. AMC les ouvre et les corrige. AMC ignore le dossier `versions` du projet principal.
+- **Les numéros de copies ne servent qu'une fois** : après un sujet de 200 copies, le suivant commence à 201, par le compteur `\AMCid@etudstart` du paquet LaTeX d'AMC. Si les numéros obtenus sont quand même déjà pris, la préparation est refusée. Le numéro tient sur 12 cases : 4 095 copies au plus pour tous les sujets d'un projet.
+- **`versions/source/`** contient les fichiers de la source du sujet actuel, copiés quand LaTeX les a lus (option `-recorder`). En effet, la source a en général déjà changé quand on refait le sujet. Si la source d'origine n'est pas connue (sujet fait par AMC, puis source modifiée), la version n'en contient pas : ses copies restent corrigibles, mais son barème ne peut plus être relu.
+
+Limite : les fichiers de la source placés hors du projet ne sont pas copiés, sauf le fichier principal.
 
 ### Sources AMC-TXT
 
@@ -277,7 +290,7 @@ Les deux différences des sources LaTeX : les accents (voir ci-dessous), et un p
 Différences voulues avec AMC :
 
 - les documents et les données ne sont remplacés qu'une fois tout compilé ; AMC supprime les anciens documents dès le début ; si un remplacement échoue, les anciens sont remis en place ; après un arrêt brutal, la préparation suivante indique le dossier où ils se trouvent ;
-- si des scans ont déjà été lus, la préparation est refusée ; avec `--erase-captures`, les bases sont copiées avant d'être effacées ;
+- si des scans ont déjà été lus, la préparation est refusée ; avec `--erase-captures`, les bases sont copiées avant d'être effacées ; avec `--keep-previous`, elles restent avec leur sujet ;
 - les accents des noms de questions et des lettres des cases sont lus en UTF-8 ; dans la base du barème, AMC enregistre `dÃ©jÃ ` pour `déjà` ;
 - la fin d'une question qui n'a pas commencé est ignorée ; AMC ajoute une question sans numéro.
 

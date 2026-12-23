@@ -9,6 +9,8 @@ export interface PageId {
 
 export interface Overview {
   name: string;
+  /** Number of the subject, if it was kept after another one was made. */
+  kept: string | null;
   directory: string;
   outdated: boolean;
   summary: {
@@ -86,6 +88,8 @@ export interface Subject {
   /** 0 if the source chooses it. */
   sheets: number;
   documents: { kind: string; exists: boolean }[];
+  /** Subjects that were replaced, and can still be marked. */
+  kept: { number: number; directory: string; first_sheet: number; last_sheet: number }[];
 }
 
 export interface Student {
@@ -171,7 +175,7 @@ export interface Prepared {
 
 /** Error that a choice of the user may solve. */
 export interface Failure {
-  code: "photocopies" | "commands" | "captured" | null;
+  code: "photocopies" | "commands" | "captured" | "previous" | null;
   message: string;
 }
 
@@ -205,7 +209,7 @@ export const importScans = (project: string, files: string[], photocopied: boole
 export const subject = (project: string) => invoke<Subject>("subject", { project });
 export function prepare(
   project: string,
-  choices: { allowCommands: boolean; eraseCaptures: boolean },
+  choices: { allowCommands: boolean; previous: "keep" | "replace" | null },
   line: (line: string) => void,
 ) {
   const log = new Channel<string>();

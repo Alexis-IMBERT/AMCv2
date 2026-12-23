@@ -61,9 +61,52 @@ fn main() {
     let files = PathBuf::from(source["files"]);
     fs::create_dir_all(directory).unwrap();
     let output = directory.join(job);
-    fs::copy(files.join(xy), output.with_extension("xy")).unwrap();
-    fs::copy(files.join(amc), output.with_extension("amc")).unwrap();
+    let first = settings.split_once("AMCid@etudstart\\endcsname=");
+    let first = first.map_or(1, |(_, text)| {
+        let end = text.find('\\').unwrap();
+        text[..end].parse().unwrap()
+    });
+    for (name, extension) in [(xy, "xy"), (amc, "amc")] {
+        let content = fs::read_to_string(files.join(name)).unwrap();
+        let content: String = content.lines().map(|line| renumber(line, first)).collect();
+        fs::write(output.with_extension(extension), content).unwrap();
+    }
+    if arguments.iter().any(|argument| argument == "-recorder") {
+        let folder = std::env::current_dir().unwrap();
+        let mut list = format!("PWD {}\n", folder.display());
+        let read = source.get("reads").copied().unwrap_or_default();
+        let read = read.split(',').filter(|name| !name.is_empty());
+        for name in read.chain([arguments.last().unwrap().as_str()]) {
+            list += &format!("INPUT ./{name}\n");
+        }
+        list += &format!("OUTPUT {job}.aux\nINPUT {job}.aux\n");
+        fs::write(output.with_extension("fls"), list).unwrap();
+    }
     fs::write(output.with_extension("pdf"), &settings).unwrap();
     let name = output.to_string_lossy().replace('\\', "/");
     println!("Output written on {name}.pdf (1 page, 1 byte).");
+}
+
+/// The line for a subject whose first sheet has this number, instead of 1.
+fn renumber(line: &str, first: i64) -> String {
+    let starts = [
+        "\\page{",
+        "\\tracepos{",
+        "\\boxchar{",
+        "\\questionnum{",
+        "\\rngstate{",
+        "\\association{",
+        "\\dontscan{",
+        "\\dontannotate{",
+        "\\retick{",
+        "\\message{ETU=",
+    ];
+    let start = starts.iter().find(|start| line.starts_with(**start));
+    let number = start.and_then(|start| {
+        let rest = &line[start.len()..];
+        let end = rest.find(|c: char| !c.is_ascii_digit())?;
+        let sheet: i64 = rest[..end].parse().ok()?;
+        Some(format!("{start}{}{}", sheet + first - 1, &rest[end..]))
+    });
+    number.unwrap_or_else(|| line.to_owned()) + "\n"
 }

@@ -61,8 +61,16 @@ prepared = The documents are ready.
 log = Output of LaTeX
 commands-question = This source needs to run other programs on your computer. Accept only if you trust the person who wrote it.
 commands-yes = Run these programs
-captured-question = Scans were already read for this subject. A new subject erases them, with the marks. A backup of the databases is made first.
+previous-question = There is already a subject. If students received it, keep it: their sheets can still be marked, and the new sheets get other numbers.
+previous-yes = Replace it, no student has it
+keep-subject = Keep it, students have it
+captured-question = Scans were already read for this subject. Keep it with its scans and its marks, or erase them. The databases are saved before they are erased.
 captured-yes = Erase the scans and the marks
+kept-subjects = Previous subjects
+kept-subject = Subject { $number }: sheets { $first } to { $last }
+subject-number = Subject { $number }
+kept-subject-hint = This subject was kept to mark its sheets. New documents are made from the project.
+back-to-project = Back to the project
 
 no-page = No page here.
 no-scan = No scan was read yet.

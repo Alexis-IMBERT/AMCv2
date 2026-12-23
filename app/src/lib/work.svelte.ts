@@ -32,11 +32,11 @@ export class Preparation {
   done = $state(false);
   error = $state("");
   strategyError = $state("");
-  question = $state<"commands" | "captured" | null>(null);
+  question = $state<"commands" | "captured" | "previous" | null>(null);
   /** Number of times so far: the pages that were read may be erased. */
   finished = $state(0);
   log = $state.raw<string[]>([]);
-  #choices = { allowCommands: false, eraseCaptures: false };
+  #choices: Parameters<typeof core.prepare>[1] = { allowCommands: false, previous: null };
 
   constructor(readonly project: string) {}
 
@@ -48,12 +48,15 @@ export class Preparation {
     }
   }
   start() {
-    this.#choices = { allowCommands: false, eraseCaptures: false };
+    this.#choices = { allowCommands: false, previous: null };
     return this.#prepare();
   }
-  accept() {
-    if (this.question === "commands") this.#choices.allowCommands = true;
-    if (this.question === "captured") this.#choices.eraseCaptures = true;
+  allowCommands() {
+    this.#choices.allowCommands = true;
+    return this.#prepare();
+  }
+  replaceSubject(previous: "keep" | "replace") {
+    this.#choices.previous = previous;
     return this.#prepare();
   }
   async #prepare() {
@@ -73,7 +76,7 @@ export class Preparation {
       this.finished += 1;
     } catch (reason) {
       const { code, message } = core.failure(reason);
-      if (code === "commands" || code === "captured") this.question = code;
+      if (code === "commands" || code === "captured" || code === "previous") this.question = code;
       else this.error = message;
     } finally {
       this.busy = false;

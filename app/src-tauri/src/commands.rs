@@ -10,7 +10,7 @@ use std::{
 use amc_omr::{Page, PageBoxes, ReadPages, SheetPage, Thresholds};
 use amc_project::{Preferences, Project, Status, Summary, Upgraded};
 use image::{DynamicImage, codecs::jpeg::JpegEncoder};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use tauri::ipc::{Channel, Response};
 
 /// The window shows the text of the errors.
@@ -23,6 +23,8 @@ const JPEG_QUALITY: u8 = 85;
 #[derive(Serialize)]
 pub struct Overview {
     name: String,
+    /// Number of the subject, if it was kept after another one was made.
+    kept: Option<String>,
     directory: PathBuf,
     summary: Summary,
     /// Whether the databases must be upgraded before anything else.
@@ -88,9 +90,16 @@ pub fn overview(project: PathBuf) -> Result<Overview> {
     let project = open(&project)?;
     let summary = project.summary().map_err(text)?;
     let directory = project.directory().to_owned();
-    let name = directory.file_name().unwrap_or(directory.as_os_str());
+    // A subject that was kept is in `versions/1`, in the folder of its exam.
+    let versions = directory.parent().filter(|path| path.ends_with("versions"));
+    let exam = versions.and_then(Path::parent).unwrap_or(&directory);
+    let name = |path: &Path| {
+        let name = path.file_name().unwrap_or(path.as_os_str());
+        name.to_string_lossy().into_owned()
+    };
     Ok(Overview {
-        name: name.to_string_lossy().into_owned(),
+        name: name(exam),
+        kept: versions.map(|_| name(&directory)),
         outdated: summary.modules.iter().any(|m| m.status == Status::Older),
         directory,
         summary,
@@ -347,6 +356,24 @@ pub struct Subject {
     source: PathBuf,
     sheets: u32,
     documents: Vec<Document>,
+    /// Subjects that were replaced, and can still be marked.
+    kept: Vec<KeptSubject>,
+}
+
+#[derive(Serialize)]
+pub struct KeptSubject {
+    number: u32,
+    directory: PathBuf,
+    first_sheet: i64,
+    last_sheet: i64,
+}
+
+/// What to do with a subject when another one is made.
+#[derive(Clone, Copy, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Previous {
+    Keep,
+    Replace,
 }
 
 #[derive(Serialize)]
@@ -364,7 +391,18 @@ const DOCUMENTS: [amc_latex::Document; 4] = [
 
 #[tauri::command(async)]
 pub fn subject(project: PathBuf) -> Result<Subject> {
-    let settings = amc_latex::Settings::from_project(&open(&project)?).map_err(text)?;
+    let project = open(&project)?;
+    let settings = amc_latex::Settings::from_project(&project).map_err(text)?;
+    let mut kept = Vec::new();
+    for version in project.versions().map_err(text)? {
+        let (first_sheet, last_sheet) = amc_latex::sheet_numbers(&version.project).map_err(text)?;
+        kept.push(KeptSubject {
+            number: version.number,
+            directory: version.project.directory().to_owned(),
+            first_sheet,
+            last_sheet,
+        });
+    }
     let documents = DOCUMENTS.map(|kind| Document {
         kind,
         exists: settings.document(kind).is_some_and(Path::is_file),
@@ -373,6 +411,7 @@ pub fn subject(project: PathBuf) -> Result<Subject> {
         documents: documents.into(),
         sheets: settings.sheets,
         source: settings.source,
+        kept,
     })
 }
 
@@ -384,18 +423,30 @@ pub struct Prepared {
 }
 
 /// Makes the documents, reads the scoring strategy, and sends each line of
-/// LaTeX to the window.
+/// LaTeX to the window. If there is a subject, `previous` must tell what to do
+/// with it.
 #[tauri::command(async)]
 pub fn prepare(
     project: PathBuf,
     allow_commands: bool,
-    erase_captures: bool,
+    previous: Option<Previous>,
     log: Channel<String>,
 ) -> std::result::Result<Prepared, Failure> {
     let opened = open(&project)?;
     let mut settings = amc_latex::Settings::from_project(&opened)?;
     settings.allow_commands = allow_commands;
-    settings.erase_captures = erase_captures;
+    settings.erase_captures = matches!(previous, Some(Previous::Replace));
+    settings.keep_previous = matches!(previous, Some(Previous::Keep));
+    let summary = opened.summary().map_err(text)?;
+    if previous.is_none()
+        && summary.captured_pages + summary.failed_scans == 0
+        && summary.sheets > 0
+    {
+        return Err(Failure {
+            code: Some("previous"),
+            message: "there is already a subject".to_owned(),
+        });
+    }
     let mut send = |line: &str| {
         // The window may be closed.
         let _ = log.send(line.to_owned());
