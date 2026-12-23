@@ -14,6 +14,7 @@ mod positions;
 mod prepare;
 mod strategy;
 
+pub use amc_txt::Language;
 pub use check::{Mistake, check};
 pub use compile::{Document, Engine};
 pub use defects::{Defect, Page, defects};

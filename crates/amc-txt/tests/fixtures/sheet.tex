@@ -1,0 +1,71 @@
+\documentclass{article}
+\usepackage[separateanswersheet,automarks]{automultiplechoice}
+\usepackage{multicol}
+\usepackage{pdfpages}
+\usepackage{tikz}
+\newcommand{\x}{y}\begin{document}
+\def\AMCmakeTitle#1{\par\noindent\hrule\vspace{1ex}{\hspace*{\fill}\Large\bf #1\hspace*{\fill}}\vspace{1ex}\par\noindent\hrule\par\vspace{1ex}}
+\AMCrandomseed{42}
+\parindent0pt
+\element{grB}{
+\begin{question}{Q001}
+Is $x-y$ \textbf{positive} !really!?
+\begin{choices}
+\correctchoice{yes}
+\wrongchoice{no}
+\end{choices}
+\end{question}
+}
+\def\insertPlainGroupgrB{\insertgroup{grB}}
+\onecopy{5}{
+\includepdf[pages=-,pagecommand={\thispagestyle{empty}}]{before.pdf}
+\hrule\begin{center}\bf\large Questions\end{center}
+
+\vspace{4mm}\noindent\hrule
+
+
+\vspace{2ex}
+
+\insertPlainGroupgrB
+
+\AMCaddpagesto{2}
+\clearpage
+
+\AMCformBegin
+\begin{center}\bf\large Answers\end{center}
+
+{\setlength{\parindent}{0pt}\hspace*{\fill}\hbox{\vtop{\AMCcodeH{student.number}{8}}}\hspace*{\fill}\begin{minipage}[t]{6cm}$\longleftarrow{}$\hspace{0pt plus 1cm}Please code your student number opposite, and write your name in the box below.\vspace{3ex}
+
+\hfill\namefield{\fbox{\begin{minipage}{.9\linewidth}Your name
+
+\vspace*{.5em}\dotfill
+
+\vspace*{.5em}\dotfill
+
+\vspace*{.5em}\dotfill
+\vspace*{1mm}
+\end{minipage}
+}}\hfill\vspace{5ex}\end{minipage}\hspace*{\fill}
+
+}\vspace{4mm}
+Fill the boxes.
+
+\vspace{4mm}\noindent\hrule
+
+
+\begin{multicols}{2}
+\AMCformFilter{\AMCifcategory{maths}}
+\end{multicols}
+
+
+\AMCformFilter{!(\AMCifcategory{maths} || \AMCifcategory{physics})}
+
+
+\AMCform
+
+
+\vfill\includepdf[pages=-,pagecommand={\thispagestyle{empty}}]{after.pdf}
+\AMCaddpagesto{3}
+\AMCcleardoublepage
+}
+\end{document}

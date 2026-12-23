@@ -55,6 +55,7 @@ name = "amc-latex"
 version = "0.0.0"
 dependencies = [
  "amc-project",
+ "amc-txt",
  "regex",
  "rusqlite",
  "serde",
@@ -101,6 +102,16 @@ dependencies = [
  "rusqlite",
  "serde",
  "serde_json",
+ "tempfile",
+ "thiserror",
+]
+
+[[package]]
+name = "amc-txt"
+version = "0.0.0"
+dependencies = [
+ "regex",
+ "serde",
  "tempfile",
  "thiserror",
 ]

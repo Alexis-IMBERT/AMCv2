@@ -1,0 +1,172 @@
+\documentclass{article}
+\usepackage{xltxtra}
+\usepackage[noshuffle,nowatermark,bloc,completemulti,lang=FR]{automultiplechoice}
+\usepackage{multicol}
+\usepackage{fancyvrb}
+\usepackage{needspace}
+\setmainfont{Linux Libertine O}
+\geometry{paper=a4paper}
+\begin{document}
+\def\AMCmakeTitle#1{\par\noindent\hrule\vspace{1ex}{\hspace*{\fill}\Large\bf #1\hspace*{\fill}}\vspace{1ex}\par\noindent\hrule\par\vspace{1ex}}
+\AMCrandomseed{1527384}
+\definecolor{amcboxcolor}{rgb}{1.00,0.50,0.00}
+\AMCboxColor{amcboxcolor}
+\AMCtext{none}{None of \textit{these}}
+\def\AMCotextGoto{\par See below}
+\def\AMCotextReserved{Reserved}
+\def\AMCbeginQuestion#1#2{\noindent{\bf Exercise #1} #2\hspace{1em}}
+\def\AMCformQuestion#1{{\bf Exercise #1 :}}
+\begin{SaveVerbatim}{AMCverbE}
+one line
+\end{SaveVerbatim}
+\begin{SaveVerbatim}{AMCverbF}
+if (a_b) {
+    # not a comment
+}
+\end{SaveVerbatim}
+\element{grD}{
+\begin{question}{Q001}\scoring{b=2}
+Simple question
+over two lines
+\begin{choices}
+\correctchoice{yes}
+\wrongchoice{no}
+\end{choices}
+\end{question}
+}
+\element{grD}{
+\begin{questionmult}{Q002}\scoring{haut=2}
+Multiple, with the default scoring
+\begin{choices}
+\correctchoice{a}
+\correctchoice{b}
+\wrongchoice{c}
+\end{choices}
+\end{questionmult}
+}
+\element{grD}{
+\begin{questionmult}{points}\scoring{b=1,m=-1}
+Multiple
+\begin{choices}
+\correctchoice[A]{a}\scoring{b=2}
+\wrongchoice[B]{b \UseVerbatim{AMCverbE}}
+\end{choices}
+\end{questionmult}
+}
+\element{grD}{
+\begin{question}{open}\scoring{b=2}
+Open question
+\AMCOpen{lines=3,dots=false}{\wrongchoice[W]{w}\scoring{0}
+\correctchoice[R]{r}\scoring{1}
+}
+\end{question}
+}
+\element{grD}{
+\begin{questionmult}{survey}\scoring{haut=2}
+Survey
+\QuestionIndicative
+\begin{multicols}{2}
+\begin{choiceshoriz}[o]
+\wrongchoice{1}
+\wrongchoice{2}
+\end{choiceshoriz}
+\end{multicols}
+\end{questionmult}
+}
+\element{grD}{
+\insertPlainGroupSums
+}
+\element{grD}{
+\insertPlainGroupunnamedB
+}
+\element{grD}{
+\insertPlainGroupunnamedC
+}
+\def\insertPlainGroupgrD{\insertgroup{grD}}
+\element{Sums}{
+\begin{question}{Q003}\scoring{b=2}
+Element
+\begin{choices}
+\correctchoice{1}
+\wrongchoice{2}
+\end{choices}
+\end{question}
+
+\begin{question}{Q004}\scoring{b=2}
+Follows the element
+\begin{choices}
+\correctchoice{1}
+\wrongchoice{2}
+\end{choices}
+\end{question}
+}
+\element{Sums}{
+\begin{question}{Q005}\scoring{b=2}
+Out of its group\UseVerbatim{AMCverbF}
+\begin{choices}
+\correctchoice{1}
+\wrongchoice{2}
+\end{choices}
+\end{question}
+}
+\def\insertPlainGroupSums{\needspace{3cm}
+\noindent Header -{} of the group\vspace{1.5ex}\par
+\begin{question}{Q006}\scoring{b=2}
+First
+\begin{choices}
+\correctchoice{1}
+\wrongchoice{2}
+\end{choices}
+\end{question}
+
+\insertgroup[1]{Sums}
+\begin{question}{Q007}\scoring{b=2}
+Last
+\begin{choices}
+\correctchoice{1}
+\wrongchoice{2}
+\end{choices}
+\end{question}
+Footer
+on two lines\vspace{1.5ex}\par
+}
+\def\insertPlainGroupunnamedB{\noindent Nested\begin{multicols}{3}\insertgroup{unnamedB}\end{multicols}}
+\element{unnamedC}{
+\begin{question}{Q008}\scoring{b=2}
+Inside
+\begin{choices}
+\wrongchoice{1}
+\correctchoice{2}
+\end{choices}
+\end{question}
+}
+\def\insertPlainGroupunnamedC{\insertgroup{unnamedC}End}
+\onecopy{5}{
+\begin{minipage}{.47\linewidth}
+\begin{center}\bf\large A \textbf{bold} title \& more\end{center}
+
+\end{minipage}\hfill
+\begin{minipage}{.47\linewidth}
+\namefield{\fbox{\begin{minipage}{.9\linewidth}\AMClocalized{namesurname}
+
+\vspace*{.5em}\dotfill
+\vspace*{1mm}
+\end{minipage}
+}}\end{minipage}\vspace{4mm}
+
+Answer \(\backslash\)all questions: 50\% \(\sim\) \{2\} \#1 \textdollar{}3 a\_b x\textasciicircum{}2 a-{}b \(\ast\)
+
+\AMCmakeTitle{ Part } \underline{under} \texttt{code} $\frac{1}{2}$ \emph{x}
+\begin{center}\includegraphics[width=2cm]{image.png}\end{center} and \includegraphics{other.png}
+
+\vspace{4mm}\noindent\hrule
+
+
+\shufflegroup{grD}
+\shufflegroup{Sums}
+\shufflegroup{unnamedC}
+\begin{multicols}{2}
+\insertPlainGroupgrD
+\end{multicols}
+}
+\end{document}

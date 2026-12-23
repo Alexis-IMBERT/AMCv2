@@ -1,0 +1,43 @@
+\documentclass{article}
+\usepackage[bloc,completemulti,lang=JA]{automultiplechoice}
+\usepackage{multicol}
+\usepackage{csvsimple}
+\begin{document}
+\def\AMCmakeTitle#1{\par\noindent\hrule\vspace{1ex}{\hspace*{\fill}\Large\bf #1\hspace*{\fill}}\vspace{1ex}\par\noindent\hrule\par\vspace{1ex}}
+\AMCrandomseed{1527384}
+
+\element{grB}{
+\begin{question}{Q001}
+質問
+\begin{choices}
+\correctchoice{はい}
+\wrongchoice{いいえ}
+\end{choices}
+\end{question}
+}
+\def\insertPlainGroupgrB{\insertgroup{grB}}
+\AMCstudentslistfile{list.csv}{number}
+\def\CopyModel{
+\onecopy{1}{
+\begin{center}\bf\large 試験\end{center}
+
+{\setlength{\parindent}{0pt}\hspace*{\fill}\AMCcode{student.number}{7}\hspace*{\fill}\begin{minipage}[b]{5.8cm}$\longleftarrow{}$\hspace{0pt plus 1cm}Please code your student number opposite, and write your name in the box below.\vspace{3ex}
+
+\hfill\namefield{\fbox{\begin{minipage}{.9\linewidth}\vspace*{1mm}\AMClocalized{namesurname}\vspace*{2mm}\newline\hspace*{.5em}{\Large\bf \surname{}}
+\vspace*{1mm}
+\end{minipage}
+}}\hfill\vspace{5ex}\end{minipage}\hspace*{\fill}
+
+}\vspace{4mm}
+\vspace{4mm}\noindent\hrule
+
+
+\shufflegroup{grB}
+\vspace{2ex}
+
+\insertPlainGroupgrB
+\AMCassociation{\number}
+}
+}
+\csvreader[head to column names]{list.csv}{}{\CopyModel}
+\end{document}

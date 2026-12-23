@@ -122,6 +122,53 @@ fn runs_again_for_references() {
 }
 
 #[test]
+fn prepares_a_source_in_another_format() {
+    let exam = Exam::new("");
+    let options = "<project><texsrc>%PROJET/exam.txt</texsrc><filter>plain</filter>\
+                   <nombre_copies>3</nombre_copies></project>";
+    fs::write(exam.path("options.xml"), options).unwrap();
+    // The false LaTeX reads one line of the preamble.
+    let source = |more: &str| {
+        let source = format!(
+            "LaTeXEngine: {}\nLaTeX-Preambule: %\nfiles={}\n%\n{more}* a\n+ b\n- c\n",
+            engine(""),
+            case("exam").display()
+        );
+        fs::write(exam.path("exam.txt"), source).unwrap();
+    };
+
+    source("");
+    let error = prepare(
+        &exam.project(),
+        &Settings::from_project(&exam.project()).unwrap(),
+        &mut |_| {},
+    );
+    assert!(matches!(error, Err(Error::CommandNotAllowed(_))));
+    exam.prepare(&exam.settings()).unwrap();
+    let latex = fs::read_to_string(exam.path("DOC-filtered.tex")).unwrap();
+    assert!(latex.contains("\\begin{question}{Q001}\na\n"));
+    let project = exam.project();
+    let engine = engine("").to_string();
+    assert_eq!(project.options().text("moteur_latex_b"), Some(&*engine));
+    assert_eq!(project.options().text("nombre_copies"), Some("3"));
+    assert!(exam.runs()[0].contains("AMCNombreCopies"));
+
+    // One sheet for each student of a list.
+    source("PreAssociation: students.csv\n");
+    let before = exam.runs().len();
+    exam.prepare(&exam.settings()).unwrap();
+    assert_eq!(exam.project().options().text("nombre_copies"), Some("0"));
+    assert!(!exam.runs()[before].contains("AMCNombreCopies"));
+
+    source("Titre: a\n");
+    let error = exam.prepare(&exam.settings()).unwrap_err();
+    assert!(
+        error.to_string().ends_with(":5: unknown option: Titre"),
+        "{error}"
+    );
+}
+
+#[test]
 fn removes_the_documents_of_the_previous_subject() {
     let exam = Exam::new("");
     exam.prepare(&exam.settings()).unwrap();

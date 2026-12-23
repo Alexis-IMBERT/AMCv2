@@ -95,6 +95,10 @@ struct LatexOptions {
     /// Number of sheets, or 0 for the number written in the source
     #[arg(long)]
     sheets: Option<u32>,
+    /// Language of the texts that an AMC-TXT source does not give, that of
+    /// the system by default
+    #[arg(long)]
+    language: Option<Language>,
     /// Options added to those of the LaTeX package
     #[arg(long)]
     package_options: Option<String>,
@@ -104,6 +108,24 @@ struct LatexOptions {
     allow_commands: bool,
 }
 
+#[derive(Clone, Copy, ValueEnum)]
+enum Language {
+    En,
+    Fr,
+}
+
+impl Language {
+    fn of_system() -> Self {
+        let mut locale = ["LC_ALL", "LC_MESSAGES", "LANG"]
+            .into_iter()
+            .filter_map(|name| std::env::var(name).ok());
+        match locale.find(|locale| !locale.is_empty()) {
+            Some(locale) if locale.starts_with("fr") => Self::Fr,
+            _ => Self::En,
+        }
+    }
+}
+
 impl LatexOptions {
     fn settings(self, project: &Project) -> amc_latex::Result<amc_latex::Settings> {
         let mut settings = amc_latex::Settings::from_project(project)?;
@@ -111,6 +133,10 @@ impl LatexOptions {
             settings.engine = amc_latex::Engine::new(&engine);
         }
         settings.sheets = self.sheets.unwrap_or(settings.sheets);
+        settings.language = match self.language.unwrap_or_else(Language::of_system) {
+            Language::En => amc_latex::Language::English,
+            Language::Fr => amc_latex::Language::French,
+        };
         settings.package_options = self.package_options.unwrap_or_default();
         settings.allow_commands = self.allow_commands;
         Ok(settings)
