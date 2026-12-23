@@ -38,6 +38,11 @@ pub struct Settings {
     pub first_copy: Option<i64>,
     /// Whether to save images of the pages with the boxes that were read.
     pub report_images: bool,
+    /// Password of the PDF files to import, or an empty text.
+    pub pdf_password: String,
+    /// Pixels per inch of the images made from PDF pages, except those that are
+    /// already images.
+    pub pdf_density: f64,
 }
 
 impl Default for Settings {
@@ -52,6 +57,8 @@ impl Default for Settings {
             grouping: Grouping::Strict,
             first_copy: None,
             report_images: false,
+            pdf_password: String::new(),
+            pdf_density: 250.0,
         }
     }
 }
@@ -98,6 +105,8 @@ impl Settings {
             },
             first_copy: None,
             report_images: boolean("report_image", default.report_images),
+            pdf_password: options.text("pdf_password").unwrap_or_default().into(),
+            pdf_density: default.pdf_density,
         })
     }
 }

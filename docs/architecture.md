@@ -106,7 +106,36 @@ Différences voulues avec AMC :
 - les photocopies d'un sujet d'une page sont numérotées dans l'ordre des scans ; avec AMC, l'ordre dépend du processus qui finit le premier ;
 - si l'on ne sait pas si des copies ont été photocopiées, la lecture est refusée, car une copie pourrait en remplacer une autre.
 
-Il reste à importer les scans : extraire les pages des PDF et des images de plusieurs pages, les tourner et les copier dans le projet, puis lire les formulaires PDF.
+### Import des scans et des formulaires
+
+`amcv2 import` accepte des images, des TIFF de plusieurs pages, des PDF (avec mot de passe si besoin) et du PostScript. Chaque page devient une image dans le dossier `scans` du projet, tournée si elle est couchée, puis elle est lue. Les fichiers donnés ne changent pas.
+
+AMC appelle pour cela `pdfimages`, `qpdf`, `pdftk`, Ghostscript, ImageMagick et poppler. `amc-omr` utilise [`hayro`](https://github.com/LaurenzV/hayro), en Rust (Apache-2.0 ou MIT). Seul le PostScript demande encore Ghostscript, s'il est installé.
+
+- Une page de PDF faite d'une seule image donne cette image, sans rééchantillonnage. Les autres sont dessinées à 250 ppp, comme dans l'interface d'AMC.
+- Les réponses et le nom d'un formulaire PDF sont lus directement. Si rien n'y est coché, le fichier est traité comme un scan, car il a pu être imprimé.
+
+Comparaison avec AMC, à partir des fichiers d'origine de sa suite de tests (mêmes pages reconnues, mêmes échecs) :
+
+| Origine des pages | Cases | Écarts |
+|---|---|---|
+| Images | 7 012 | aucun, au pixel près |
+| Images contenues dans un PDF | 1 948 | aucun, au pixel près |
+| PDF dessinés, sans scan | 2 755 | 1 433 cases n'ont pas le même nombre de pixels ; 176 changent d'état au seuil 0,15, aucune au seuil 0,5 |
+
+Ce total omet les 176 cases d'un test sur des photocopies, qu'AMC numérote dans un ordre variable.
+
+Pour les PDF dessinés, la lettre imprimée dans une case occupe environ 15 % de sa surface : au seuil 0,15, le résultat dépend de la façon de dessiner. Par rapport à un rendu à 1 000 ppp, sur cinq de ces fichiers, AMC se trompe en moyenne de −0,3 à −1,2 % de la surface et `amc-omr` de +0,4 à +1,0 %. Pour des copies remplies à l'écran, il faut donc un seuil nettement supérieur à la part de la lettre.
+
+Lus par AMC et par `amc-omr`, 265 lots de formulaires tirés au hasard donnent les mêmes données. 4 224 PDF abîmés au hasard n'ont provoqué ni plantage ni blocage.
+
+Différences voulues avec AMC :
+
+- un fichier ou une page illisible n'arrête pas l'import des autres : le problème est signalé ;
+- dans un PDF, le choix entre extraire et dessiner est fait page par page ; AMC dessine tout le fichier si une seule page n'est pas une image ;
+- les miniatures contenues dans un TIFF ne sont pas prises pour des pages ;
+- un champ de formulaire absent du sujet est ignoré ;
+- le mot de passe du projet n'empêche pas de lire un PDF qui n'en demande pas.
 
 ## 6. Traductions
 
@@ -130,6 +159,6 @@ Ordre proposé, chaque point étant comparé à AMC :
 
 1. `amc-project` : ouvrir les projets des tests `upgrade` et `mult-copies-upgrade`.
 2. `amc-scoring` : tests `scoring`, `scoringenv`, puis notes complètes.
-3. `amc-omr` : tous les scans des tests, avec mesures de vitesse, puis l'import des PDF.
+3. `amc-omr` : tous les scans des tests, avec mesures de vitesse, puis l'import des PDF et des formulaires. Fait.
 4. `amc-latex` et `amc-txt`.
 5. `amc-report`.

@@ -4,21 +4,48 @@ use std::{
     path::Path,
 };
 
-use image::{DynamicImage, GrayImage, ImageDecoder, ImageFormat, ImageReader, RgbImage};
+use image::{
+    DynamicImage, GrayImage, ImageDecoder, ImageFormat, ImageReader, RgbImage,
+    metadata::Orientation,
+};
 use tiff::encoder::{Compression, DeflateLevel, TiffEncoder, colortype};
 
 use crate::{Error, Result, Settings, bitmap::Bitmap, tiff_file};
 
 /// Reads the first image of a file, in the direction it must be seen.
 pub(crate) fn open(path: &Path) -> std::result::Result<DynamicImage, String> {
-    let file = std::fs::read(path).map_err(|error| error.to_string())?;
-    match tiff_file::decode(&file) {
+    decode(&std::fs::read(path).map_err(|error| error.to_string())?)
+}
+
+pub(crate) fn decode(file: &[u8]) -> std::result::Result<DynamicImage, String> {
+    match tiff_file::decode(file) {
         Some(image) => image,
-        None => decode(&file).map_err(|error| error.to_string()),
+        None => decode_usual(file).map_err(|error| error.to_string()),
     }
 }
 
-fn decode(file: &[u8]) -> image::ImageResult<DynamicImage> {
+/// Width and height of the image that `decode` returns.
+pub(crate) fn size(file: &[u8]) -> std::result::Result<(u32, u32), String> {
+    let size = || {
+        let mut decoder = ImageReader::new(Cursor::new(file))
+            .with_guessed_format()?
+            .into_decoder()?;
+        let (width, height) = decoder.dimensions();
+        Ok(match decoder.orientation()? {
+            Orientation::Rotate90
+            | Orientation::Rotate270
+            | Orientation::Rotate90FlipH
+            | Orientation::Rotate270FlipH => (height, width),
+            _ => (width, height),
+        })
+    };
+    match tiff_file::size(file) {
+        Some(size) => Ok(size),
+        None => size().map_err(|error: image::ImageError| error.to_string()),
+    }
+}
+
+fn decode_usual(file: &[u8]) -> image::ImageResult<DynamicImage> {
     let mut decoder = ImageReader::new(Cursor::new(file))
         .with_guessed_format()?
         .into_decoder()?;
@@ -80,7 +107,7 @@ pub(crate) fn rotate_file(path: &Path) -> Result<()> {
     })
 }
 
-fn write(
+pub(crate) fn write(
     image: &DynamicImage,
     format: ImageFormat,
     path: &Path,

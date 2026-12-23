@@ -29,6 +29,22 @@ enum Command {
         #[command(flatten)]
         options: CaptureOptions,
     },
+    /// Read any files: images, PDF scans, PDF forms
+    ///
+    /// The pages are copied to the project, so the files do not change.
+    Import {
+        project: PathBuf,
+        #[arg(required = true)]
+        files: Vec<PathBuf>,
+        /// Password of the PDF files
+        #[arg(long)]
+        pdf_password: Option<String>,
+        /// Pixels per inch for PDF pages that are not images
+        #[arg(long, value_parser = clap::value_parser!(u32).range(72..=1200))]
+        pdf_density: Option<u32>,
+        #[command(flatten)]
+        options: CaptureOptions,
+    },
     /// Draw how a scan is understood, to find out why it is not recognized
     Diagnose {
         project: PathBuf,
@@ -118,6 +134,19 @@ fn run(command: Command) -> Result<serde_json::Value, Box<dyn std::error::Error>
             let project = Project::open(&project)?;
             let settings = options.settings(&project)?;
             serde_json::json!(amc_omr::capture(&project, &settings, &scans)?)
+        }
+        Command::Import {
+            project,
+            files,
+            pdf_password,
+            pdf_density,
+            options,
+        } => {
+            let project = Project::open(&project)?;
+            let mut settings = options.settings(&project)?;
+            settings.pdf_password = pdf_password.unwrap_or(settings.pdf_password);
+            settings.pdf_density = pdf_density.map_or(settings.pdf_density, f64::from);
+            serde_json::json!(amc_omr::import(&project, &settings, &files)?)
         }
         Command::Diagnose {
             project,

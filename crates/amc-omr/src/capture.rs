@@ -9,6 +9,7 @@ use serde::Serialize;
 
 use crate::{
     Error, Grouping, GroupingError, Page, Problem, Result, Settings, grouping,
+    import::unique,
     layout::Layout,
     read::{identify, read},
     store::Store,
@@ -40,7 +41,8 @@ pub struct Read {
     pub replaced: bool,
     /// Whether the scan was upside down. Its file was turned.
     pub upside_down: bool,
-    /// Distance between the marks and their expected position, in pixels.
+    /// Distance between the marks and their expected position, in pixels. It is
+    /// 0 if only three marks were found, as they are always placed exactly.
     pub error: f64,
 }
 
@@ -48,18 +50,13 @@ pub struct Read {
 ///
 /// Each file must hold one page, as a bitmap image. Files that are upside down
 /// are replaced by the same image in the right direction, as AMC does: do not
-/// give files that must not change.
+/// give files that must not change. A file given several times is read once.
 pub fn capture(project: &Project, settings: &Settings, scans: &[PathBuf]) -> Result<Vec<Reading>> {
     let layout = Layout::open(project)?;
     let mut store = Store::open(project)?;
-    let photocopied = match settings.photocopied {
-        Some(photocopied) => photocopied,
-        None => store.photocopied()?.ok_or(Error::PhotocopyUnknown)?,
-    };
-    let scans = scans
-        .iter()
-        .map(|scan| std::path::absolute(scan).unwrap_or_else(|_| scan.clone()))
-        .collect::<Vec<_>>();
+    let photocopied = store.is_photocopied(settings)?;
+    // The same file must not be turned by two threads.
+    let scans = unique(scans);
 
     let mut plan = Plan::default();
     if photocopied {

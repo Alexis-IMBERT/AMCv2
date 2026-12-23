@@ -11,6 +11,7 @@ use fax::{
 use image::{DynamicImage, GrayImage, RgbImage};
 use tiff::decoder::{Decoder, DecodingResult};
 
+const SUBFILE_TYPE: u16 = 254;
 const WIDTH: u16 = 256;
 const HEIGHT: u16 = 257;
 const BITS_PER_SAMPLE: u16 = 258;
@@ -23,6 +24,9 @@ const STRIP_BYTE_COUNTS: u16 = 279;
 const T4_OPTIONS: u16 = 292;
 const COLOR_MAP: u16 = 320;
 
+/// Bit of `SUBFILE_TYPE` for a small version of another image.
+const REDUCED: u32 = 1;
+
 /// Values of `PHOTOMETRIC`.
 const BLACK_IS_ZERO: u32 = 1;
 const PALETTE: u32 = 3;
@@ -30,7 +34,7 @@ const PALETTE: u32 = 3;
 /// Decodes the first image of a file. Returns `None` if another decoder must be
 /// used.
 pub(crate) fn decode(file: &[u8]) -> Option<Result<DynamicImage, String>> {
-    let directory = Directory::read(file)?;
+    let directory = Directory::first(file)?;
     let coding = match directory.number(COMPRESSION) {
         Some(2) => Coding::ModifiedHuffman,
         Some(3) => Coding::Group3 {
@@ -46,6 +50,57 @@ pub(crate) fn decode(file: &[u8]) -> Option<Result<DynamicImage, String>> {
     Some(image.ok_or_else(|| "the fax data is damaged".into()))
 }
 
+/// Size of the first image, if `decode` reads it.
+pub(crate) fn size(file: &[u8]) -> Option<(u32, u32)> {
+    let directory = Directory::first(file)?;
+    let own = matches!(directory.number(COMPRESSION), Some(2..=4))
+        || directory.number(PHOTOMETRIC) == Some(PALETTE);
+    own.then(|| Some((directory.number(WIDTH)?, directory.number(HEIGHT)?)))?
+}
+
+/// Positions of the images that are pages. Empty if the file is not a TIFF
+/// image, or not a usual one.
+pub(crate) fn pages(file: &[u8]) -> Vec<u32> {
+    let mut all = Vec::new();
+    let mut pages = Vec::new();
+    let mut next = Directory::start(file);
+    while let Some(position) = next.filter(|p| *p != 0 && !all.contains(p)) {
+        let Some(directory) = Directory::read(file, position) else {
+            break;
+        };
+        all.push(position);
+        if directory.number(SUBFILE_TYPE).unwrap_or(0) & REDUCED == 0 {
+            pages.push(position);
+        }
+        next = directory.next;
+    }
+    if pages.is_empty() { all } else { pages }
+}
+
+/// Same file, but starting with another page.
+pub(crate) fn page(file: &[u8], position: u32) -> Vec<u8> {
+    let mut file = file.to_vec();
+    let position = if file.starts_with(b"II") {
+        position.to_le_bytes()
+    } else {
+        position.to_be_bytes()
+    };
+    if let Some(start) = file.get_mut(4..8) {
+        start.copy_from_slice(&position);
+    }
+    file
+}
+
+fn integer(file: &[u8], position: usize, size: usize) -> Option<u32> {
+    let bytes = file.get(position..position.checked_add(size)?)?.iter();
+    let join = |value: u32, byte: &u8| value << 8 | u32::from(*byte);
+    Some(if file.starts_with(b"II") {
+        bytes.rev().fold(0, join)
+    } else {
+        bytes.fold(0, join)
+    })
+}
+
 /// Description of an image.
 struct Directory {
     /// Values of the tags that are integers.
@@ -53,28 +108,27 @@ struct Directory {
     little_endian: bool,
     /// Position in the file of the value of `PHOTOMETRIC`.
     photometric: usize,
+    /// Position of the next image, or 0.
+    next: Option<u32>,
 }
 
 impl Directory {
-    fn read(file: &[u8]) -> Option<Self> {
-        let little_endian = match file.get(..4)? {
-            b"II*\0" => true,
-            b"MM\0*" => false,
-            _ => return None,
-        };
-        let integer = |position: usize, size: usize| -> Option<u32> {
-            let bytes = file.get(position..position.checked_add(size)?)?.iter();
-            let join = |value: u32, byte: &u8| value << 8 | u32::from(*byte);
-            Some(if little_endian {
-                bytes.rev().fold(0, join)
-            } else {
-                bytes.fold(0, join)
-            })
-        };
-        let start = integer(4, 4)? as usize;
+    fn first(file: &[u8]) -> Option<Self> {
+        Self::read(file, Self::start(file)?)
+    }
+
+    /// Position of the first image of a TIFF file.
+    fn start(file: &[u8]) -> Option<u32> {
+        matches!(file.get(..4)?, b"II*\0" | b"MM\0*").then(|| integer(file, 4, 4))?
+    }
+
+    fn read(file: &[u8], start: u32) -> Option<Self> {
+        let integer = |position, size| integer(file, position, size);
+        let start = start as usize;
         let mut tags = HashMap::new();
         let mut photometric = 0;
-        for i in 0..integer(start, 2)? as usize {
+        let count = integer(start, 2)? as usize;
+        for i in 0..count {
             let entry = start.checked_add(2 + 12 * i)?;
             let tag = integer(entry, 2)? as u16;
             let size = match integer(entry + 2, 2)? {
@@ -98,8 +152,9 @@ impl Directory {
         }
         Some(Self {
             tags,
-            little_endian,
+            little_endian: file.starts_with(b"II"),
             photometric,
+            next: integer(start.checked_add(2 + 12 * count)?, 4),
         })
     }
 
@@ -365,11 +420,15 @@ mod tests {
             ("g4-strips.tif", "fax.png"),
             ("palette.tif", "palette.png"),
             ("palette-big-endian.tif", "palette.png"),
+            ("palette-1.tif", "palette-1.png"),
+            ("palette-2.tif", "palette-2.png"),
+            ("palette-4.tif", "palette-4.png"),
         ] {
             let image = decode(&read(name)).expect(name).expect(name);
             let reference = image::load_from_memory(&read(reference)).unwrap();
             let (image, reference) = (image.to_rgb8(), reference.to_rgb8());
             assert_eq!(image.dimensions(), reference.dimensions());
+            assert_eq!(size(&read(name)), Some(image.dimensions()));
             // The 16 bits of a palette are rounded.
             let same = |(a, b): (&u8, &u8)| a.abs_diff(*b) <= 1;
             assert!(image.iter().zip(reference.iter()).all(same), "{name}");
@@ -402,7 +461,7 @@ mod tests {
         }
         // The rows of this fax are after its description.
         let mut file = read("g4-lsb.tif");
-        let start = Directory::read(&file).unwrap().numbers(STRIP_OFFSETS)[0] as usize;
+        let start = Directory::first(&file).unwrap().numbers(STRIP_OFFSETS)[0] as usize;
         file[start..start + 60].fill(0);
         assert!(decode(&file).unwrap().is_err());
     }
