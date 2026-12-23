@@ -2,6 +2,7 @@
 
 mod pdf;
 mod printer;
+mod registry;
 
 use std::{
     collections::{BTreeSet, HashMap, HashSet},
@@ -24,9 +25,14 @@ use crate::{
     annotate::{files::seconds, texts::clean},
 };
 use pdf::{Passwords, Subject};
+pub use registry::Registry;
 
 /// Type of the printed sheets among the reports.
 pub const PRINTED: i64 = 3;
+
+/// Ends of the names of the files: a whole sheet, the questions before the
+/// answer sheet, the answer sheet, and what follows it.
+const SUFFIXES: [&str; 4] = ["", "-0S", "-1A", "-2S"];
 
 /// How to print the sheets.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -149,17 +155,17 @@ impl Sheet {
             .clone()
             .filter(|_| answer_sheet != AnswerSheet::Standard)
         else {
-            return vec![("", vec![first..=last])];
+            return vec![(SUFFIXES[0], vec![first..=last])];
         };
         let before = first..=answers.start() - 1;
         let after = answers.end() + 1..=last;
         let mut parts = match answer_sheet {
             AnswerSheet::Separate => vec![
-                ("-0S", vec![before]),
-                ("-1A", vec![answers]),
-                ("-2S", vec![after]),
+                (SUFFIXES[1], vec![before]),
+                (SUFFIXES[2], vec![answers]),
+                (SUFFIXES[3], vec![after]),
             ],
-            _ => vec![("", vec![answers, after, before])],
+            _ => vec![(SUFFIXES[0], vec![answers, after, before])],
         };
         for (_, ranges) in &mut parts {
             ranges.retain(|range| !range.is_empty());
@@ -223,7 +229,8 @@ pub fn print(
 enum Output<'a> {
     Folder {
         path: PathBuf,
-        report: Connection,
+        report: Box<Connection>,
+        registry: Box<Registry>,
         replace: bool,
         /// Passwords of the students, by identifier.
         passwords: HashMap<String, String>,
@@ -248,7 +255,8 @@ impl<'a> Output<'a> {
                 Self::Folder {
                     // AMC reads it from another folder.
                     path: std::path::absolute(path).map_err(failed)?,
-                    report: project.writable(Module::Report, &[])?,
+                    report: Box::new(project.writable(Module::Report, &[])?),
+                    registry: Box::new(Registry::create(project)?),
                     replace: *replace,
                     passwords: passwords(printing)?,
                 }
@@ -270,19 +278,26 @@ impl<'a> Output<'a> {
         let Self::Folder {
             path,
             report,
+            registry,
             replace: false,
             ..
         } = self
         else {
             return Ok(());
         };
-        let mut statement = report.prepare("SELECT file FROM report_student WHERE type=?")?;
-        let registered = statement.query_map([PRINTED], |row| row.get(0))?;
-        let registered: HashSet<String> = registered.collect::<rusqlite::Result<_>>()?;
+        let mut statement =
+            report.prepare("SELECT file,timestamp FROM report_student WHERE type=?")?;
+        let registered = statement.query_map([PRINTED], |row| Ok((row.get(0)?, row.get(1)?)))?;
+        let registered: HashMap<String, i64> = registered.collect::<rusqlite::Result<_>>()?;
         for sheet in sheets {
             for (suffix, _) in sheet.parts(printing.answer_sheet) {
                 let file = path.join(format!("{}{suffix}.pdf", sheet.name));
-                if file.exists() && !registered.contains(&*file.to_string_lossy()) {
+                let own = registry.is_same(&file, None).unwrap_or_else(|| {
+                    // AMC can have printed it.
+                    let time = registered.get(&*file.to_string_lossy());
+                    time.is_some_and(|time| seconds(&file) <= *time)
+                });
+                if file.exists() && !own {
                     return Err(Error::OtherFile(file));
                 }
             }
@@ -300,6 +315,7 @@ impl<'a> Output<'a> {
                     path,
                     passwords,
                     report,
+                    registry,
                     ..
                 } => {
                     let own = sheet.identifier.as_ref().and_then(|id| passwords.get(id));
@@ -311,6 +327,13 @@ impl<'a> Output<'a> {
                     let file = path.join(format!("{name}.pdf"));
                     forget(report, &file)?;
                     replace(&file, &bytes)?;
+                    // The clock of a network folder can be late or early.
+                    let time = seconds(&file).max(now());
+                    registry.store(&file, &bytes, time)?;
+                    // Only a whole sheet can be sent to a student.
+                    if parts.len() == 1 {
+                        register(report, sheet.student, &file, time)?;
+                    }
                     files.push(file);
                 }
                 Self::Printer {
@@ -331,12 +354,6 @@ impl<'a> Output<'a> {
                     printer::output(command.args(words))?;
                 }
             }
-        }
-        // Only a whole sheet can be sent to a student.
-        if let Self::Folder { report, .. } = self
-            && let [file] = files.as_slice()
-        {
-            register(report, sheet.student, file)?;
         }
         Ok(files)
     }
@@ -381,9 +398,7 @@ fn forget(report: &Connection, file: &Path) -> Result<()> {
 }
 
 /// Stores the file of a sheet.
-fn register(report: &Connection, student: i64, file: &Path) -> Result<()> {
-    // The clock of a network folder can be late or early.
-    let time = seconds(file).max(now());
+fn register(report: &Connection, student: i64, file: &Path, time: i64) -> Result<()> {
     report.execute(
         "INSERT OR REPLACE INTO report_student \
          (type,student,copy,file,timestamp,mail_status,mail_message,mail_timestamp) \
@@ -457,9 +472,11 @@ fn sheets(project: &Project, printing: &Printing) -> Result<Vec<Sheet>> {
             name = clean(&format!("{}-{number}", printing.prefix), false);
         }
         // Some systems do not distinguish the case.
-        while !used.insert(name.to_lowercase()) {
+        let all = |name: &str| SUFFIXES.map(|suffix| format!("{name}{suffix}").to_lowercase());
+        while all(&name).iter().any(|name| used.contains(name)) {
             name = format!("{name}-{number}");
         }
+        used.extend(all(&name));
         sheet.name = name;
     }
     if let Some(wanted) = &printing.sheets {

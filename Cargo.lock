@@ -144,6 +144,7 @@ dependencies = [
  "rusqlite",
  "serde",
  "serde_json",
+ "sha2",
  "shlex",
  "skrifa 0.42.1",
  "tempfile",
