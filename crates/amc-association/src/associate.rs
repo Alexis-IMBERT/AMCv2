@@ -110,6 +110,7 @@ pub fn associate(project: &Project, settings: &Settings) -> Result<Report> {
         associated: 0,
         problems: Vec::new(),
     };
+    let mut transactions = Vec::new();
     for db in &mut databases {
         let db = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
         outdate_annotations(&db)?;
@@ -117,6 +118,10 @@ pub fn associate(project: &Project, settings: &Settings) -> Result<Report> {
         db.execute("UPDATE association_association SET auto=NULL", [])?;
         set_variable(&db, "code", code.name())?;
         store_codes(&db, code, settings, &identifiers, &counts, &mut report)?;
+        transactions.push(db);
+    }
+    // Nothing changes in any subject after an error.
+    for db in transactions {
         db.commit()?;
     }
     Ok(report)

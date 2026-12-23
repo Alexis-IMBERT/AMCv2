@@ -48,8 +48,9 @@ const TABLES: [(Module, &str); 17] = [
     (Module::Association, "association_association"),
     (Module::Association, "association_anonymize"),
 ];
-/// Options that the marks depend on. The other variables tell when the strategies
-/// were read, for instance, and differ between subjects.
+/// Options that the marks depend on, as `amc_scoring::Settings` stores them. The
+/// other variables tell when the strategies were read, for instance: they differ
+/// between subjects, and must not be compared.
 const OPTIONS: [&str; 8] = [
     "darkness_threshold",
     "darkness_threshold_up",

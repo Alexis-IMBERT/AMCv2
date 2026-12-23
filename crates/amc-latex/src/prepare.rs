@@ -487,7 +487,7 @@ pub fn prepare(
         Ok(layout) => layout,
         Err(error) => {
             // The subject is still there.
-            if let Some(previous) = &previous {
+            if let Some(previous) = previous.as_ref().filter(|kept| kept.is_copy) {
                 let _ = fs::remove_dir_all(&previous.directory);
             }
             if replaced.undo().is_err() {

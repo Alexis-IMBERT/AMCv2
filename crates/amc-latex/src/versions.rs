@@ -38,6 +38,9 @@ pub struct Kept {
     /// Whether the source of this subject was known. Without it, the sheets can
     /// be read and marked, but the strategies cannot be changed.
     pub has_source: bool,
+    /// Whether the subject is still in the project too: the folder was made now.
+    #[serde(skip)]
+    pub(crate) is_copy: bool,
 }
 
 /// Highest number of a sheet in all the subjects kept with the project, or 0.
@@ -113,11 +116,25 @@ pub(crate) fn store(project: &Project, settings: &Settings) -> Result<Kept> {
     let versions = project.versions_directory();
     fs::create_dir_all(&versions).map_err(Error::write(&versions))?;
     let last = project.versions()?.pop();
-    // The program was stopped before the current subject was replaced: it is
-    // already there, but it may have changed since.
+    // The current subject can already be there, if the program was stopped
+    // before it was replaced, or if AMC made the same one again.
     let same = last
         .as_ref()
         .filter(|last| is_current(&last.project, settings));
+    if let Some(same) = same
+        && !has_all_data(project, &same.project)?
+    {
+        let directory = same.project.directory().to_owned();
+        if has_data(project)? {
+            return Err(Error::SameSubject(directory));
+        }
+        let source = Settings::from_project(&same.project)?.source;
+        return Ok(Kept {
+            directory,
+            has_source: source.is_file(),
+            is_copy: false,
+        });
+    }
     let mut number = last.as_ref().map_or(1, |last| last.number + 1);
     while versions.join(number.to_string()).exists() {
         number += 1;
@@ -168,7 +185,77 @@ pub(crate) fn store(project: &Project, settings: &Settings) -> Result<Kept> {
     Ok(Kept {
         directory: target,
         has_source,
+        is_copy: true,
     })
+}
+
+/// What cannot be computed again: the pages that were read or corrected, the
+/// students, and the scores that come from elsewhere. The condition tells whether
+/// the row `a` replaces `b`.
+const DATA: [(Module, &str, &str); 3] = [
+    (
+        Module::Capture,
+        "capture_page",
+        "a.student=b.student AND a.page=b.page AND a.copy=b.copy \
+         AND a.timestamp_auto>=b.timestamp_auto AND a.timestamp_manual>=b.timestamp_manual",
+    ),
+    (
+        Module::Association,
+        "association_association",
+        "a.student=b.student AND a.copy=b.copy \
+         AND (b.manual IS NULL OR a.manual IS NOT NULL)",
+    ),
+    (
+        Module::Scoring,
+        "scoring_external",
+        "a.student=b.student AND a.copy=b.copy AND a.question=b.question",
+    ),
+];
+
+fn count(project: &Project, module: Module, sql: &str, other: Option<&Project>) -> Result<i64> {
+    let db = match project.current(module) {
+        Err(amc_project::Error::Missing(_)) => return Ok(0),
+        db => db?,
+    };
+    if let Some(other) = other {
+        let path = other.database_path(module);
+        db.execute("ATTACH ? AS other", [path.to_string_lossy()])?;
+    }
+    Ok(db.query_row(sql, [], |row| row.get(0))?)
+}
+
+/// Whether something was read or chosen for the current subject.
+fn has_data(project: &Project) -> Result<bool> {
+    for (module, table, _) in DATA {
+        let sql = format!("SELECT COUNT(*) FROM {table}");
+        if count(project, module, &sql, None)? > 0 {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+/// Whether the project has all that a subject that was kept contains, or
+/// something more recent.
+fn has_all_data(project: &Project, version: &Project) -> Result<bool> {
+    for (module, table, same) in DATA {
+        let all = format!("SELECT COUNT(*) FROM {table}");
+        let missing = match project.current(module) {
+            Err(amc_project::Error::Missing(_)) => count(version, module, &all, None)?,
+            db => {
+                drop(db?);
+                let sql = format!(
+                    "SELECT COUNT(*) FROM main.{table} AS b \
+                     WHERE NOT EXISTS (SELECT 1 FROM other.{table} AS a WHERE {same})"
+                );
+                count(version, module, &sql, Some(project))?
+            }
+        };
+        if missing > 0 {
+            return Ok(false);
+        }
+    }
+    Ok(true)
 }
 
 /// Whether a subject that was kept has the positions of the current one.

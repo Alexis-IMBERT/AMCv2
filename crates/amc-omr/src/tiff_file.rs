@@ -190,6 +190,9 @@ fn read_palette(file: &[u8], directory: &Directory) -> Result<DynamicImage, Stri
     let error = |e: tiff::TiffError| e.to_string();
     let mut decoder = Decoder::new(Cursor::new(gray)).map_err(error)?;
     let (width, height) = decoder.dimensions().map_err(error)?;
+    if width.max(height) > MAX_SIDE {
+        return Err("the image is too large".into());
+    }
     let DecodingResult::U8(data) = decoder.read_image().map_err(error)? else {
         return Err("unexpected type of pixels".into());
     };

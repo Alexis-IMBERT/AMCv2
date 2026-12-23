@@ -62,6 +62,11 @@ pub enum Error {
     TooManySheets,
     #[error("some scans were already read: a new subject would erase them")]
     AlreadyCaptured,
+    #[error(
+        "{} has the same sheets, but other scans or students: move this folder elsewhere if you do not need it",
+        .0.display()
+    )]
+    SameSubject(PathBuf),
     #[error("{} already exists, and is not empty", .0.display())]
     AlreadyThere(PathBuf),
     #[error("{} is not a name for a project on all systems", .0.display())]
