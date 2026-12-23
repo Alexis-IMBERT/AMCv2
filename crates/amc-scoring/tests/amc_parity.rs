@@ -241,6 +241,7 @@ fn without_capture_the_only_mark_is_that_of_a_perfect_sheet() {
     let report = mark(&project, &Settings::default()).unwrap();
     assert!(report.fake);
     assert_eq!(marks(&project), ["Integer(1) 20.000000000"]);
+    assert_eq!(amc_scoring::marks(&project).unwrap(), []);
 }
 
 #[test]

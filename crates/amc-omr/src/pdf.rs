@@ -1,5 +1,7 @@
 //! Pages of PDF files as images.
 
+use std::path::Path;
+
 use hayro::{
     PixmapSettings, RenderCache, RenderSettings,
     hayro_interpret::{
@@ -34,6 +36,17 @@ pub(crate) fn open(file: Vec<u8>, password: &str) -> Result<Pdf, String> {
         }
         error => error.to_string(),
     })
+}
+
+/// Image of a page of a PDF file, from 1, at `density` pixels per inch.
+pub fn draw_pdf_page(path: &Path, number: usize, density: f64) -> Result<DynamicImage, String> {
+    let file = std::fs::read(path).map_err(|error| error.to_string())?;
+    let pdf = open(file, "")?;
+    let page = number.checked_sub(1).and_then(|i| pdf.pages().get(i));
+    match draw(page.ok_or("this page does not exist")?, density)? {
+        PageImage::Pixels(image) => Ok(image),
+        PageImage::Jpeg(file) => crate::scan::decode(&file),
+    }
 }
 
 /// Image of a page.

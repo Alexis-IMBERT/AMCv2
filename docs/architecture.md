@@ -190,7 +190,7 @@ Une photocopie se note `12/1:3`. Une page jamais scannée peut aussi être rempl
 
 `sensitivity` indique si une case est proche d'un seuil, comme dans AMC : 10 veut dire qu'elle est dessus.
 
-Comparaison avec le code d'AMC, sur les projets de sa suite de tests, après des corrections et des annulations au hasard (150 suites d'opérations) : mêmes bases, mêmes pages manquantes, même sensibilité et mêmes cases cochées. Un seul écart, voulu : annuler une page qui n'a pas été corrigée ne change rien, alors qu'AMC déclare sa copie annotée périmée.
+Comparaison avec le code d'AMC, sur les projets de sa suite de tests, après des corrections et des annulations au hasard (150 suites d'opérations, essai fait hors du dépôt) : mêmes bases, mêmes pages manquantes, même sensibilité et mêmes cases cochées. Un seul écart, voulu : annuler une page qui n'a pas été corrigée ne change rien, alors qu'AMC déclare sa copie annotée périmée.
 
 ## 6. Préparation des sujets
 
@@ -469,23 +469,41 @@ Différences voulues avec AMC :
 - l'adresse est cherchée dans la liste actuelle, avec l'identifiant écrit dans le sujet : une adresse corrigée après l'impression est donc utilisée, mais un identifiant ne doit pas changer d'étudiant ;
 - seul un fichier PDF peut être envoyé. Son chemin peut être n'importe où : le vérifier dans l'aperçu d'un projet reçu de quelqu'un.
 
-## 8. Traductions
+## 8. Application
+
+`app/src-tauri` relie la fenêtre au noyau, sans logique métier : chaque appel rouvre le projet, qu'AMC ou la ligne de commande ont pu changer. `app/src` contient les écrans, en TypeScript et Svelte.
+
+```sh
+cd app
+npm install
+npm run tauri dev      # application, rechargée à chaque changement
+npm run tauri build    # installateurs du système utilisé
+npm run check && npm test
+```
+
+Sous Linux, il faut aussi `libwebkit2gtk-4.1-dev` et `librsvg2-dev`. Avant `cargo test --workspace`, les pages doivent avoir été compilées une fois (`npm run build`).
+
+Première version : ouvrir un projet, le mettre à niveau, voir les pages lues, manquantes ou douteuses, corriger les cases sur le scan, calculer et lire les notes. Une page est à vérifier au-delà des seuils choisis dans AMC (`seuil_sens`, `seuil_eqm`).
+
+La fenêtre n'a accès ni au réseau ni aux fichiers : elle passe par les commandes de `commands.rs` et par le sélecteur de dossier du système.
+
+## 9. Traductions
 
 - Application : fichiers Fluent, un dossier par langue. L'anglais est la langue de repli.
 - Les traductions d'AMC (dix fichiers `.po`) pourront être réutilisées après la V1.
-- Un contrôle automatique signalera les clés manquantes en français ou en anglais.
+- Un test signale les clés manquantes en français ou en anglais.
 
-## 9. Site
+## 10. Site
 
 GitHub Pages est disponible, car le dépôt est public. Proposition **à valider** : un dossier `site/` avec Astro Starlight, qui gère nativement plusieurs langues, publié par GitHub Actions. Contenu initial, en français et en anglais : présentation, téléchargement, prise en main, passage depuis AMC. La mise en ligne attendra une première version utilisable.
 
-## 10. Maintenance et versions
+## 11. Maintenance et versions
 
-- **Dependabot** suit GitHub Actions et Cargo. npm sera ajouté avec l'application.
+- **Dependabot** suit GitHub Actions, Cargo et npm.
 - **release-please** prépare une pull request de version à partir des commits, avec une version unique pour tous les composants.
 - **Installateurs** : une compilation par système à chaque version. La signature pour macOS et Windows reste à décider ; sans elle, ces systèmes affichent un avertissement.
 
-## 11. Suite : étape 2
+## 12. Suite : étape 2
 
 Ordre proposé, chaque point étant comparé à AMC :
 

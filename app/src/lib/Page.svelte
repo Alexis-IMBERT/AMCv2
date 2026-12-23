@@ -1,0 +1,197 @@
+<script lang="ts">
+  import { onMount } from "svelte";
+  import * as core from "./core";
+  import { t } from "./i18n.svelte";
+  import { sheetName, type Entry } from "./pages";
+
+  let {
+    project,
+    page,
+    changed,
+    previous,
+    next,
+  }: {
+    project: string;
+    page: Entry;
+    changed: () => Promise<void>;
+    previous: (() => void) | undefined;
+    next: (() => void) | undefined;
+  } = $props();
+
+  let content = $state.raw<core.PageBoxes | null>(null);
+  let image = $state("");
+  let size = $state.raw({ width: 0, height: 0 });
+  let error = $state("");
+  let imageError = $state("");
+  let busy = $state(false);
+
+  // The positions are in pixels of the scan, or in the unit of the subject.
+  const area = $derived(content?.scan && size.width > 0 ? size : content);
+
+  async function load() {
+    try {
+      content = await core.pageBoxes(project, page);
+    } catch (reason) {
+      error = String(reason);
+    }
+  }
+  async function change(action: () => Promise<void>) {
+    if (busy) return;
+    busy = true;
+    error = "";
+    try {
+      await action();
+      await changed();
+    } catch (reason) {
+      error = String(reason);
+    }
+    await load();
+    busy = false;
+  }
+  function toggle(box: core.ReadBox) {
+    const boxes = content?.boxes ?? [];
+    const ticked = boxes.filter((other) => (other === box ? !box.ticked : other.ticked));
+    const ids = ticked.map((b): [number, number] => [b.question, b.answer]);
+    return change(() => core.setTicked(project, page, ids));
+  }
+  function onkeydown(event: KeyboardEvent) {
+    if (event.key === "PageDown" && next) next();
+    else if (event.key === "PageUp" && previous) previous();
+    else return;
+    event.preventDefault();
+  }
+  const label = (box: core.ReadBox) =>
+    t("box-label", { question: box.name ?? String(box.question), answer: box.answer });
+
+  onMount(() => {
+    let closed = false;
+    void load();
+    core.pageImage(project, page).then(
+      (file) => {
+        if (!closed) image = URL.createObjectURL(new Blob([file], { type: "image/jpeg" }));
+      },
+      (reason: unknown) => (imageError = String(reason)),
+    );
+    return () => {
+      closed = true;
+      URL.revokeObjectURL(image);
+    };
+  });
+</script>
+
+<svelte:window {onkeydown} />
+
+<section>
+  <header>
+    <button disabled={!previous} onclick={previous} title={`${t("previous")} (PageUp)`}>‹</button>
+    <button disabled={!next} onclick={next} title={`${t("next")} (PageDown)`}>›</button>
+    <h2>{t("sheet", { sheet: sheetName(page) })}, {t("page", { page: page.page })}</h2>
+    <button
+      class="undo"
+      disabled={busy || page.status !== "corrected"}
+      onclick={() => change(() => core.undoTicked(project, page))}
+    >
+      {content && !content.scan ? t("undo-missing") : t("undo")}
+    </button>
+  </header>
+  <p class="muted">{t("correct-hint")}</p>
+  {#if content && !content.scan}<p class="notice">{t("not-scanned")}</p>{/if}
+  {#if error}<p class="error" role="alert">{error}</p>{/if}
+  {#if imageError}<p class="error" role="alert">{t("image-error", { error: imageError })}</p>{/if}
+  {#if area && content}
+    <div class="sheet" style:aspect-ratio={`${area.width} / ${area.height}`}>
+      {#if image}
+        <img
+          src={image}
+          alt=""
+          onload={({ currentTarget: loaded }) =>
+            (size = {
+              width: (loaded as HTMLImageElement).naturalWidth,
+              height: (loaded as HTMLImageElement).naturalHeight,
+            })}
+        />
+      {/if}
+      {#if !content.scan || size.width > 0}
+        <svg viewBox={`0 0 ${area.width} ${area.height}`}>
+          {#each content.boxes as box (`${box.question}.${box.answer}`)}
+            <polygon
+              points={box.corners.map((corner) => corner.join(",")).join(" ")}
+              class={{ ticked: box.ticked, "by-hand": box.by_hand !== null }}
+              role="checkbox"
+              aria-checked={box.ticked}
+              aria-label={label(box)}
+              tabindex="0"
+              onclick={() => toggle(box)}
+              onkeydown={(event) => {
+                if (event.key !== " " && event.key !== "Enter") return;
+                event.preventDefault();
+                void toggle(box);
+              }}
+            >
+              <title>{label(box)}</title>
+            </polygon>
+          {/each}
+        </svg>
+      {/if}
+    </div>
+  {:else if !error}
+    <p class="muted">{t("loading")}</p>
+  {/if}
+</section>
+
+<style>
+  section {
+    display: grid;
+    gap: 0.75rem;
+    align-content: start;
+    padding: 0.75rem 1rem 2rem;
+    overflow: auto;
+  }
+  header {
+    display: flex;
+    gap: 0.5rem;
+    align-items: center;
+  }
+  .undo {
+    margin-left: auto;
+  }
+  .sheet {
+    position: relative;
+    width: 100%;
+    max-width: 62rem;
+    margin: 0 auto;
+    background: #fff;
+    box-shadow: 0 0 0 1px var(--border);
+  }
+  img,
+  svg {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+  }
+  polygon {
+    fill: transparent;
+    stroke: #1f5fbf;
+    stroke-width: 2;
+    vector-effect: non-scaling-stroke;
+    pointer-events: all;
+    cursor: pointer;
+  }
+  polygon.ticked {
+    fill: rgb(214 48 49 / 25%);
+    stroke: #d63031;
+    stroke-width: 3;
+  }
+  /* The shape of the line does not depend on colors. */
+  polygon.by-hand {
+    stroke-dasharray: 5 2;
+  }
+  polygon:hover {
+    fill: rgb(31 95 191 / 25%);
+  }
+  polygon:focus-visible {
+    outline: 3px solid #1f5fbf;
+    outline-offset: 3px;
+  }
+</style>
