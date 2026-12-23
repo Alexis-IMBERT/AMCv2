@@ -534,15 +534,20 @@ fn brings_together_the_marks_of_all_the_subjects() {
     };
     let before = export();
     let kept = split(&project);
+    let change = |sql: &str| {
+        let db = Connection::open(kept.database_path(Module::Scoring)).unwrap();
+        db.execute_batch(sql).unwrap();
+    };
+    // The subjects were not made at the same time, nor by the same program.
+    change(
+        "INSERT OR REPLACE INTO scoring_variables (name,value) \
+         VALUES ('extracted','1700000000'),('project:pdfform','0')",
+    );
     let after = export();
     assert_eq!(after.0, before.0);
     assert_eq!(after.1, before.1);
 
     // Another question with the same title has its own column.
-    let change = |sql: &str| {
-        let db = Connection::open(kept.database_path(Module::Scoring)).unwrap();
-        db.execute_batch(sql).unwrap();
-    };
     change("UPDATE scoring_question SET strategy='b=2' WHERE question=99");
     let titles = export().0.lines().next().unwrap().to_owned();
     assert!(
@@ -550,6 +555,25 @@ fn brings_together_the_marks_of_all_the_subjects() {
         "{titles}"
     );
     assert_eq!(titles.matches("subject 1").count(), 2, "{titles}");
+
+    // The strategies for the whole subject count too.
+    change("UPDATE scoring_question SET strategy=NULL WHERE question=99");
+    assert_eq!(export().0, before.0);
+    for (sql, back) in [
+        (
+            "UPDATE scoring_default SET strategy='b=2' WHERE type=1",
+            "UPDATE scoring_default SET strategy=''",
+        ),
+        (
+            "INSERT INTO scoring_main (student,strategy) VALUES (-1,'haut=2')",
+            "DELETE FROM scoring_main",
+        ),
+    ] {
+        change(sql);
+        let titles = export().0.lines().next().unwrap().to_owned();
+        assert!(titles.contains("\"10 (subject 1)\";"), "{titles}");
+        change(back);
+    }
 
     // Marks out of 10 cannot be with marks out of 20.
     change("INSERT OR REPLACE INTO scoring_variables (name,value) VALUES ('mark_max','10')");

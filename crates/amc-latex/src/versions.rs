@@ -17,6 +17,7 @@ use std::{
 use amc_project::{Module, Project};
 use rusqlite::OptionalExtension;
 use serde::Serialize;
+use tempfile::TempDir;
 
 use crate::{
     Error, Result, Settings,
@@ -77,14 +78,31 @@ pub(crate) fn remember_source(
         copy_file(input, &files.join(in_version(project, input)))?;
     }
     copy_file(&settings.positions, &new.path().join(POSITIONS))?;
-    let current = versions.join(SOURCE);
-    match fs::remove_dir_all(&current) {
+    replace(new, &versions.join(SOURCE))
+}
+
+/// Gives its final name to a folder. The previous one is still there after an
+/// error.
+fn replace(new: TempDir, target: &Path) -> Result<()> {
+    let parent = target.parent().unwrap_or(target);
+    let previous = tempfile::Builder::new()
+        .prefix(TEMPORARY)
+        .tempdir_in(parent)
+        .map_err(Error::write(parent))?;
+    let old = previous.path().join("old");
+    match fs::rename(target, &old) {
         Err(error) if error.kind() != io::ErrorKind::NotFound => {
-            return Err(Error::write(&current)(error));
+            return Err(Error::write(target)(error));
         }
         _ => {}
     }
-    fs::rename(new.path(), &current).map_err(Error::write(&current))?;
+    if let Err(error) = fs::rename(new.path(), target) {
+        if old.exists() && fs::rename(&old, target).is_err() {
+            // It is not removed with the temporary folder.
+            let _ = previous.keep();
+        }
+        return Err(Error::write(target)(error));
+    }
     // The folder has another name: there is nothing to remove.
     let _ = new.keep();
     Ok(())
@@ -94,8 +112,18 @@ pub(crate) fn remember_source(
 pub(crate) fn store(project: &Project, settings: &Settings) -> Result<Kept> {
     let versions = project.versions_directory();
     fs::create_dir_all(&versions).map_err(Error::write(&versions))?;
-    let last = project.versions()?.last().map_or(0, |last| last.number);
-    let target = versions.join((last + 1).to_string());
+    let last = project.versions()?.pop();
+    // The program was stopped before the current subject was replaced: it is
+    // already there, but it may have changed since.
+    let same = last
+        .as_ref()
+        .filter(|last| is_current(&last.project, settings));
+    let mut number = last.as_ref().map_or(1, |last| last.number + 1);
+    while versions.join(number.to_string()).exists() {
+        number += 1;
+    }
+    let number = same.map_or(number, |same| same.number);
+    let target = versions.join(number.to_string());
     let new = tempfile::Builder::new()
         .prefix(TEMPORARY)
         .tempdir_in(&versions)
@@ -136,12 +164,39 @@ pub(crate) fn store(project: &Project, settings: &Settings) -> Result<Kept> {
     let options: Vec<_> = options.iter().map(|(k, v)| (*k, v.as_str())).collect();
     Project::open(new.path())?.set_options(&options)?;
 
-    fs::rename(new.path(), &target).map_err(Error::write(&target))?;
-    let _ = new.keep();
+    replace(new, &target)?;
     Ok(Kept {
         directory: target,
         has_source,
     })
+}
+
+/// Whether a subject that was kept has the positions of the current one.
+fn is_current(version: &Project, settings: &Settings) -> bool {
+    let kept = Settings::from_project(version);
+    let kept = kept.ok().and_then(|kept| fs::read(kept.positions).ok());
+    kept.is_some() && kept == fs::read(&settings.positions).ok()
+}
+
+/// Removes from the project the annotated sheets of a subject that is now kept,
+/// if the copies are the same. They would not be updated anymore.
+pub(crate) fn remove_annotated(project: &Project, kept: &Kept) -> Result<()> {
+    let version = Project::open(&kept.directory)?;
+    for folder in ["corrections/pdf", "corrections/jpg"] {
+        let copies = version.report_directory().join(folder);
+        let Ok(entries) = fs::read_dir(&copies) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            let file = project.report_directory().join(folder);
+            let file = file.join(entry.file_name());
+            let content = fs::read(&file).ok();
+            if content.is_some() && content == fs::read(entry.path()).ok() {
+                fs::remove_file(&file).map_err(Error::write(&file))?;
+            }
+        }
+    }
+    Ok(())
 }
 
 /// Copies the source of the current subject. If it is not known, the version

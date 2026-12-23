@@ -499,6 +499,11 @@ pub fn prepare(
     // The new subject is already stored: this must not be an error.
     versions::remember_source(project, settings, &inputs.unwrap_or_default()).ok();
     let reports = project.report_directory();
+    if let Some(previous) = &previous
+        && paths::is_inside(project, &reports)
+    {
+        versions::remove_annotated(project, previous).ok();
+    }
     let not_removed = if !captured {
         Vec::new()
     } else if paths::is_inside(project, &reports) {

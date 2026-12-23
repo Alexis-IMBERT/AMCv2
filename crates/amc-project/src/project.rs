@@ -211,7 +211,11 @@ impl Project {
             let Some(number) = entry.file_name().to_str().and_then(|n| n.parse().ok()) else {
                 continue;
             };
-            let mut project = Self::open(&entry.path())?;
+            let mut project = match Self::open(&entry.path()) {
+                // Somebody else made this folder.
+                Err(Error::NotAProject(_)) => continue,
+                project => project?,
+            };
             project.options.share_preferences(&self.options);
             versions.push(Version { number, project });
         }

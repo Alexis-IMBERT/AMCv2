@@ -561,3 +561,45 @@ fn does_not_keep_a_source_that_may_be_another_one() {
     let previous = exam.prepare(&settings).unwrap().previous.unwrap();
     assert!(previous.has_source);
 }
+
+#[test]
+fn keeps_a_subject_once_after_an_interruption() {
+    let exam = Exam::new("");
+    let mut settings = exam.settings();
+    settings.keep_previous = true;
+    exam.prepare(&settings).unwrap();
+    let pdf = exam.path("cr/corrections/pdf");
+    fs::create_dir_all(&pdf).unwrap();
+    fs::write(pdf.join("1.pdf"), "sheet").unwrap();
+    exam.prepare(&settings).unwrap();
+    // The annotated sheets go with their subject.
+    assert!(!pdf.join("1.pdf").exists());
+    let kept = exam.path("versions/1");
+    assert!(kept.join("cr/corrections/pdf/1.pdf").is_file());
+
+    // As if the program had been stopped before the subject was replaced.
+    for entry in fs::read_dir(&kept).unwrap() {
+        let entry = entry.unwrap();
+        if entry.path().is_file() {
+            fs::copy(entry.path(), exam.path("").join(entry.file_name())).unwrap();
+        }
+    }
+    let version = Project::open(&kept).unwrap();
+    for module in Module::ALL {
+        fs::remove_file(exam.project().database_path(module)).unwrap();
+        let copy = exam.project().database_path(module);
+        version.copy_database(module, &copy).unwrap();
+    }
+    assert_eq!(sheets(&exam.project()), (1, 2));
+    capture(&exam.project(), 1);
+    let previous = exam.prepare(&settings).unwrap().previous.unwrap();
+    assert_eq!(previous.directory, kept);
+    let version = Project::open(&kept).unwrap();
+    assert_eq!(rows(&version, "capture_page").len(), 1);
+    assert_eq!(sheets(&exam.project()), (3, 4));
+
+    // A folder that is not a project is left alone.
+    fs::create_dir(exam.path("versions/2")).unwrap();
+    let previous = exam.prepare(&settings).unwrap().previous.unwrap();
+    assert_eq!(previous.directory, exam.path("versions").join("3"));
+}
