@@ -111,6 +111,20 @@ code = Code on the sheets
 code-printed = Sheets printed with names
 to-choose = To choose
 several-sheets = A student can have several sheets
+conflict-key =
+    { $count ->
+        [one] The student of { $count } sheet was chosen by hand with the column { $column }.
+       *[other] The students of { $count } sheets were chosen by hand with the column { $column }.
+    } With this change, these choices can no longer be used.
+conflict-students =
+    { $count ->
+        [one] The new list does not give the same student for { $count } identifier chosen by hand.
+       *[other] The new list does not give the same students for { $count } identifiers chosen by hand.
+    }
+moved-student = { $identifier }: { $before } → { $after }
+change-nothing = Change nothing
+keep-choices = Change, and keep these choices
+erase-choices = Change, and erase all the choices made by hand
 associate = Associate automatically
 no-code = No code is known. If the students write a number on the sheet, compute the marks first. You can also choose each student by hand.
 associated = { $count ->

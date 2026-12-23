@@ -1,5 +1,7 @@
 use std::path::PathBuf;
 
+use crate::Moved;
+
 pub type Result<T> = std::result::Result<T, Error>;
 
 #[derive(Debug, thiserror::Error)]
@@ -38,6 +40,11 @@ pub enum Error {
         wanted: String,
         manual: i64,
     },
+    #[error(
+        "the new list gives other students for {} identifiers chosen by hand: nothing was changed",
+        .0.len()
+    )]
+    OtherStudents(Vec<Moved>),
     #[error("there is no scanned sheet {student}:{copy}")]
     UnknownSheet { student: i64, copy: i64 },
     #[error("no student, or several, with the identifier {0:?} in the list")]

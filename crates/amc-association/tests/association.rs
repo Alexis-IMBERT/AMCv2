@@ -1,8 +1,8 @@
 use std::fs;
 
 use amc_association::{
-    Association, Code, Error, Problem, Settings, Students, Target, associate, associations, choose,
-    codes, set_association,
+    Association, Code, Error, Manual, Moved, Problem, Settings, Students, Target, associate,
+    associations, choose, codes, set_association,
 };
 use amc_project::{Module, Project};
 use rusqlite::Connection;
@@ -250,7 +250,7 @@ fn stores_the_choices_in_the_project() {
         several_sheets: true,
         ..settings
     };
-    choose(&mut project, &chosen).unwrap();
+    choose(&mut project, &chosen, Manual::Check).unwrap();
     assert_eq!(Settings::from_project(&project), chosen);
     let again = Project::open(directory.path()).unwrap();
     assert_eq!(Settings::from_project(&again), chosen);
@@ -264,14 +264,14 @@ fn stores_the_choices_in_the_project() {
         list: Some(other),
         ..chosen
     };
-    choose(&mut project, &chosen).unwrap();
+    choose(&mut project, &chosen, Manual::Check).unwrap();
     assert_eq!(Settings::from_project(&project).key, None);
 
     let missing = Settings {
         list: Some(directory.path().join("missing.csv")),
         ..chosen
     };
-    let error = choose(&mut project, &missing).unwrap_err();
+    let error = choose(&mut project, &missing, Manual::Check).unwrap_err();
     assert!(matches!(error, Error::Io { .. }), "{error}");
 }
 
@@ -283,12 +283,79 @@ fn keeps_the_column_of_the_manual_associations() {
         key: Some("name".into()),
         ..settings.clone()
     };
-    let error = choose(&mut project, &other).unwrap_err();
+    let error = choose(&mut project, &other, Manual::Check).unwrap_err();
     assert!(
         matches!(error, Error::OtherKey { manual: 1, .. }),
         "{error}"
     );
     set_association(&project, &settings, (1, 0), &Target::Automatic).unwrap();
-    choose(&mut project, &other).unwrap();
+    choose(&mut project, &other, Manual::Check).unwrap();
     assert_eq!(Settings::from_project(&project).key, other.key);
+}
+
+#[test]
+fn does_not_lose_manual_associations_with_another_list() {
+    let (directory, mut project, settings) = project(["7", "42", "5"]);
+    associate(&project, &settings).unwrap();
+    for (sheet, identifier) in [(1, "42"), (2, "5")] {
+        let target = Target::Student(identifier.into());
+        set_association(&project, &settings, (sheet, 0), &target).unwrap();
+    }
+    set_association(&project, &settings, (3, 0), &Target::Unknown).unwrap();
+    let list = |name: &str, content: &str| {
+        let list = directory.path().join(name);
+        fs::write(&list, content).unwrap();
+        Some(list)
+    };
+
+    // Without the column, the choices could no longer be seen.
+    let other = Settings {
+        list: list("other.csv", "number;name\n1;Ada\n"),
+        ..settings.clone()
+    };
+    for choices in [Manual::Check, Manual::Keep] {
+        let error = choose(&mut project, &other, choices).unwrap_err();
+        let expected =
+            matches!(&error, Error::OtherKey { manual: 3, wanted, .. } if wanted == "id");
+        assert!(expected, "{error}");
+    }
+    assert_eq!(Settings::from_project(&project), settings);
+
+    // The same identifiers can be those of other students.
+    let year = Settings {
+        list: list("year.csv", "id;name\n7;Ada\n42;Dan\n"),
+        key: None,
+        ..settings.clone()
+    };
+    let error = choose(&mut project, &year, Manual::Check).unwrap_err();
+    let Error::OtherStudents(moved) = error else {
+        panic!("{error}")
+    };
+    let expected = [("42", "Bob", Some("Dan")), ("5", "Cam", None)];
+    let expected = expected.map(|(identifier, before, after)| Moved {
+        identifier: identifier.into(),
+        before: Some(before.into()),
+        after: after.map(Into::into),
+    });
+    assert_eq!(moved, expected);
+    choose(&mut project, &year, Manual::Keep).unwrap();
+    let year = Settings::from_project(&project);
+    assert_eq!(year.key.as_deref(), Some("id"));
+    assert_eq!(names(&project, &year), some(["Dan", "", ""]));
+
+    // A list that cannot be read changes nothing.
+    let missing = Settings {
+        list: Some(directory.path().join("missing.csv")),
+        ..settings
+    };
+    choose(&mut project, &missing, Manual::Erase).unwrap_err();
+    assert_eq!(names(&project, &year), some(["Dan", "", ""]));
+
+    choose(&mut project, &other, Manual::Erase).unwrap();
+    let other = Settings {
+        key: Some("number".into()),
+        ..Settings::from_project(&project)
+    };
+    choose(&mut project, &other, Manual::Check).unwrap();
+    assert_eq!(names(&project, &other), some(["", "", ""]));
 }

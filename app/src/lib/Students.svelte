@@ -12,6 +12,7 @@
 
   let content = $state<core.Students | null>(null);
   let report = $state<core.AssociationReport | null>(null);
+  let refused = $state<{ choices: core.StudentChoices; reason: core.AssociationConflict } | null>(null);
   let working = $state(false);
   let error = $state("");
   let onlyToCheck = $state(false);
@@ -35,22 +36,40 @@
   const list = $derived(content?.list ?? null);
   const found = $derived(search(content?.students ?? [], wanted));
 
-  async function run(action: () => Promise<core.Students>) {
+  async function run(action: () => Promise<core.Students | null>) {
     working = true;
     error = "";
+    refused = null;
     try {
-      content = await action();
+      content = (await action()) ?? content;
     } catch (reason) {
       error = String(reason);
     }
     working = false;
   }
-  function change(values: Partial<core.StudentChoices>) {
+  function store(choices: core.StudentChoices, keep: boolean | null) {
+    return run(async () => {
+      const result = await exclusive(project, () => core.chooseStudents(project, choices, keep));
+      if (!("conflict" in result)) return result;
+      refused = { choices, reason: result };
+      return null;
+    });
+  }
+  async function change(values: Partial<core.StudentChoices>) {
     if (!content) return;
     report = null;
     const { key, code, several_sheets } = content;
-    const choices = { list, key, code, severalSheets: several_sheets, ...values };
-    return run(() => exclusive(project, () => core.chooseStudents(project, choices)));
+    await store({ list, key, code, severalSheets: several_sheets, ...values }, null);
+  }
+  /** Changes an option from its field, which shows the stored value again if the
+   * change is refused. */
+  async function changeSelect(field: HTMLSelectElement, name: "key" | "code") {
+    await change({ [name]: field.value || null });
+    field.value = content?.[name] ?? "";
+  }
+  async function changeSeveral(field: HTMLInputElement) {
+    await change({ severalSheets: field.checked });
+    field.checked = several;
   }
   async function chooseList() {
     const filters = [{ name: "CSV", extensions: ["csv", "txt", "tsv"] }];
@@ -125,7 +144,7 @@
             <select
               disabled={busy}
               value={content.key ?? ""}
-              onchange={(event) => change({ key: event.currentTarget.value || null })}
+              onchange={(event) => changeSelect(event.currentTarget, "key")}
             >
               <option value="">{t("to-choose")}</option>
               {#each content.columns as column (column.name)}
@@ -143,7 +162,7 @@
             <select
               disabled={busy}
               value={content.code ?? ""}
-              onchange={(event) => change({ code: event.currentTarget.value || null })}
+              onchange={(event) => changeSelect(event.currentTarget, "code")}
             >
               <option value="">{t("to-choose")}</option>
               {#each new Set([...content.codes, ...(content.code ? [content.code] : [])]) as code (code)}
@@ -156,7 +175,7 @@
               type="checkbox"
               disabled={busy}
               checked={content.several_sheets}
-              onchange={(event) => change({ severalSheets: event.currentTarget.checked })}
+              onchange={(event) => changeSeveral(event.currentTarget)}
             />
             {t("several-sheets")}
           </label>
@@ -171,6 +190,34 @@
         {#if content.codes.length === 0}<p class="muted">{t("no-code")}</p>{/if}
       {/if}
     {/if}
+    {#snippet conflict(choices: core.StudentChoices, reason: core.AssociationConflict)}
+      <div class="conflict" role="alert">
+        {#if reason.conflict === "other_key"}
+          <p>{t("conflict-key", { count: reason.manual, column: reason.stored })}</p>
+        {:else}
+          <p>{t("conflict-students", { count: reason.moved.length })}</p>
+          <ul class="problems">
+            {#each reason.moved as { identifier, before, after } (identifier)}
+              <li>
+                {t("moved-student", {
+                  identifier,
+                  before: before ?? "?",
+                  after: after ?? t("student-unlisted"),
+                })}
+              </li>
+            {/each}
+          </ul>
+        {/if}
+        <div class="row">
+          <button onclick={() => (refused = null)}>{t("change-nothing")}</button>
+          {#if reason.conflict === "other_students"}
+            <button disabled={busy} onclick={() => store(choices, true)}>{t("keep-choices")}</button>
+          {/if}
+          <button disabled={busy} onclick={() => store(choices, false)}>{t("erase-choices")}</button>
+        </div>
+      </div>
+    {/snippet}
+    {#if refused}{@render conflict(refused.choices, refused.reason)}{/if}
     {#if error}<p class="error" role="alert">{error}</p>{/if}
     {#if report}
       <p role="status">{t("associated", { count: report.associated })}</p>
@@ -281,6 +328,17 @@
     margin: 0;
     padding: 0;
     list-style: none;
+  }
+  .conflict {
+    display: grid;
+    gap: 0.6rem;
+    padding: 0.75rem 1rem;
+    border-radius: 6px;
+    color: var(--warning);
+    background: var(--warning-surface);
+  }
+  .conflict p {
+    margin: 0;
   }
   .problems {
     max-height: 8rem;
