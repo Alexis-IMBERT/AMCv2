@@ -25,6 +25,17 @@ fn main() {
         .unwrap();
     runs.write_all(settings.as_bytes()).unwrap();
 
+    // The package must be found on a computer without AMC, after all others.
+    let folders = std::env::var_os("TEXINPUTS").unwrap();
+    let folders: Vec<PathBuf> = std::env::split_paths(&folders).collect();
+    assert!(folders.len() > 1);
+    let package = folders.last().unwrap().join("automultiplechoice.sty");
+    assert!(
+        fs::read_to_string(package)
+            .unwrap()
+            .contains("ProvidesPackage")
+    );
+
     println!("AMC version: test");
     let (xy, amc) = if settings.contains("SujetExterne") {
         ("subject.xy", "strategy.amc")

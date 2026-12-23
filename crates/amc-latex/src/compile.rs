@@ -2,6 +2,7 @@
 
 use std::{
     collections::BTreeMap,
+    ffi::OsString,
     fmt, fs,
     io::{BufRead, BufReader},
     path::{Path, PathBuf},
@@ -9,6 +10,7 @@ use std::{
 };
 
 use serde::Serialize;
+use tempfile::TempDir;
 
 use crate::{Error, Result, files::regex, paths};
 
@@ -36,6 +38,8 @@ const SAFE_ARGUMENTS: [&str; 9] = [
     "recorder",
     "synctex",
 ];
+/// Package of AMC for the sources, which are usually installed with it.
+const PACKAGE: &str = include_str!("../tex/automultiplechoice.sty");
 const PDF_CONVERTERS: [&str; 4] = ["dvipdfmx", "dvipdfm", "xdvipdfmx", "dvipdf"];
 /// Files written by a compilation.
 pub(crate) const OUTPUTS: [&str; 5] = ["pdf", "dvi", "ps", "xy", "amc"];
@@ -188,12 +192,36 @@ pub(crate) struct Compiler<'a> {
     /// Folder where the engine writes its files, if it is not `directory`.
     pub build_directory: PathBuf,
     pub engine: Engine,
+    pub package: Package,
     /// Whether the document may write any file and run any program that the
     /// settings of TeX Live accept.
     pub trusted: bool,
     /// Definitions given to the LaTeX package.
     pub definitions: Vec<(&'static str, String)>,
     pub log: &'a mut dyn FnMut(&str),
+}
+
+/// Copy of the LaTeX package, for computers without AMC.
+pub(crate) struct Package(TempDir);
+
+impl Package {
+    pub fn new() -> Result<Self> {
+        let folder = tempfile::tempdir().map_err(Error::write(&std::env::temp_dir()))?;
+        let path = folder.path().join("automultiplechoice.sty");
+        fs::write(&path, PACKAGE).map_err(Error::write(&path))?;
+        Ok(Self(folder))
+    }
+
+    /// Value of `TEXINPUTS` that adds this copy after the usual folders, so
+    /// that an installed package or that of the project comes first.
+    fn search_path(&self) -> OsString {
+        let separator = if cfg!(windows) { ";" } else { ":" };
+        // An empty part stands for the usual folders.
+        let mut path = std::env::var_os("TEXINPUTS").unwrap_or_default();
+        path.push(separator);
+        path.push(self.0.path());
+        path
+    }
 }
 
 /// Folder of the files written by a compilation.
@@ -322,6 +350,7 @@ impl Compiler<'_> {
             .current_dir(&self.directory)
             // Keeps long paths on one line.
             .env("max_print_line", "10000")
+            .env("TEXINPUTS", self.package.search_path())
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(Stdio::null())

@@ -25,6 +25,12 @@ pub enum Error {
     IncompleteLayout { student: i64, page: i64 },
     #[error("some sheets may have been photocopied: this must be known before reading scans")]
     PhotocopyUnknown,
+    #[error("page {}/{} is not in the subject", .0.student, .0.page)]
+    NotInSubject(Page),
+    #[error("this page has no box {question}.{answer} to tick")]
+    UnknownBox { question: i64, answer: i64 },
+    #[error("sheet {0} was photocopied: give the number of the photocopy, from 1")]
+    Photocopied(i64),
     #[error(transparent)]
     Grouping(#[from] GroupingError),
 }

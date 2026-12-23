@@ -70,6 +70,11 @@ impl<'a> Store<'a> {
         )?)
     }
 
+    /// Whether photocopies of a sheet were read.
+    pub fn has_photocopy(&self, student: i64) -> Result<bool> {
+        Ok(self.last_copy(student)?.is_some_and(|copy| copy > 0))
+    }
+
     pub fn last_copy(&self, student: i64) -> Result<Option<i64>> {
         Ok(self.db.query_row(
             "SELECT MAX(copy) FROM capture_page WHERE student=?",
@@ -279,6 +284,62 @@ impl Writer<'_> {
             params![format!("text:{name}"), zone],
         )?;
         Ok(())
+    }
+
+    /// Registers a page whose boxes are ticked by hand.
+    pub fn corrected(&self, page: Page, copy: i64) -> Result<()> {
+        self.db.execute(
+            "INSERT INTO capture_page (student,page,copy,timestamp_manual) VALUES (?1,?2,?3,?4) \
+             ON CONFLICT (student,page,copy) \
+             DO UPDATE SET timestamp_manual=?4,timestamp_annotate=0",
+            params![page.student, page.page, copy, self.now],
+        )?;
+        Ok(())
+    }
+
+    pub fn tick(&self, page: Page, copy: i64, id: (i64, i64), ticked: bool) -> Result<()> {
+        let zone = self.zone(page, copy, Zone::Box, id.0, id.1)?;
+        self.db
+            .prepare_cached("UPDATE capture_zone SET manual=? WHERE zoneid=?")?
+            .execute(params![i64::from(ticked), zone])?;
+        Ok(())
+    }
+
+    /// Forgets what was ticked by hand, and the page if nothing else is known.
+    /// Returns whether something changed.
+    pub fn uncorrected(&self, page: Page, copy: i64) -> Result<bool> {
+        const PAGE: &str = "WHERE student=? AND page=? AND copy=?";
+        let key = params![page.student, page.page, copy];
+        // As in AMC, -1 means that there is no correction anymore.
+        let corrected = self.db.execute(
+            &format!(
+                "UPDATE capture_page SET timestamp_manual=-1,timestamp_annotate=0 \
+                 {PAGE} AND timestamp_manual>0"
+            ),
+            key,
+        )? > 0;
+        if !corrected {
+            return Ok(false);
+        }
+        let sql = format!("UPDATE capture_zone SET manual=-1 {PAGE}");
+        self.db.execute(&sql, key)?;
+        let scanned: bool = self.db.query_row(
+            &format!("SELECT EXISTS(SELECT 1 FROM capture_zone {PAGE} AND type=4 AND total>0)"),
+            key,
+            |row| row.get(0),
+        )?;
+        if !scanned {
+            let positions = format!(
+                "DELETE FROM capture_position WHERE zoneid IN \
+                 (SELECT zoneid FROM capture_zone {PAGE})"
+            );
+            self.db.execute(&positions, key)?;
+            for table in ["capture_zone", "capture_page"] {
+                self.db
+                    .execute(&format!("DELETE FROM {table} {PAGE}"), key)?;
+            }
+        }
+        Ok(true)
     }
 
     /// Tells AMC that the annotated sheets are out of date.

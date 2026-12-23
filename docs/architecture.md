@@ -102,7 +102,7 @@ Pas repris : le nombre de processus, les programmes pour ouvrir ou modifier les 
 - **Verdicts d'annotation.** Ils sont aussi évalués en Perl et suivront la même règle.
 - **Extensions Perl.** Elles ne pourront pas être exécutées. C'est la principale exception à « tout projet AMC fonctionne ».
 - **Projets antérieurs à SQLite.** `amcv2 upgrade` convertit les fichiers XML des premières versions (`mep/`, `cr/`, `bareme.xml`, `notes.xml`, `association.xml`) en bases, sans les modifier. D'ici là, les autres commandes demandent cette conversion. Aucun projet réel de cette époque n'était disponible : la comparaison porte sur 104 projets réécrits dans ce format, d'après le code qui les lit dans AMC. Bases et notes sont identiques à celles d'AMC, à deux choix près : les images des cases sont mises dans la base, et la date de saisie est celle des fichiers.
-- **LaTeX.** Il doit rester installé pour préparer un sujet, comme avec AMC. Il n'est pas nécessaire pour lire et noter des copies déjà préparées.
+- **LaTeX.** Il doit rester installé pour préparer un sujet, comme avec AMC. Il n'est pas nécessaire pour lire et noter des copies déjà préparées. AMC, lui, n'a pas à être installé : AMCv2 contient une copie de son paquet LaTeX, utilisée si LaTeX n'en trouve pas d'autre.
 
 ## 5. Lecture optique
 
@@ -176,6 +176,21 @@ Différences voulues avec AMC :
 - les miniatures contenues dans un TIFF ne sont pas prises pour des pages ;
 - un champ de formulaire absent du sujet est ignoré ;
 - le mot de passe du projet n'empêche pas de lire un PDF qui n'en demande pas.
+
+### Correction à la main
+
+```sh
+amcv2 pages PROJET                 # pages lues, pages manquantes, scans non reconnus
+amcv2 boxes PROJET 12/1            # cases de la page 1 de la copie 12
+amcv2 tick PROJET 12/1 4.2 5.1     # seules ces cases sont cochées (question.réponse)
+amcv2 tick PROJET 12/1 --undo      # retour à la lecture du scan
+```
+
+Une photocopie se note `12/1:3`. Une page jamais scannée peut aussi être remplie. Les notes sont à recalculer ensuite.
+
+`sensitivity` indique si une case est proche d'un seuil, comme dans AMC : 10 veut dire qu'elle est dessus.
+
+Comparaison avec le code d'AMC, sur les projets de sa suite de tests, après des corrections et des annulations au hasard (150 suites d'opérations) : mêmes bases, mêmes pages manquantes, même sensibilité et mêmes cases cochées. Un seul écart, voulu : annuler une page qui n'a pas été corrigée ne change rien, alors qu'AMC déclare sa copie annotée périmée.
 
 ## 6. Préparation des sujets
 
@@ -418,7 +433,7 @@ Comparaison avec `AMC-mailing` sur 200 projets tirés au hasard et un serveur lo
 Différences voulues avec AMC :
 
 - une copie déjà envoyée est laissée de côté, sauf avec `--again` ; AMC la renvoie si elle reste sélectionnée ;
-- une copie annotée avant le dernier changement des notes, des associations, de la liste, des thèmes ou des options n'est pas envoyée, sauf avec `--outdated` : elle peut porter le nom d'un autre étudiant. AMC ne note pas la date des associations faites à la main ; AMCv2 regarde donc aussi celle du fichier `association.sqlite`. Après une copie du projet, qui change ces dates, il peut falloir annoter à nouveau. Une date égale compte aussi comme périmée : dans un script, attendre une seconde entre le dernier changement et `annotate` ;
+- une copie annotée avant le dernier changement des notes, des associations, de la liste, des thèmes ou des options n'est pas envoyée, sauf avec `--outdated` : elle peut porter le nom d'un autre étudiant. AMC ne note pas la date des associations faites à la main ; AMCv2 regarde donc aussi celle du fichier `association.sqlite`. Après une copie du projet, qui change ces dates, il peut falloir annoter à nouveau. Les dates sont en secondes : `annotate` attend si besoin la seconde qui suit le dernier changement ;
 - les copies sans adresse, sans étudiant ou sans fichier sont signalées ; AMC les passe sans le dire ;
 - le serveur et le mot de passe sont vérifiés avant le premier courriel, et l'envoi s'arrête si le serveur ne répond plus ou si les copies sont annotées à nouveau entre-temps ;
 - un fichier joint absent arrête la commande avant l'envoi ; `AMC-mailing` l'ignore ;
