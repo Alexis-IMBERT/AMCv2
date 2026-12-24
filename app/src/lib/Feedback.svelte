@@ -33,17 +33,17 @@
     area.remove();
     return isCopied;
   }
-  function copyAll() {
+  function copyAll(result: "copied" | "too-long") {
     error = "";
-    if (copy(`${title.trim()}\n\n${body}`)) done = "copied";
+    done = null;
+    if (copy(`${title.trim()}\n\n${body}`)) done = result;
     else error = t("feedback-not-copied");
   }
   async function publish() {
     error = "";
     try {
-      const isWhole = await openIssue(title.trim(), body);
-      done = isWhole ? "opened" : "too-long";
-      if (!isWhole && !copy(body)) error = t("feedback-not-copied");
+      if (await openIssue(title.trim(), body)) done = "opened";
+      else copyAll("too-long");
     } catch (reason) {
       error = String(reason);
     }
@@ -69,7 +69,7 @@
         <button type="button" class="primary" disabled={isEmpty} onclick={publish}>
           {t("feedback-issue")}
         </button>
-        <button type="button" disabled={isEmpty} onclick={copyAll}>{t("feedback-copy")}</button>
+        <button type="button" disabled={isEmpty} onclick={() => copyAll("copied")}>{t("feedback-copy")}</button>
       </div>
       <p class="muted">{t("feedback-issue-hint")}</p>
       {#if done}<p role="status">{t(`feedback-${done}`)}</p>{/if}

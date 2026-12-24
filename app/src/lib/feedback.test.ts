@@ -18,7 +18,8 @@ test("shows when each step was done", () => {
 
 test("never has the message of an error", async () => {
   note({ name: "tab subject" });
-  await noteError(note({ name: "prepare", duration: 5 }), "no /home/ada/exam.tex");
+  // The report waits for the kind.
+  void noteError(note({ name: "prepare", duration: 5 }), "no /home/ada/exam.tex");
   await noteError(note({ name: "save_settings", duration: 6 }), { code: "setting", message: "Ada" });
   await noteError(note({ name: "marks", duration: 7 }), "Ada has two sheets");
   const text = await report();
