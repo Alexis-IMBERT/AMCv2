@@ -41,16 +41,33 @@ jobs:
         run: |
           folder="$RUNNER_TEMP/Contrôles de mathématiques du premier semestre de l'année 2026-2027"
           mkdir "$folder"
-          for model in fr/simple fr/simple-txt fr/ensemble fr/Pre-remplies en/scoring; do
+          make() {
+            project="$folder/${1//\// }"
+            target/debug/amcv2 create "$project" --model "$1" --no-preferences &&
+              target/debug/amcv2 prepare "$project" > first.json &&
+              target/debug/amcv2 update-strategy "$project" &&
+              target/debug/amcv2 prepare "$project" --keep-previous > second.json &&
+              target/debug/amcv2 update-strategy "$project/versions/1" &&
+              jq -s -e --argjson boxes "$2" --argjson pages "$3" \
+                'all(.layout.boxes == $boxes and .layout.pages == $pages)' first.json second.json
+          }
+          failed=
+          # Boxes and pages of the same subjects made with TeX Live.
+          while read -r model boxes pages; do
             echo "::group::$model"
-            project="$folder/${model//\// }"
-            target/debug/amcv2 create "$project" --model "$model" --no-preferences
-            target/debug/amcv2 prepare "$project"
-            target/debug/amcv2 update-strategy "$project"
-            target/debug/amcv2 prepare "$project" --keep-previous
-            target/debug/amcv2 update-strategy "$project/versions/1"
+            make "$model" "$boxes" "$pages" < /dev/null || failed="$failed $model"
             echo "::endgroup::"
-          done
+          done <<'EXAMPLES'
+          fr/simple 80 10
+          fr/simple-txt 35 5
+          fr/ensemble 65 15
+          fr/Pre-remplies 48 4
+          en/scoring 800 40
+          EXAMPLES
+          if [ -n "$failed" ]; then
+            echo "::error::failed:$failed"
+            exit 1
+          fi
       - name: Show the logs of MiKTeX
         if: failure()
         run: |

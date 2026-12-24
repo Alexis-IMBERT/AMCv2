@@ -269,7 +269,7 @@ Il y a quelques écarts voulus :
 
 La consigne du numéro d'étudiant, que la source peut omettre, est écrite dans la langue du système, en français ou en anglais (`--language`).
 
-Ces sources utilisent la police « Linux Libertine O », cherchée par son nom : XeTeX ne la trouve que si le système la connaît, ce qui est rare sur macOS et Windows, et AMC s'arrête alors sur une erreur. AMCv2 donne à `fontspec` un fichier `LinuxLibertineO.fontspec` : si le système n'a pas la police, elle est prise dans l'extension LaTeX `libertine` ; si elle n'y est pas non plus, Latin Modern la remplace, avec un avertissement dans le journal. Le LaTeX obtenu ne change pas.
+Ces sources utilisent la police « Linux Libertine O », cherchée par son nom : XeTeX ne la trouve que si le système la connaît, ce qui est rare sur macOS et Windows, et AMC s'arrête alors sur une erreur. AMCv2 donne à `fontspec` un fichier `LinuxLibertineO.fontspec` : si le système n'a pas la police, elle est prise dans l'extension LaTeX `libertine` ; si elle n'y est pas non plus, Latin Modern la remplace, avec un avertissement dans le journal ; une lettre qu'elle n'a pas (grecque, cyrillique) arrête alors la fabrication, au lieu de manquer dans le sujet. Le LaTeX obtenu ne change pas.
 
 ### Sécurité
 
@@ -285,7 +285,7 @@ Un projet peut venir d'une autre personne. AMC lance sans demander tout ce que l
 Ce n'est pas un bac à sable. Un document compilé par `pdflatex` peut écrire des fichiers avec `\openout`. TeX Live n'accepte que le dossier courant et ses sous-dossiers quand `openout_any` vaut `p`. C'est sa valeur par défaut, et `amc-latex` l'impose sans `--allow-commands`. De même, si `shell_escape` permet tous les programmes sur la machine, il est ramené à la courte liste de TeX Live. Deux limites restent :
 
 - un sous-dossier qui est un lien symbolique mène ailleurs, et TeX le suit ;
-- les autres distributions, comme MiKTeX, n'ont pas été essayées.
+- avec les autres distributions, comme MiKTeX, les limites d'un document non approuvé (fichiers écrits, programmes lancés) n'ont pas été essayées.
 
 Essais faits avec TeX Live 2023 et Ghostscript 10.02 : `lualatex` a créé un fichier hors du projet. `latex`, `pdflatex` et `xelatex` ne l'ont fait qu'à travers un tel lien, ou avec `openout_any=a`. `dvipdfmx`, `xdvipdfmx` et `dvipdf` ne l'ont fait que dans le dossier temporaire, que Ghostscript laisse ouvert. Aucun n'a lancé de programme donné par le document.
 
@@ -562,7 +562,7 @@ Un générateur comme Astro Starlight pourra être ajouté quand il y aura un mo
 
 - **Dependabot** suit GitHub Actions, Cargo et npm.
 - **release-please** prépare une pull request de version à partir des commits, avec une version unique pour tous les composants.
-- **MiKTeX** : `miktex.yml` l'installe sur une machine Windows et y fabrique cinq sujets d'exemple, deux fois chacun, avec autant de cases et de pages que TeX Live. Les limites données à un document non approuvé (`openout_any`, `shell_escape`) sont des réglages de TeX Live : avec MiKTeX, ce sont les siens qui s'appliquent, et `\write18` y est restreint par défaut. Le premier essai a échoué, un paquet LaTeX n'ayant pas été installé automatiquement ; les deux suivants ont réussi, et la cause n'est pas connue.
+- **MiKTeX** : `miktex.yml` l'installe sur une machine Windows et y fabrique cinq sujets d'exemple, deux fois chacun, et vérifie qu'ils ont autant de cases et de pages qu'avec TeX Live. Les limites données à un document non approuvé (`openout_any`, `shell_escape`) sont des réglages de TeX Live : avec MiKTeX, ce sont les siens qui s'appliquent, et `\write18` y est restreint par défaut. Le premier essai a échoué, un paquet LaTeX n'ayant pas été installé automatiquement ; les deux suivants ont réussi, et la cause n'est pas connue.
 - **Installateurs** : quand release-please crée une version, `installers.yml` fabrique un `.dmg` pour les deux sortes de Mac, un `.deb`, un `.rpm` et un `.AppImage` pour Linux, et un `.exe` pour Windows. Le `.dmg`, le `.deb` et le `.exe` sont installés et l'application doit rester ouverte 20 secondes avant l'envoi des fichiers, avec leurs empreintes SHA-256, dans la version. Ce workflow peut aussi être lancé à la main, sans rien publier. LaTeX n'est pas dans les paquets : il faut l'installer à part (le `.deb` et le `.rpm` le recommandent). Sur macOS, les programmes sont aussi cherchés dans `/Library/TeX/texbin`, `/opt/homebrew/bin` et `/usr/local/bin`, car une application ouverte par le Finder ne reçoit pas le `PATH` du terminal. La signature pour macOS et Windows reste à décider : sans elle, ces systèmes affichent un avertissement à la première ouverture.
 
 ## 12. Suite : étape 2

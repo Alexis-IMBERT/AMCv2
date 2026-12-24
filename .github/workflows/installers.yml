@@ -13,6 +13,7 @@ on:
       - .github/workflows/installers.yml
       - app/src-tauri/tauri*.conf.json
       - app/src-tauri/linux.desktop
+      - app/src-tauri/icons/**
 
 permissions:
   contents: read

@@ -15,6 +15,8 @@
     }%
   }{%
     \PackageWarningNoLine{amcv2}{Linux Libertine O not found: Latin Modern is used}%
+    % It has fewer letters. One that is missing must be an error, not a hole.
+    \global\tracinglostchars=3\relax
     \defaultfontfeatures[Linux Libertine O]{
       Extension = .otf,
       UprightFont = lmroman10-regular,
