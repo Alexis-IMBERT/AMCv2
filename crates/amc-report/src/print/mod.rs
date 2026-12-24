@@ -3,13 +3,13 @@
 mod pdf;
 mod printer;
 mod registry;
+mod windows;
 
 use std::{
     collections::{BTreeSet, HashMap, HashSet},
     io::Write,
     ops::{ControlFlow, RangeInclusive},
     path::{Path, PathBuf},
-    process::Command,
     time::{SystemTime, UNIX_EPOCH},
 };
 
@@ -390,7 +390,7 @@ impl<'a> Output<'a> {
                     let mut words = words
                         .iter()
                         .map(|word| word.replace("%e", &number).replace("%f", &path));
-                    let mut command = Command::new(words.next().unwrap_or_default());
+                    let mut command = amc_project::command(words.next().unwrap_or_default());
                     printer::output(command.args(words))?;
                 }
             }

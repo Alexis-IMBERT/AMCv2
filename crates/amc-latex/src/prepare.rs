@@ -331,7 +331,7 @@ impl<'a> Builder<'a> {
         } else {
             PathBuf::from(&command[0])
         };
-        let output = Command::new(program)
+        let output = amc_project::command(program)
             .args(&command[1..])
             .arg(&self.compiler.source)
             .current_dir(&self.compiler.directory)

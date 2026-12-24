@@ -23,11 +23,13 @@ enum Kind {
     Limit,
     /// From 0 to 1.
     Proportion,
+    /// A number with its unit. The core checks it.
+    Length,
     /// A whole number that is not negative.
     Count,
 }
 
-use Kind::{Count, Flag, Limit, Number, Proportion, Text};
+use Kind::{Count, Flag, Length, Limit, Number, Proportion, Text};
 
 /// Each option with its value when neither the project nor the preferences of
 /// the user have one.
@@ -56,7 +58,7 @@ const SETTINGS: [(&str, Kind, &str); 65] = [
     ("postcorrect_copy", Count, "0"),
     ("postcorrect_set_multiple", Flag, "0"),
     ("annote_position", Text, "marges"),
-    ("annote_ecart", Text, "1cm"),
+    ("annote_ecart", Length, "1cm"),
     ("annote_rtl", Flag, "0"),
     ("verdict", Text, ""),
     ("verdict_q", Text, "\"%s/%m\""),
@@ -223,6 +225,7 @@ fn written(kind: Kind, value: &str) -> Option<String> {
     };
     match kind {
         Text => Some(value.to_owned()),
+        Length => Some(value.trim().replace(',', ".")),
         // Same truth as in Perl.
         Flag => Some(if matches!(value, "" | "0") { "0" } else { "1" }.into()),
         Kind::Color => Color::parse(value.trim()).map(|color| color.to_string()),
@@ -302,14 +305,18 @@ mod tests {
     fn stores_only_what_changed() {
         let (directory, _) = project("<a>1</a><note_max>20</note_max><seuil>?</seuil>");
         let path = directory.path().to_owned();
-        let changed = values(&[("note_max", "10,5"), ("verdict", "%(ID)\n%s")]);
+        let changed = values(&[
+            ("note_max", "10,5"),
+            ("annote_ecart", "1,5 cm"),
+            ("verdict", "%(ID)\n%s"),
+        ]);
         let after = save_settings(path.clone(), changed, "en").ok().unwrap();
         assert_eq!(after.values["note_max"], "10.5");
         let content = std::fs::read_to_string(path.join("options.xml")).unwrap();
         assert_eq!(
             content,
             "<project><a>1</a><note_max>10.5</note_max><seuil>?</seuil>  \
-             <verdict>%(ID)\n%s</verdict>\n</project>"
+             <annote_ecart>1.5 cm</annote_ecart>\n  <verdict>%(ID)\n%s</verdict>\n</project>"
         );
     }
 

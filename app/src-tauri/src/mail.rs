@@ -223,14 +223,14 @@ fn put_back(outbox: &Outbox, prepared: Prepared) {
 #[tauri::command(async)]
 pub fn send_mails(
     project: PathBuf,
+    work: &str,
     password: Option<String>,
     progress: Channel<Mail>,
     outbox: State<Outbox>,
     stopping: State<Stopping>,
 ) -> std::result::Result<Mails, Failure> {
     let prepared = take(&outbox, &project)?;
-    stopping.start(&project);
-    let is_stopped = || stopping.is_asked(&project);
+    let is_stopped = || stopping.is_asked(work);
     let mut started = false;
     let result = (|| {
         let project = open(&project)?;

@@ -75,6 +75,7 @@ pub fn print_choices(project: PathBuf) -> Result<PrintChoices> {
 #[tauri::command(async)]
 pub fn print_sheets(
     project: PathBuf,
+    work: &str,
     language: &str,
     target: Target,
     first: i64,
@@ -83,8 +84,7 @@ pub fn print_sheets(
     progress: Channel<PrintedSheet>,
     stopping: State<Stopping>,
 ) -> std::result::Result<Printed, Failure> {
-    let directory = project;
-    let project = open(&directory)?;
+    let project = open(&project)?;
     let language = settings(&project, language)?.language;
     let destination = match target {
         Target::Folder { path, replace } => Destination::Folder { path, replace },
@@ -109,11 +109,10 @@ pub fn print_sheets(
         },
         ..Printing::from_project(&project, destination, language)
     };
-    stopping.start(&directory);
     let printed = amc_report::print(&project, &printing, |sheet| {
         // The sheets are printed even if the window cannot show them.
         let _ = progress.send(sheet.clone());
-        if stopping.is_asked(&directory) {
+        if stopping.is_asked(work) {
             ControlFlow::Break(())
         } else {
             ControlFlow::Continue(())

@@ -2,50 +2,28 @@
 
 use std::{
     collections::HashSet,
-    path::{Path, PathBuf},
     sync::{Mutex, MutexGuard, PoisonError},
 };
 
 use tauri::State;
 
-/// Projects whose work must stop. The others go on.
+/// Work that must stop. The window gives a name to each printing or sending, so
+/// that nothing else stops, and that asking before the start is not too early.
 #[derive(Default)]
-pub struct Stopping(Mutex<HashSet<PathBuf>>);
+pub struct Stopping(Mutex<HashSet<String>>);
 
 impl Stopping {
-    fn lock(&self) -> MutexGuard<'_, HashSet<PathBuf>> {
+    fn lock(&self) -> MutexGuard<'_, HashSet<String>> {
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// Forgets what was asked before some new work.
-    pub fn start(&self, project: &Path) {
-        self.lock().remove(project);
-    }
-
-    pub fn is_asked(&self, project: &Path) -> bool {
-        self.lock().contains(project)
+    pub fn is_asked(&self, work: &str) -> bool {
+        self.lock().contains(work)
     }
 }
 
-/// Stops the work of a project after the sheet or the email in progress.
+/// Stops some work after the sheet or the email in progress.
 #[tauri::command]
-pub fn stop(project: PathBuf, stopping: State<Stopping>) {
-    stopping.lock().insert(project);
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn stops_one_project_only() {
-        let stopping = Stopping::default();
-        let [first, second] = ["first", "second"].map(Path::new);
-        stopping.start(first);
-        stopping.lock().insert(first.into());
-        stopping.start(second);
-        assert!(stopping.is_asked(first) && !stopping.is_asked(second));
-        stopping.start(first);
-        assert!(!stopping.is_asked(first));
-    }
+pub fn stop(work: String, stopping: State<Stopping>) {
+    stopping.lock().insert(work);
 }

@@ -3,6 +3,7 @@
 //! Opening a project never changes it. Databases written by an older AMC are
 //! only modified by [`Project::upgrade`], after a backup.
 
+mod command;
 mod database;
 mod error;
 mod legacy;
@@ -13,6 +14,7 @@ mod project;
 mod schema;
 mod upgrade;
 
+pub use command::command;
 pub use database::{Module, Status};
 pub use error::{Error, Result};
 pub use options::{Options, Value};

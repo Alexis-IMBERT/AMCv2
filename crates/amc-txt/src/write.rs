@@ -1,6 +1,6 @@
 //! Writes the LaTeX code of an exam.
 
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 
 use crate::{
     Error, Language, Mistake, MistakeKind, Result, Translation,
@@ -194,7 +194,7 @@ fn read_pages(options: &Values) -> Option<(String, String)> {
 /// `kpsewhich` is part of LaTeX and the project chooses neither this program
 /// nor its arguments: it runs even for a project that is not trusted.
 fn bidi_year() -> Option<u32> {
-    let output = Command::new("kpsewhich")
+    let output = amc_project::command("kpsewhich")
         .arg("bidi.sty")
         .stdin(Stdio::null())
         .output()

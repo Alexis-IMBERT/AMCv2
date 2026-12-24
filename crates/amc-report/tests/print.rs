@@ -461,3 +461,76 @@ fn stops_when_asked() {
     assert_eq!((printed.sheets.len(), printed.stopped), (2, None));
     assert_eq!(fs::read_dir(exam.folder()).unwrap().count(), 2);
 }
+
+/// Prints with the printer of Windows that makes PDF files.
+#[cfg(windows)]
+#[test]
+fn prints_at_the_real_size_on_windows() {
+    const NAME: &str = "Microsoft Print to PDF";
+    let printers = amc_report::printers().unwrap();
+    assert!(printers.iter().any(|p| p.name == NAME), "{printers:?}");
+
+    // Two A4 pages with a square of 20 points near the first corner.
+    let exam = Exam::new("", "DELETE FROM layout_page WHERE student>1 OR page>2;");
+    let mut document = Document::with_version("1.5");
+    let root = document.new_object_id();
+    let kids: Vec<Object> = (0..2)
+        .map(|_| {
+            let square = b"30 792 20 20 re 500 40 30 30 re f".to_vec();
+            let content = document.add_object(lopdf::Stream::new(dictionary! {}, square));
+            let page = document.add_object(dictionary! {
+                "Type" => "Page", "Parent" => root, "Contents" => content,
+                "MediaBox" => vec![0.into(), 0.into(), 595.into(), 842.into()],
+            });
+            page.into()
+        })
+        .collect();
+    let tree = dictionary! { "Type" => "Pages", "Kids" => kids, "Count" => 2 };
+    document.objects.insert(root, tree.into());
+    let catalog = document.add_object(dictionary! { "Type" => "Catalog", "Pages" => root });
+    document.trailer.set("Root", catalog);
+    let source = exam.directory.path().join("DOC-sujet.pdf");
+    document.save(&source).unwrap();
+
+    let file = exam.directory.path().join("é printed.pdf");
+    let mut printing = exam.printing();
+    let mut print_with = |name: &str| {
+        printing.destination = Destination::Printer {
+            name: Some(name.into()),
+            options: vec![
+                ("sides".into(), "one-sided".into()),
+                ("output-file".into(), file.to_string_lossy().into_owned()),
+            ],
+        };
+        exam.print(&printing).stopped
+    };
+    let missing = print_with("no such printer").unwrap();
+    assert!(missing.reason.contains("does not exist"), "{missing:?}");
+    assert_eq!(print_with(NAME), None);
+
+    let sizes = amc_omr::pdf_page_sizes(&file).unwrap();
+    assert_eq!(sizes.len(), 2);
+    // The black pixels are at the same place.
+    let limits = |file: &Path, page| {
+        let image = amc_omr::draw_pdf_page(file, page, 144.0)
+            .unwrap()
+            .to_luma8();
+        let dark = image
+            .enumerate_pixels()
+            .filter(|(.., pixel)| pixel.0[0] < 128);
+        let (mut x, mut y) = ((u32::MAX, 0), (u32::MAX, 0));
+        for (i, j, _) in dark {
+            x = (x.0.min(i), x.1.max(i));
+            y = (y.0.min(j), y.1.max(j));
+        }
+        [x.0, x.1, y.0, y.1].map(f64::from)
+    };
+    for page in [1, 2] {
+        let (expected, found) = (limits(&source, page), limits(&file, page));
+        let same = expected
+            .iter()
+            .zip(found)
+            .all(|(a, b)| (a - b).abs() <= 4.0);
+        assert!(same, "{expected:?} {found:?} {sizes:?}");
+    }
+}

@@ -5,7 +5,6 @@ use std::{
     collections::{HashMap, HashSet},
     fs,
     path::{Path, PathBuf},
-    process::Command,
 };
 
 use amc_project::Project;
@@ -352,7 +351,7 @@ fn postscript_to_pdf(path: &Path) -> std::result::Result<Vec<u8>, String> {
         &["gs"]
     };
     for name in names {
-        let output = Command::new(name)
+        let output = amc_project::command(name)
             .args(["-q", "-dSAFER", "-dBATCH", "-dNOPAUSE", "-sDEVICE=pdfwrite"])
             .args(["-sstdout=%stderr", "-sOutputFile=-"])
             .arg(&path)
