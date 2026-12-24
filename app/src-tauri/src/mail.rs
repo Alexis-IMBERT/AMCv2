@@ -183,12 +183,10 @@ pub fn prepare_mails(
     *outbox.lock() = None;
     let opened = open(&project)?;
     let settings = settings(&opened, language)?;
-    let delay = Duration::try_from_secs_f64(account.delay).map_err(text)?;
     let mailing = Mailing {
         sender: account.sender.clone(),
         cc: account.cc.clone(),
         bcc: account.bcc.clone(),
-        delay,
         column: message.column,
         subject: message.subject,
         text: message.text,
@@ -219,16 +217,19 @@ fn put_back(outbox: &Outbox, prepared: Prepared) {
     outbox.lock().get_or_insert(prepared);
 }
 
-/// Sends the emails that were prepared. `progress` receives each of them.
+/// Sends the emails that were prepared, with `delay` seconds between two of
+/// them. `progress` receives each of them.
 #[tauri::command(async)]
 pub fn send_mails(
     project: PathBuf,
     work: &str,
     password: Option<String>,
+    delay: f64,
     progress: Channel<Mail>,
     outbox: State<Outbox>,
     stopping: State<Stopping>,
 ) -> std::result::Result<Mails, Failure> {
+    let delay = Duration::try_from_secs_f64(delay).map_err(text)?;
     let prepared = take(&outbox, &project)?;
     let is_stopped = || stopping.is_asked(work);
     let mut started = false;
@@ -249,7 +250,7 @@ pub fn send_mails(
             left -= 1;
             match left {
                 0 => ControlFlow::Continue(()),
-                _ => wait(prepared.mailing.delay, is_stopped),
+                _ => wait(delay, is_stopped),
             }
         })
         .map_err(|error| {

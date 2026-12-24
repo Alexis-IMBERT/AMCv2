@@ -45,7 +45,16 @@ const choice = (name: string, choices: readonly Choice[], hint?: "hint"): Field 
   choices,
 });
 
-export const groups: { name: string; fields: Field[] }[] = [
+export type GroupName =
+  | "reading"
+  | "marks"
+  | "subject"
+  | "scans"
+  | "students"
+  | "annotation"
+  | "export";
+
+export const groups: { name: GroupName; fields: Field[] }[] = [
   {
     name: "reading",
     fields: [number("seuil", "hint"), number("seuil_up", "hint")],
@@ -75,9 +84,9 @@ export const groups: { name: string; fields: Field[] }[] = [
       text("code_examen"),
       number("nombre_copies", "hint"),
       choice("moteur_latex_b", [["pdflatex"], ["xelatex"], ["lualatex"]]),
-      choice("encodage_liste", encodings),
     ],
   },
+  { name: "students", fields: [choice("encodage_liste", encodings)] },
   {
     name: "scans",
     fields: [
@@ -206,3 +215,11 @@ export function thresholdProblem(
   if (low >= value(values["seuil_up"])) return "order";
   return lettersInBoxes && low < 0.4 ? "letters" : null;
 }
+
+/** Whether the names of the annotated sheets tell whose they are. Without a
+ * model, AMC uses the number of the sheet and the name of the student. */
+export const namesStudents = (model: string) =>
+  !model.trim() || /\((?!(n|version|versionsuffix)\))[^()]+\)/i.test(model);
+
+/** What is stored when the marks are rounded or not, as AMC reads it. */
+export const isRounded = (values: Record<string, string>) => value(values["note_grain"]) > 0;

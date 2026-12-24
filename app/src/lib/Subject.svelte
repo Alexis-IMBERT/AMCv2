@@ -1,8 +1,10 @@
 <script lang="ts">
   import { onMount, untrack } from "svelte";
   import * as core from "./core";
+  import ErrorText from "./ErrorText.svelte";
   import { t } from "./i18n.svelte";
   import PrintView from "./Print.svelte";
+  import StepSettings from "./StepSettings.svelte";
   import { isBusy, preparation } from "./work.svelte";
 
   let {
@@ -14,6 +16,10 @@
   const work = untrack(() => preparation(project));
   const letters = $derived(work.subject?.missing_letters ?? []);
   let openError = $state("");
+  let isPrinting = $state(false);
+  const isMade = $derived(
+    work.subject?.documents.some(({ kind, exists }) => kind === "subject" && exists) ?? false,
+  );
 
   async function open(document: number | null) {
     openError = "";
@@ -50,15 +56,30 @@
         </li>
       {/each}
     </ul>
-    {#if isKept}
-      <p class="muted">{t("kept-subject-hint")}</p>
-    {:else}
-      <button class="primary" disabled={isBusy(project) || work.question !== null}
-        onclick={() => work.start()}
-      >
-        {work.busy ? t("preparing") : t("prepare")}
-      </button>
+    {#if isKept}<p class="muted">{t("kept-subject-hint")}</p>{/if}
+    {#if isMade && work.subject.outdated && !isKept}
+      <p class="notice">{t("subject-outdated")}</p>
     {/if}
+    <div class="actions">
+      {#if !isKept}
+        <button
+          class={{ primary: !isMade || work.subject.outdated }}
+          disabled={isBusy(project) || work.question !== null}
+          onclick={() => work.start()}
+        >
+          {work.busy ? t("preparing") : t(isMade ? "prepare-again" : "prepare")}
+        </button>
+      {/if}
+      <button
+        class={{ primary: isMade && (isKept || !work.subject.outdated) }}
+        disabled={!isMade || work.busy}
+        onclick={() => (isPrinting = true)}
+      >
+        {t("print-open")}
+      </button>
+      {#if !isMade}<span class="muted">{t("print-first-make")}</span>{/if}
+      {#if !isKept}<StepSettings {project} groups={["subject"]} />{/if}
+    </div>
   {/if}
   {#if work.question}
     <div class="notice" role="alertdialog" aria-label={t("prepare")}>
@@ -82,10 +103,10 @@
     </p>
   {/if}
   {#if work.strategyError}
-    <p class="error" role="alert">{t("strategy-error", { error: work.strategyError })}</p>
+    <ErrorText text={t("strategy-error", { error: work.strategyError })} />
   {/if}
   {#each [work.error, openError].filter(Boolean) as error (error)}
-    <p class="error" role="alert">{error}</p>
+    <ErrorText text={error} />
   {/each}
   {#if work.subject && work.subject.kept.length > 0}
     <h2>{t("kept-subjects")}</h2>
@@ -107,8 +128,8 @@
       {/each}
     </ul>
   {/if}
-  {#if work.subject?.documents.some(({ kind, exists }) => kind === "subject" && exists)}
-    {#key work.finished}<PrintView {project} />{/key}
+  {#if isPrinting && isMade}
+    <PrintView {project} close={() => (isPrinting = false)} />
   {/if}
   {#if work.log.length > 0}
     <details>
@@ -142,6 +163,12 @@
   }
   li + li {
     border-top: 1px solid var(--border);
+  }
+  .actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.6rem 1rem;
+    align-items: center;
   }
   .path,
   .error {

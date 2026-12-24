@@ -4,6 +4,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod commands;
+mod journal;
 mod mail;
 mod print;
 mod results;
@@ -15,6 +16,7 @@ fn main() {
     tauri::Builder::default()
         .manage(stopping::Stopping::default())
         .manage(mail::Outbox::default())
+        .manage(journal::Journal::default())
         .plugin(tauri_plugin_dialog::init())
         .invoke_handler(tauri::generate_handler![
             commands::overview,
@@ -40,6 +42,8 @@ fn main() {
             students::set_association,
             students::name_image,
             print::print_choices,
+            print::print_pages,
+            print::print_page,
             print::print_sheets,
             mail::mail_defaults,
             mail::prepare_mails,
@@ -48,7 +52,10 @@ fn main() {
             stopping::stop,
             results::exports_absent,
             results::export,
+            results::annotated_count,
             results::annotate,
+            journal::write_journal,
+            journal::journal_file,
             results::open_result,
             results::show_result,
             settings::settings,

@@ -1,19 +1,29 @@
 <script lang="ts">
-  import { onMount, untrack } from "svelte";
+  import { untrack } from "svelte";
   import { settled } from "./changes";
   import * as core from "./core";
   import { t } from "./i18n.svelte";
   import { sheetName } from "./pages";
-  import { files, isBusy } from "./work.svelte";
+  import { namesStudents } from "./settings";
+  import StepSettings from "./StepSettings.svelte";
+  import { files, isBusy, projectSettings } from "./work.svelte";
 
   let { project }: { project: string } = $props();
 
   const formats = ["ods", "csv", "pdf"] as const;
   const work = untrack(() => files(project));
+  const settings = untrack(() => projectSettings(project));
   let marks = $state.raw<core.Marks | null>(null);
   let absent = $state(false);
+  /** Annotated sheets that are already there. */
+  let existing = $state(0);
+  let asking = $state(false);
+  const usual = "(N)-(ID)";
+  const model = $derived(settings.stored?.values["modele_regroupement"] ?? "");
+  const isSingle = $derived(settings.stored?.values["regroupement_type"] === "ALL");
   let error = $state("");
   const disabled = $derived(isBusy(project) || !marks?.marks.length);
+  const unnamed = $derived(marks?.marks.filter(({ name }) => name === null).length ?? 0);
   const sheets = $derived(
     work.annotated?.sheets.filter(({ state }) => state === "written" || state === "unchanged") ??
       [],
@@ -29,19 +39,33 @@
       error = String(reason);
     }
   }
+  async function annotate() {
+    asking = false;
+    await work.annotate();
+    await run(async () => void (existing = await core.annotatedCount(project)));
+  }
+  const nameStudents = () => {
+    settings.set("modele_regroupement", usual);
+    return settings.save();
+  };
   const open = (file: string) => run(() => core.openResult(file));
   const show = (file: string) => run(() => core.showResult(file));
   function problemText({ student, copy, problem, ...details }: core.AnnotationProblem) {
     const values = { page: 0, file: "", reason: "", text: "", ...details };
     return `${t("sheet", { sheet: sheetName({ student, copy }) })} : ${t(`annotation-${problem}`, values)}`;
   }
-  onMount(() =>
+  const load = () =>
     run(async () => {
       absent = await core.exportsAbsent(project);
+      existing = await core.annotatedCount(project);
+      if (!settings.stored) await settings.load();
       await settled();
       marks = await core.marks(project);
-    }),
-  );
+    });
+  $effect(() => {
+    void settings.finished;
+    untrack(() => void load());
+  });
 </script>
 
 <section>
@@ -54,6 +78,7 @@
     <p class="error" role="alert">{message}</p>
   {/each}
 
+  <div><StepSettings {project} groups={["export", "annotation"]} /></div>
   <h2>{t("export-marks")}</h2>
   <label><input type="checkbox" bind:checked={absent} /> {t("export-absent")}</label>
   <div class="row">
@@ -77,10 +102,30 @@
   <h2>{t("annotated-sheets")}</h2>
   <p class="muted">{t("annotate-hint")}</p>
   <div class="row">
-    <button {disabled} onclick={() => work.annotate()}>
+    <button
+      disabled={disabled || asking}
+      onclick={() => (existing > 0 ? (asking = true) : annotate())}
+    >
       {work.busy === "annotate" ? t("annotating") : t("annotate")}
     </button>
+    {#if !isSingle && settings.stored}
+      <span class="muted">{t("file-names", { model: model.trim() || usual })}</span>
+    {/if}
   </div>
+  {#if asking}
+    <div class="notice" role="alertdialog" aria-label={t("annotate")}>
+      <p>{t("annotate-question", { count: existing })}</p>
+      <button {disabled} onclick={annotate}>{t("annotate-yes")}</button>
+      <button onclick={() => (asking = false)}>{t("cancel")}</button>
+    </div>
+  {/if}
+  {#if unnamed && !isSingle}<p class="notice">{t("sheets-unnamed", { count: unnamed })}</p>{/if}
+  {#if settings.stored && !isSingle && !namesStudents(model)}
+    <div class="notice">
+      <p>{t("names-missing", { model })}</p>
+      <button {disabled} onclick={nameStudents}>{t("names-add", { model: usual })}</button>
+    </div>
+  {/if}
   {#if work.annotated}
     <div class="row" role="status">
       <span>{t("annotated", { count: sheets.length })}</span>

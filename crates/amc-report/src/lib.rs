@@ -20,6 +20,7 @@ mod topics;
 pub use annotate::{
     Annotated, Annotation, Anonymity, Anonymized, Color, Existing, Font, Position, Problem,
     ProblemKind, ScanFormat, Shape, Sheet, State, Symbol, Symbols, annotate, anonymize,
+    existing_sheets,
 };
 pub use csv::export_csv;
 pub use error::{Error, Result};
@@ -33,7 +34,7 @@ pub use ods::export_ods;
 pub use output::Report;
 pub use print::{
     AnswerSheet, Destination, Printed, PrintedSheet, Printer, PrinterOption, Printing, Stopped,
-    preferred_printer, print, printers,
+    preferred_printer, print, printed_pages, printers,
 };
 pub use settings::{
     Csv, Flow, Format, GroupTotal, Language, List, Ods, Order, Paper, Settings, Ticked,

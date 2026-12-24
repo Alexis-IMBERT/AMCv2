@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import type { ReadPage, Reading } from "./core";
-import { entries, key, matches, sheetName } from "./pages";
+import { enlarged, entries, key, matches, sheetName } from "./pages";
 
 const page = (student: number, number: number, changes: Partial<ReadPage> = {}): ReadPage => ({
   student,
@@ -39,4 +39,23 @@ test("filters the pages", () => {
 test("names the photocopies", () => {
   expect(sheetName({ student: 3, copy: 0 })).toBe("3");
   expect(sheetName({ student: 3, copy: 2 })).toBe("3:2");
+});
+
+test("shows the least sure pages first", () => {
+  const pages = [
+    page(1, 1, { sensitivity: 4 }),
+    page(2, 1, { error: 6 }),
+    page(3, 1, { sensitivity: 9, corrected_at: 5 }),
+    page(4, 1, { sensitivity: -3 }),
+  ];
+  const sorted = entries({ ...reading, pages }, "doubt");
+  expect(sorted.map(key)).toEqual(["2/1:0", "3/1:0", "1/1:0", "1/1:0", "4/1:0"]);
+  expect(sorted.map(({ doubt }) => doubt)).toEqual([2, 9 / 8, 0.5, 0, 0]);
+  const strict = entries({ ...reading, pages, sensitivity_limit: 0 }, "doubt");
+  expect(strict.map(key).slice(0, 3)).toEqual(["1/1:0", "3/1:0", "2/1:0"]);
+});
+
+test("enlarges a box around its center", () => {
+  const box: [number, number][] = [[1, 1], [3, 1], [3, 3], [1, 3]];
+  expect(enlarged(box, 2)).toEqual([[0, 0], [4, 0], [4, 4], [0, 4]]);
 });

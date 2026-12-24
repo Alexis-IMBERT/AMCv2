@@ -158,11 +158,15 @@ export class Files {
   }
 }
 
+export const mailSteps = ["configure", "check", "send"] as const;
+export type MailStep = (typeof mailSteps)[number];
+
 export class Mailing {
   account = $state<core.MailAccount>({ ...noAccount });
   message = $state<core.MailText>({ column: null, subject: "", text: "", html: false });
   /** Kept until the application is closed, and never stored. */
   password = $state("");
+  step = $state<MailStep>("configure");
   again = $state(false);
   columns = $state.raw<string[]>([]);
   loaded = $state(false);
@@ -178,7 +182,8 @@ export class Mailing {
   progress = $state(0);
   #prepared = $state("");
   #current = $derived(
-    JSON.stringify([this.account, this.message, this.again]),
+    // The delay can still be chosen before the sending.
+    JSON.stringify([{ ...this.account, delay: 0 }, this.message, this.again]),
   );
   /** Whether something changed since the emails were prepared. */
   changed = $derived(this.#current !== this.#prepared);
@@ -214,6 +219,7 @@ export class Mailing {
       this.#prepared = current;
       storeAccount(account);
       storeMessage(this.project, message);
+      this.step = "check";
     });
   }
   test(index: number) {
@@ -230,7 +236,10 @@ export class Mailing {
     return this.#run("send", async () => {
       const progress = () => (this.progress += 1);
       try {
-        this.mails = await core.sendMails(this.project, this.#work, this.password || null, progress);
+        const { project, password } = this;
+        const { delay } = this.account;
+        storeAccount($state.snapshot(this.account));
+        this.mails = await core.sendMails(project, this.#work, password || null, delay, progress);
         this.sent = true;
       } catch (reason) {
         // What was sent is only known after they are prepared again.
@@ -360,6 +369,8 @@ export class Settings {
   error = $state("");
   /** Name of the option that was refused. */
   wrong = $state("");
+  /** Number of times they were saved: what was shown before may have changed. */
+  finished = $state(0);
 
   constructor(readonly project: string) {}
 
@@ -400,6 +411,7 @@ export class Settings {
       this.stored = await exclusive(this.project, save);
       this.values = { ...this.stored.values };
       this.saved = true;
+      this.finished += 1;
     } catch (reason) {
       const { code, message } = core.failure(reason);
       if (code === "setting") this.wrong = message;

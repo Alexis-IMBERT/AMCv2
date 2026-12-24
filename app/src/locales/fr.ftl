@@ -222,7 +222,7 @@ annotation-missing_solution = son corrigé n'a pas été créé.
 annotation-not_written = le fichier n'a pas pu être écrit : { $reason }
 
 tab-mail = Courriel
-mail-account = Envoi
+mail-account = Compte de courriel
 mail-by-server = De { $sender }, par le serveur { $host }.
 mail-by-sendmail = De { $sender }, par le programme sendmail de cet ordinateur.
 mail-change = Changer
@@ -257,7 +257,6 @@ mail-again = Renvoyer aussi les copies déjà envoyées
 mail-prepare = Préparer les courriels
 mail-preparing = Préparation…
 mail-prepare-hint = Rien n'est envoyé à cette étape.
-mail-preview = À vérifier avant l'envoi
 mail-result = Envoi
 mail-nothing = Il n'y a aucun courriel à envoyer.
 mail-changed = Vos choix ont changé : préparez à nouveau les courriels.
@@ -342,7 +341,6 @@ settings-forgotten = * AMC efface ces réglages quand il ouvre le projet, et uti
 settings-save = Enregistrer
 settings-saving = Enregistrement…
 settings-cancel = Annuler les changements
-settings-saved = Réglages enregistrés.
 settings-changed = { $count ->
     [one] { $count } changement pas encore enregistré.
    *[other] { $count } changements pas encore enregistrés.
@@ -477,3 +475,67 @@ set-export_pagesize-a4 = A4
 set-export_pagesize-a3 = A3
 set-export_pagesize-letter = Letter
 set-export_pagesize-legal = Legal
+
+close = Fermer
+step-settings = Réglages de cette étape
+order = Ordre
+order-hint = Les moins sûres d'abord : pour vérifier en priorité les pages où la lecture est la plus incertaine.
+order-sheet = numéro de copie
+order-doubt = les moins sûres
+sensitivity = Cases { $value }
+sensitivity-hint = Sensibilité, comme dans AMC : 10 si le noircissement d'une case est juste au seuil, 0 si toutes les cases en sont loin. À vérifier au-dessus de { $limit }.
+marks-error = Repères { $value }
+marks-error-hint = Écart quadratique moyen des repères de coin, comme dans AMC : grand si la page est déformée ou mal repérée. À vérifier au-dessus de { $limit }.
+box-darkness = noircissement { $value }
+box-by-hand = corrigée à la main
+round-marks = Arrondir les notes
+round-step = à un multiple de
+students-keys = ↑ et ↓ changent de copie. Tapez un nom, puis Entrée pour choisir le premier étudiant trouvé ; Entrée à nouveau passe à la copie suivante.
+settings-all = Voir tous les réglages
+set-students = Étudiants
+whole-error = Voir toute l'erreur
+
+journal-title = Débogage
+journal = Tenir un journal de débogage
+journal-hint = Il note chaque action et chaque erreur, avec des noms d'étudiants et de fichiers, mais jamais de mot de passe. Il reste sur cet ordinateur.
+file-names = Nom des fichiers : { $model }
+annotate-question = { $count ->
+    [one] { $count } copie annotée existe déjà. Son fichier PDF sera remplacé si elle a changé.
+   *[other] { $count } copies annotées existent déjà. Les fichiers PDF de celles qui ont changé seront remplacés.
+} L'ancienne version n'est pas gardée.
+annotate-yes = Remplacer
+names-missing = Le nom des fichiers, « { $model } », ne dit pas à quel étudiant est la copie.
+names-add = Utiliser { $model } : numéro de copie et nom
+
+subject-outdated = La source a changé depuis la création de ces documents : créez-les à nouveau avant d'imprimer.
+prepare-again = Créer à nouveau les documents
+print-open = Imprimer…
+print-first-make = Créez d'abord les documents.
+print-preview = Aperçu avant impression
+print-page = Copie { $sheet }, page { $index } sur { $count }
+print-wrong-range = Ces numéros de copies ne sont pas dans le sujet.
+print-no-sheet = Ce sujet n'a pas de copie à imprimer.
+print-system = Ouvrir le PDF entier
+print-system-hint = Pour l'imprimer avec la fenêtre d'impression du système. Imprimez-le à 100 %, sans l'adapter à la page.
+mail-step-configure = Configuration
+mail-step-check = Vérification
+mail-step-send = Envoi
+mail-check = { $count ->
+    [one] { $count } courriel est prêt. Rien n'est encore envoyé.
+   *[other] { $count } courriels sont prêts. Rien n'est encore envoyé.
+}
+mail-ready = { $count ->
+    [one] { $count } courriel à envoyer, de la part de { $sender }.
+   *[other] { $count } courriels à envoyer, de la part de { $sender }.
+}
+mail-back = Retour
+mail-next = Continuer vers l'envoi
+mail-password-later = Le mot de passe est demandé à la dernière étape.
+mail-duration = { $minutes ->
+    [one] L'envoi durera environ { $minutes } minute.
+   *[other] L'envoi durera environ { $minutes } minutes.
+}
+sheets-unnamed = { $count ->
+    [one] { $count } copie n'a pas d'étudiant : le nom de son fichier n'aura que son numéro. Associez-la d'abord dans « Étudiants ».
+   *[other] { $count } copies n'ont pas d'étudiant : le nom de leur fichier n'aura que leur numéro. Associez-les d'abord dans « Étudiants ».
+}

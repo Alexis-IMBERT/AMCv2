@@ -4,7 +4,7 @@
   import { language, t } from "./i18n.svelte";
   import { accountProblem } from "./mail";
   import { sheetName } from "./pages";
-  import { isBusy, mailing } from "./work.svelte";
+  import { isBusy, mailing, mailSteps } from "./work.svelte";
 
   let { project }: { project: string } = $props();
 
@@ -17,8 +17,6 @@
   const list = $derived(work.mails?.mails ?? []);
   const mail = $derived<Mail | undefined>(list[shown]);
   const count = $derived((state: Mail["state"]) => list.filter((m) => m.state === state).length);
-  // The preview is no longer what would be sent.
-  const ready = $derived(!work.sent && !work.changed && list.length > 0);
   const notSent = $derived(work.mails?.not_sent ?? []);
   const reasons = $derived(
     [...new Set(notSent.map(({ reason }) => reason))].map((reason) => ({
@@ -39,8 +37,50 @@
   });
 </script>
 
+{#snippet preview()}
+  <div class="preview">
+    <ul>
+      {#each list as { student, copy, name, to, state }, index (`${student}:${copy}`)}
+        <li>
+          <button aria-current={index === shown} onclick={() => (shown = index)}>
+            <span>{name}</span>
+            <span class="muted">{to}</span>
+            {#if state !== "ready"}
+              <span class={{ error: state === "failed" }}>{t(`mail-state-${state}`)}</span>
+            {/if}
+          </button>
+        </li>
+      {/each}
+    </ul>
+    {#if mail}
+      <article>
+        <p class="muted">{t("sheet", { sheet: sheetName(mail) })}</p>
+        {#if mail.reason}<p class="error">{mail.reason}</p>{/if}
+        <p><strong>{mail.subject}</strong></p>
+        <p class="path">{mail.text}</p>
+        <p class="muted path">
+          {t("mail-files", { files: ["corrected.pdf", ...(work.mails?.attachments ?? [])].join("\n") })}
+        </p>
+      </article>
+    {/if}
+  </div>
+{/snippet}
+
 <section>
-  {#if work.loaded}
+  <nav aria-label={t("tab-mail")}>
+    {#each mailSteps as step, index (step)}
+      <button
+        aria-current={work.step === step ? "step" : undefined}
+        disabled={(step !== "configure" && !work.mails) || work.busy !== null}
+        onclick={() => (work.step = step)}
+      >
+        {index + 1}. {t(`mail-step-${step}`)}
+      </button>
+    {/each}
+  </nav>
+  {#if work.error}<p class="error" role="alert">{work.error}</p>{/if}
+
+  {#if work.step === "configure" && work.loaded}
     <form onsubmit={prepare}>
       <h2>{t("mail-account")}</h2>
       {#if !editing}
@@ -95,15 +135,6 @@
           {/if}
           <label>{t("mail-cc")} <input type="text" bind:value={work.account.cc} /></label>
           <label>{t("mail-bcc")} <input type="text" bind:value={work.account.bcc} /></label>
-          <label>
-            {t("mail-delay")}
-            <input
-              type="number"
-              min="0"
-              step="any"
-              bind:value={() => work.account.delay, (delay) => (work.account.delay = delay ?? 0)}
-            />
-          </label>
           {#if problem}
             <p class="notice">{t(problem)}</p>
           {:else}
@@ -111,13 +142,7 @@
           {/if}
         </fieldset>
       {/if}
-      {#if !work.account.sendmail && work.account.user.trim()}
-        <label>
-          {t("mail-password")}
-          <input type="password" autocomplete="off" disabled={busy} bind:value={work.password} />
-        </label>
-        <p class="muted">{t("mail-password-hint")}</p>
-      {/if}
+      <p class="muted">{t("mail-password-later")}</p>
 
       <h2>{t("mail-message")}</h2>
       <fieldset disabled={busy}>
@@ -134,21 +159,44 @@
           <textarea rows="6" bind:value={work.message.text}></textarea>
         </label>
         <p class="muted">{t("mail-codes")}</p>
-        <label class="check"><input type="checkbox" bind:checked={work.message.html} /> {t("mail-html")}</label>
-        <label class="check"><input type="checkbox" bind:checked={work.again} /> {t("mail-again")}</label>
+        <label class="option"><input type="checkbox" bind:checked={work.message.html} /> {t("mail-html")}</label>
+        <label class="option"><input type="checkbox" bind:checked={work.again} /> {t("mail-again")}</label>
       </fieldset>
       <div class="row">
-        <button class={{ primary: !ready }} disabled={busy}>
+        <button class="primary" disabled={busy}>
           {work.busy === "prepare" ? t("mail-preparing") : t("mail-prepare")}
         </button>
         <span class="muted">{t("mail-prepare-hint")}</span>
       </div>
     </form>
-  {/if}
-  {#if work.error}<p class="error" role="alert">{work.error}</p>{/if}
-
-  {#if work.mails}
-    <h2>{work.sent ? t("mail-result") : t("mail-preview")}</h2>
+  {:else if work.step === "check" && work.mails}
+    <div class="check">
+      {#if list.length === 0}
+        <p class="notice">{t(work.sent ? "mail-result" : "mail-nothing")}</p>
+      {:else}
+        <p>{t("mail-check", { count: list.length })}</p>
+        {@render preview()}
+      {/if}
+      <div class="reasons">
+        {#each reasons as { reason, sheets } (reason)}
+          <details open={list.length === 0}>
+            <summary>{t(`mail-reason-${reason}`, { count: sheets.length })}</summary>
+            <p class="path">
+              {new Intl.ListFormat(language(), { type: "unit" }).format(
+                sheets.map((sheet) => sheetName(sheet) + (sheet.address ? ` (${sheet.address})` : "")),
+              )}
+            </p>
+          </details>
+        {/each}
+      </div>
+      <div class="row">
+        <button onclick={() => (work.step = "configure")}>{t("mail-back")}</button>
+        <button class="primary" disabled={list.length === 0} onclick={() => (work.step = "send")}>
+          {t("mail-next")}
+        </button>
+      </div>
+    </div>
+  {:else if work.step === "send" && work.mails}
     {#if work.sent}
       <p role="status">
         {t("mail-sent-count", { count: count("sent") })}
@@ -161,78 +209,72 @@
             : t("mail-stopped-error", { count: count("ready"), error: work.mails.stopped })}
         </p>
       {/if}
-    {:else if list.length === 0}
-      <p class="notice">{t("mail-nothing")}</p>
-    {:else if work.changed}
-      <p class="notice">{t("mail-changed")}</p>
-    {/if}
-    {#if list.length > 0}
-      <div class="preview">
-        <ul>
-          {#each list as { student, copy, name, to, state }, index (`${student}:${copy}`)}
-            <li>
-              <button aria-current={index === shown} onclick={() => (shown = index)}>
-                <span>{name}</span>
-                <span class="muted">{to}</span>
-                {#if state !== "ready"}
-                  <span class={{ error: state === "failed" }}>{t(`mail-state-${state}`)}</span>
-                {/if}
-              </button>
-            </li>
-          {/each}
-        </ul>
-        {#if mail}
-          <article>
-            <p class="muted">{t("sheet", { sheet: sheetName(mail) })}</p>
-            {#if mail.reason}<p class="error">{mail.reason}</p>{/if}
-            <p><strong>{mail.subject}</strong></p>
-            <p class="path">{mail.text}</p>
-            <p class="muted path">
-              {t("mail-files", { files: ["corrected.pdf", ...work.mails.attachments].join("\n") })}
-            </p>
-          </article>
-        {/if}
-      </div>
-    {/if}
-    {#each reasons as { reason, sheets } (reason)}
-      <details>
-        <summary>{t(`mail-reason-${reason}`, { count: sheets.length })}</summary>
-        <p class="path">
-          {new Intl.ListFormat(language(), { type: "unit" }).format(
-            sheets.map((sheet) => sheetName(sheet) + (sheet.address ? ` (${sheet.address})` : "")),
-          )}
-        </p>
-      </details>
-    {/each}
-    {#if work.busy === "send"}
+      {@render preview()}
+    {:else if work.busy === "send"}
       <div class="row">
         <progress max={list.length} value={work.progress}></progress>
         <span role="status">{t("mail-sending", { done: work.progress, count: list.length })}</span>
         <button disabled={work.stopping} onclick={() => work.stop()}>{t("mail-stop")}</button>
       </div>
-    {:else if work.asking && ready}
-      <div class="notice" role="alertdialog" aria-label={t("mail-send", { count: list.length })}>
-        <p>{t("mail-question", { count: list.length, sender: work.mails.sender })}</p>
-        {#if work.mails.cc || work.mails.bcc}
-          <p>
-            {t("mail-question-copies", {
-              addresses: [work.mails.cc, work.mails.bcc].filter(Boolean).join(", "),
-            })}
+    {:else if work.changed}
+      <p class="notice">{t("mail-changed")}</p>
+      <button onclick={() => (work.step = "configure")}>{t("mail-back")}</button>
+    {:else}
+      <p>
+        {t("mail-ready", { count: list.length, sender: work.mails.sender })}
+      </p>
+      <fieldset disabled={busy || work.asking}>
+        <label>
+          {t("mail-delay")}
+          <input
+            type="number"
+            min="0"
+            step="any"
+            bind:value={() => work.account.delay, (delay) => (work.account.delay = delay ?? 0)}
+          />
+        </label>
+        {#if work.account.delay > 0 && list.length > 1}
+          <p class="muted">
+            {t("mail-duration", { minutes: Math.ceil((work.account.delay * (list.length - 1)) / 60) })}
           </p>
         {/if}
-        <button disabled={busy} onclick={() => work.send()}>{t("mail-send", { count: list.length })}</button>
-        <button onclick={() => (work.asking = false)}>{t("cancel")}</button>
-      </div>
-    {:else if ready}
-      <div class="row">
-        <button disabled={busy} onclick={() => work.test(shown)}>
-          {work.busy === "test" ? t("mail-testing") : t("mail-test")}
-        </button>
-        <button class="primary" disabled={busy} onclick={() => (work.asking = true)}>
-          {t("mail-send", { count: list.length })}
-        </button>
-      </div>
-      {#if work.tested}<p role="status">{t("mail-tested", { sender: work.mails.sender })}</p>{/if}
+        {#if !work.account.sendmail && work.account.user.trim()}
+          <label>
+            {t("mail-password")}
+            <input type="password" autocomplete="off" disabled={busy} bind:value={work.password} />
+          </label>
+          <p class="muted">{t("mail-password-hint")}</p>
+        {/if}
+      </fieldset>
+      {#if work.asking}
+        <div class="notice" role="alertdialog" aria-label={t("mail-send", { count: list.length })}>
+          <p>{t("mail-question", { count: list.length, sender: work.mails.sender })}</p>
+          {#if work.mails.cc || work.mails.bcc}
+            <p>
+              {t("mail-question-copies", {
+                addresses: [work.mails.cc, work.mails.bcc].filter(Boolean).join(", "),
+              })}
+            </p>
+          {/if}
+          <button disabled={busy} onclick={() => work.send()}>{t("mail-send", { count: list.length })}</button>
+          <button onclick={() => (work.asking = false)}>{t("cancel")}</button>
+        </div>
+      {:else}
+        <div class="row">
+          <button disabled={busy} onclick={() => (work.step = "check")}>{t("mail-back")}</button>
+          <button disabled={busy} onclick={() => work.test(shown)}>
+            {work.busy === "test" ? t("mail-testing") : t("mail-test")}
+          </button>
+          <button
+            class="primary"
+            disabled={busy || list.length === 0 || !(work.account.delay >= 0)}
+            onclick={() => (work.asking = true)}
+          >
+            {t("mail-send", { count: list.length })}
+          </button>
+        </div>
+        {#if work.tested}<p role="status">{t("mail-tested", { sender: work.mails.sender })}</p>{/if}
+      {/if}
     {/if}
   {/if}
 </section>
@@ -247,8 +289,40 @@
     min-width: 0;
   }
   section {
+    grid-auto-rows: max-content;
+    height: 100%;
+    padding: 1.2rem 1.5rem;
+  }
+  form,
+  fieldset {
     max-width: 60rem;
-    padding: 1.5rem;
+  }
+  nav {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+  }
+  nav button[aria-current] {
+    color: var(--accent);
+    border-color: var(--accent);
+    background: var(--selected);
+  }
+  /* The emails take all the room that is left. */
+  .check {
+    display: flex;
+    flex-direction: column;
+    gap: 0.9rem;
+    width: 100%;
+    height: calc(100vh - 11rem);
+    min-height: 24rem;
+  }
+  .check .preview {
+    flex: 1;
+    min-height: 0;
+  }
+  .reasons {
+    max-height: 12rem;
+    overflow: auto;
   }
   form,
   fieldset {
@@ -260,7 +334,7 @@
   h2:not(:first-child) {
     margin-top: 0.75rem;
   }
-  label:not(.check) {
+  label:not(.option) {
     display: grid;
     grid-template-columns: 14rem minmax(0, 24rem);
     gap: 1rem;
@@ -297,7 +371,7 @@
     display: grid;
     grid-template-columns: 20rem minmax(0, 1fr);
     width: 100%;
-    height: 20rem;
+    height: 26rem;
     border: 1px solid var(--border);
     border-radius: 8px;
     background: var(--surface);

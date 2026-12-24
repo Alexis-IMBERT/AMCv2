@@ -439,6 +439,8 @@ pub struct Subject {
     source: PathBuf,
     sheets: u32,
     documents: Vec<Document>,
+    /// Whether the source changed since the subject was made.
+    outdated: bool,
     /// Letters that are not printed, because the fonts do not have them.
     missing_letters: Vec<String>,
     /// Subjects that were replaced, and can still be marked.
@@ -488,12 +490,17 @@ pub fn subject(project: PathBuf) -> Result<Subject> {
             last_sheet,
         });
     }
+    let time = |path: &Path| path.metadata().and_then(|file| file.modified()).ok();
+    let made = settings
+        .document(amc_latex::Document::Subject)
+        .and_then(time);
     let documents = DOCUMENTS.map(|kind| Document {
         kind,
         exists: settings.document(kind).is_some_and(Path::is_file),
     });
     Ok(Subject {
         documents: documents.into(),
+        outdated: made.is_some_and(|made| time(&settings.source).is_some_and(|time| time > made)),
         missing_letters: amc_latex::missing_letters(&project).map_err(text)?,
         sheets: settings.sheets,
         source: settings.source,
