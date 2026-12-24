@@ -226,7 +226,7 @@ export class Mailing {
   send() {
     this.asking = this.stopping = this.tested = false;
     this.progress = 0;
-    this.#work = crypto.randomUUID();
+    this.#work = workName();
     return this.#run("send", async () => {
       const progress = () => (this.progress += 1);
       try {
@@ -328,7 +328,7 @@ export class Printing {
     this.asking = this.printed = null;
     this.error = "";
     this.progress = 0;
-    this.#work = crypto.randomUUID();
+    this.#work = workName();
     const target = folder ? { folder: { path: folder, replace } } : { printer: { name, sides } };
     const choices = { target, first, last, answerSheet };
     const progress = () => (this.progress += 1);
@@ -411,6 +411,9 @@ export class Settings {
   #changes = () =>
     Object.fromEntries(this.changed.map((name) => [name, this.values[name] ?? ""]));
 }
+
+/** Another one each time. Old versions of macOS have no `crypto.randomUUID`. */
+const workName = () => `${Date.now()}-${Math.random()}`;
 
 /** Keeps one object for each project. */
 function kept<T>(create: (project: string) => T): (project: string) => T {

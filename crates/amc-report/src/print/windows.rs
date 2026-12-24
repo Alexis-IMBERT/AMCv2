@@ -19,6 +19,8 @@ const SCRIPT: &str = include_str!("windows.ps1");
 const PROGRAM: &str = "powershell.exe";
 /// Pixels per inch.
 const DENSITY: f64 = 400.0;
+/// Option with the path of the file to write, for the printers that make some.
+pub const OUTPUT_FILE: &str = "output-file";
 /// Values of the option `sides` of CUPS, with those of Windows.
 const SIDES: [(&str, &str); 3] = [
     ("one-sided", "Simplex"),
@@ -70,8 +72,7 @@ fn list(text: &str) -> Vec<Printer> {
     text.lines().filter_map(printer).collect()
 }
 
-/// Prints a PDF file. The options are `sides`, and `output-file` for the
-/// printers that make files.
+/// Prints a PDF file. The options are `sides` and [`OUTPUT_FILE`].
 pub fn print(
     printer: Option<&str>,
     options: &[(String, String)],
@@ -94,7 +95,7 @@ pub fn print(
         let sides = SIDES.iter().find(|(side, _)| side == value);
         match (name.as_str(), sides) {
             ("sides", Some((_, duplex))) => job.duplex = Some(duplex),
-            ("output-file", _) => job.file = Some(value),
+            (OUTPUT_FILE, _) => job.file = Some(value),
             _ => return Err(failed(format!("unknown option {name}={value}"))),
         }
     }

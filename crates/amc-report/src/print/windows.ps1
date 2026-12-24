@@ -40,7 +40,15 @@ try {
                 break
             }
         }
-        if ($paper) { $e.PageSettings.PaperSize = $paper }
+        if ($paper) {
+            $e.PageSettings.PaperSize = $paper
+        } else {
+            # A small page can be printed on a larger paper, not the opposite.
+            $usual = $e.PageSettings.PaperSize
+            if ($usual.Width + 4 -lt $width -or $usual.Height + 4 -lt $height) {
+                throw "the printer has no paper of $([Math]::Round($width * 0.254)) x $([Math]::Round($height * 0.254)) mm"
+            }
+        }
     })
     $document.add_PrintPage({
         param($from, $e)
