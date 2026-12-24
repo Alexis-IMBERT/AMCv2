@@ -1,11 +1,30 @@
 <script lang="ts">
-  import { onMount, untrack } from "svelte";
+  import { onMount, tick, untrack } from "svelte";
+  import Dialog from "./Dialog.svelte";
   import { t } from "./i18n.svelte";
-  import { choiceText, groups, isForgotten, thresholdProblem, type Field } from "./settings";
+  import Journal from "./Journal.svelte";
+  import {
+    choiceText,
+    groups as all,
+    isForgotten,
+    thresholdProblem,
+    type Field,
+    type GroupName,
+  } from "./settings";
   import { isBusy, projectSettings } from "./work.svelte";
 
-  let { project }: { project: string } = $props();
+  let {
+    project,
+    groups,
+    close,
+  }: { project: string; groups?: GroupName[] | undefined; close: () => void } = $props();
 
+  // From a step, the others can still be shown.
+  let isWhole = $state(untrack(() => !groups));
+  let chosen = $state<GroupName>(untrack(() => groups?.[0]) ?? "reading");
+  const shown = $derived(
+    all.filter(({ name }) => (isWhole ? name === chosen : groups?.includes(name))),
+  );
   const work = untrack(() => projectSettings(project));
   const problem = $derived(
     thresholdProblem(work.values, work.stored?.letters_in_boxes ?? false),
@@ -27,10 +46,12 @@
   async function save(event: SubmitEvent) {
     event.preventDefault();
     await work.save();
-    if (!work.wrong) return;
-    const field = document.getElementById(`set-${work.wrong}`);
-    field?.closest("details")?.setAttribute("open", "");
-    field?.focus();
+    if (work.saved) return close();
+    const wrong = all.find(({ fields }) => fields.some(({ name }) => name === work.wrong));
+    if (!wrong) return;
+    chosen = wrong.name;
+    await tick();
+    document.getElementById(`set-${work.wrong}`)?.focus();
   }
   function useHalf() {
     work.set("seuil", "0.5");
@@ -39,29 +60,52 @@
   onMount(() => work.load());
 </script>
 
+<Dialog title={t("tab-settings")} {close} locked={work.busy || work.changed.length > 0}>
 <form onsubmit={save}>
-  <p class="muted">{t("settings-hint")}</p>
-  <p class="muted">{t("settings-forgotten")}</p>
-  {#if work.stored}
-    {#each groups as { name: group, fields }, index (group)}
-      <details open={index < 2}>
-        <summary><h2>{t(`set-${group}`)}</h2></summary>
-        <fieldset disabled={isBusy(project)}>
-          {#each fields.filter(isShown) as field (field.name)}
-            {@render input(field)}
-          {/each}
-          {#if group === "reading" && problem}
-            <div class="notice" role="status">
-              <span>{t(`settings-${problem}`)}</span>
-              {#if problem === "letters"}
-                <button type="button" onclick={useHalf}>{t("settings-letters-yes")}</button>
-              {/if}
-            </div>
-          {/if}
-        </fieldset>
-      </details>
-    {/each}
-  {/if}
+  <div class={["body", { whole: isWhole }]}>
+    {#if isWhole}
+      <nav>
+        {#each all as { name } (name)}
+          <button
+            type="button"
+            aria-current={name === chosen ? "true" : undefined}
+            onclick={() => (chosen = name)}>{t(`set-${name}`)}</button
+          >
+        {/each}
+      </nav>
+    {/if}
+    <div class="fields">
+      {#if work.stored}
+        {#each shown as { name: group, fields } (group)}
+          <h2>{t(`set-${group}`)}</h2>
+          <fieldset disabled={isBusy(project)}>
+            {#each fields.filter(isShown) as field (field.name)}
+              {@render input(field)}
+            {/each}
+            {#if group === "reading" && problem}
+              <div class="notice" role="status">
+                <span>{t(`settings-${problem}`)}</span>
+                {#if problem === "letters"}
+                  <button type="button" onclick={useHalf}>{t("settings-letters-yes")}</button>
+                {/if}
+              </div>
+            {/if}
+          </fieldset>
+        {/each}
+      {/if}
+      {#if !isWhole}
+        <button type="button" class="all" onclick={() => (isWhole = true)}>{t("settings-all")}</button>
+      {/if}
+      {#if isWhole}
+        <h2>{t("journal-title")}</h2>
+        <Journal />
+      {/if}
+      <p class="muted">{t("settings-hint")}</p>
+      {#if shown.some(({ fields }) => fields.some(({ name }) => isForgotten(name)))}
+        <p class="muted">{t("settings-forgotten")}</p>
+      {/if}
+    </div>
+  </div>
   <footer>
     <button class="primary" disabled={isBusy(project) || work.changed.length === 0}>
       {work.busy ? t("settings-saving") : t("settings-save")}
@@ -77,11 +121,10 @@
       <span class="error" role="alert">{work.error}</span>
     {:else if work.changed.length > 0}
       <span class="muted">{t("settings-changed", { count: work.changed.length })}</span>
-    {:else if work.saved}
-      <span role="status">{t("settings-saved")}</span>
     {/if}
   </footer>
 </form>
+</Dialog>
 
 {#snippet input(field: Field)}
   <div class="field">
@@ -135,21 +178,50 @@
 <style>
   form {
     display: grid;
-    gap: 1rem;
-    max-width: 60rem;
-    padding: 1.5rem 1.5rem 0;
+    grid-template-rows: minmax(0, 1fr) auto;
+    height: 100%;
   }
-  summary {
-    cursor: pointer;
+  .body {
+    min-height: 0;
+    overflow: auto;
   }
-  summary h2 {
-    display: inline;
+  .body.whole {
+    display: grid;
+    grid-template-columns: 14rem minmax(0, 1fr);
+    overflow: hidden;
+  }
+  nav {
+    display: grid;
+    gap: 0.2rem;
+    align-content: start;
+    padding: 0.8rem;
+    overflow: auto;
+    border-right: 1px solid var(--border);
+    background: var(--surface);
+  }
+  nav button {
+    text-align: left;
+    border-color: transparent;
+  }
+  nav button[aria-current] {
+    color: var(--accent);
+    background: var(--selected);
+  }
+  .fields {
+    display: grid;
+    gap: 0.9rem;
+    align-content: start;
+    padding: 1.2rem;
+    overflow: auto;
+  }
+  .all {
+    justify-self: start;
   }
   fieldset {
     display: grid;
     gap: 0.7rem;
     min-width: 0;
-    margin: 0.8rem 0 0.5rem;
+    margin: 0 0 0.6rem;
     padding: 0;
     border: 0;
   }
@@ -181,14 +253,12 @@
     border-color: var(--error);
   }
   footer {
-    position: sticky;
-    bottom: 0;
     display: flex;
     flex-wrap: wrap;
     gap: 0.6rem 1rem;
     align-items: center;
-    padding: 0.8rem 0;
+    padding: 0.8rem 1.2rem;
     border-top: 1px solid var(--border);
-    background: var(--background);
+    background: var(--surface);
   }
 </style>

@@ -217,7 +217,7 @@ annotation-missing_solution = its solution was not made.
 annotation-not_written = the file could not be written: { $reason }
 
 tab-mail = Email
-mail-account = Sending
+mail-account = Email account
 mail-by-server = From { $sender }, with the server { $host }.
 mail-by-sendmail = From { $sender }, with the program sendmail of this computer.
 mail-change = Change
@@ -252,7 +252,6 @@ mail-again = Also send the sheets that were sent before
 mail-prepare = Prepare the emails
 mail-preparing = Preparing…
 mail-prepare-hint = Nothing is sent at this step.
-mail-preview = To check before sending
 mail-result = Sending
 mail-nothing = There is no email to send.
 mail-changed = Your choices changed: prepare the emails again.
@@ -334,7 +333,6 @@ settings-forgotten = * AMC removes these settings when it opens the project, and
 settings-save = Save
 settings-saving = Saving…
 settings-cancel = Undo changes
-settings-saved = Settings saved.
 settings-changed = { $count ->
     [one] { $count } change not saved.
    *[other] { $count } changes not saved.
@@ -469,3 +467,67 @@ set-export_pagesize-a4 = A4
 set-export_pagesize-a3 = A3
 set-export_pagesize-letter = Letter
 set-export_pagesize-legal = Legal
+
+close = Close
+step-settings = Settings of this step
+order = Order
+order-hint = Least sure first: to check first the pages whose reading is the least certain.
+order-sheet = sheet number
+order-doubt = least sure first
+sensitivity = Boxes { $value }
+sensitivity-hint = Sensitivity, as in AMC: 10 if the darkness of a box is just at the threshold, 0 if all the boxes are far from it. To check above { $limit }.
+marks-error = Corners { $value }
+marks-error-hint = Mean square error of the corner marks, as in AMC: large if the page is distorted or badly located. To check above { $limit }.
+box-darkness = darkness { $value }
+box-by-hand = corrected by hand
+round-marks = Round the marks
+round-step = to a multiple of
+students-keys = ↑ and ↓ change the sheet. Type a name, then Enter to choose the first student found; Enter again goes to the next sheet.
+settings-all = Show all the settings
+set-students = Students
+whole-error = Show the whole error
+
+journal-title = Debugging
+journal = Keep a debugging journal
+journal-hint = It has each action and each error, with names of students and files, but never a password. It stays on this computer.
+file-names = Names of the files: { $model }
+annotate-question = { $count ->
+    [one] { $count } annotated sheet is already there. Its PDF file will be replaced if it changed.
+   *[other] { $count } annotated sheets are already there. The PDF files of those that changed will be replaced.
+} The former version is not kept.
+annotate-yes = Replace
+names-missing = The name of the files, “{ $model }”, does not tell whose sheet it is.
+names-add = Use { $model }: sheet number and name
+
+subject-outdated = The source changed since these documents were made: make them again before you print.
+prepare-again = Make the documents again
+print-open = Print…
+print-first-make = Make the documents first.
+print-preview = Print preview
+print-page = Sheet { $sheet }, page { $index } of { $count }
+print-wrong-range = These sheet numbers are not in the subject.
+print-no-sheet = This subject has no sheet to print.
+print-system = Open the whole PDF
+print-system-hint = To print it with the window of the system. Print it at 100%, without fitting it to the page.
+mail-step-configure = Configuration
+mail-step-check = Check
+mail-step-send = Sending
+mail-check = { $count ->
+    [one] 1 email is ready. Nothing is sent yet.
+   *[other] { $count } emails are ready. Nothing is sent yet.
+}
+mail-ready = { $count ->
+    [one] 1 email to send, from { $sender }.
+   *[other] { $count } emails to send, from { $sender }.
+}
+mail-back = Back
+mail-next = Continue to the sending
+mail-password-later = The password is asked at the last step.
+mail-duration = { $minutes ->
+    [one] The sending will take about 1 minute.
+   *[other] The sending will take about { $minutes } minutes.
+}
+sheets-unnamed = { $count ->
+    [one] 1 sheet has no student: the name of its file will only have its number. Associate it first in “Students”.
+   *[other] { $count } sheets have no student: the names of their files will only have their numbers. Associate them first in “Students”.
+}

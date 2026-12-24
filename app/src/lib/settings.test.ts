@@ -1,7 +1,7 @@
 import { FluentResource } from "@fluent/bundle";
 import { expect, test } from "vitest";
 import en from "../locales/en.ftl?raw";
-import { choiceText, groups, isForgotten, thresholdProblem } from "./settings";
+import { choiceText, groups, isForgotten, namesStudents, thresholdProblem } from "./settings";
 
 test("has a text for each option and each choice", () => {
   const texts = new Set(new FluentResource(en).body.map(({ id }) => id));
@@ -30,4 +30,13 @@ test("warns about the thresholds", () => {
   expect(problem("0.5", "1", true)).toBeNull();
   expect(problem("0.5", "0,5", true)).toBe("order");
   expect(problem("", "1", true)).toBeNull();
+});
+
+test("knows whether the files have the names of the students", () => {
+  for (const model of ["", "(N)-(ID)", "exam (id)", "(surname)"]) {
+    expect(namesStudents(model), model).toBe(true);
+  }
+  for (const model of ["exam", "(N)", "exam(versionsuffix)", "()"]) {
+    expect(namesStudents(model), model).toBe(false);
+  }
 });

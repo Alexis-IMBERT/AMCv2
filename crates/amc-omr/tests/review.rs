@@ -126,6 +126,16 @@ fn changes_a_box_and_keeps_the_others() {
     let result = set_box(&project, first, (2, 1), true, THRESHOLDS);
     assert!(matches!(result, Err(Error::UnknownBox { .. })));
 
+    // Once everything is as on the scan again, nothing is corrected anymore.
+    let corrected = || read_pages(&project, THRESHOLDS).unwrap().pages[0].corrected_at;
+    set((1, 1), true);
+    assert!(corrected().is_some());
+    set((1, 2), false);
+    assert_eq!(corrected(), None);
+    assert_eq!(ticked(&project, first), [(1, 1)]);
+    set((1, 1), true);
+    assert_eq!(corrected(), None);
+
     let missing = page(2, 1, 0);
     set_box(&project, missing, (1, 1), true, THRESHOLDS).unwrap();
     assert_eq!(ticked(&project, missing), [(1, 1)]);

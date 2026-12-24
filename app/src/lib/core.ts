@@ -1,5 +1,22 @@
 // Calls to the core. The types follow the Rust structures.
-import { Channel, invoke } from "@tauri-apps/api/core";
+import { Channel, invoke as call } from "@tauri-apps/api/core";
+import { described, isJournalOn, record } from "./journal";
+
+/** Calls the core, and writes it in the journal if the user wants one. */
+async function invoke<T>(name: string, values?: Record<string, unknown>): Promise<T> {
+  if (!isJournalOn()) return call<T>(name, values);
+  const start = Date.now();
+  // The end may never come.
+  record({ event: "start", name, values: described(values) });
+  try {
+    const result = await call<T>(name, values);
+    record({ event: "end", name, ms: Date.now() - start, result: described(result) });
+    return result;
+  } catch (reason) {
+    record({ event: "error", name, ms: Date.now() - start, reason: described(reason) });
+    throw reason;
+  }
+}
 
 export interface PageId {
   student: number;
@@ -90,6 +107,8 @@ export interface Subject {
   /** 0 if the source chooses it. */
   sheets: number;
   documents: { kind: string; exists: boolean }[];
+  /** Whether the source changed since the subject was made. */
+  outdated: boolean;
   /** Letters that are not printed, because the fonts do not have them. */
   missing_letters: string[];
   /** Subjects that were replaced, and can still be marked. */
@@ -275,6 +294,8 @@ export const exportMarks = (
   absent: boolean,
   language: string,
 ) => invoke<Export>("export", { project, format, absent, language });
+/** Number of annotated sheets that are there. */
+export const annotatedCount = (project: string) => call<number>("annotated_count", { project });
 export const annotate = (project: string, language: string) =>
   invoke<Annotated>("annotate", { project, language });
 export const openResult = (file: string) => invoke<void>("open_result", { file });
@@ -345,16 +366,17 @@ export const prepareMails = (
   language: string,
   choices: { account: MailAccount; message: MailText; again: boolean },
 ) => invoke<Mails>("prepare_mails", { project, language, ...choices });
-/** Sends what was prepared last. */
+/** Sends what was prepared last, with a delay in seconds between two emails. */
 export function sendMails(
   project: string,
   work: string,
   password: string | null,
+  delay: number,
   sent: (mail: Mail) => void,
 ) {
   const progress = new Channel<Mail>();
   progress.onmessage = sent;
-  return invoke<Mails>("send_mails", { project, work, password, progress });
+  return invoke<Mails>("send_mails", { project, work, password, delay, progress });
 }
 export const sendTestMail = (project: string, password: string | null, index: number) =>
   invoke<void>("send_test_mail", { project, password, index });
@@ -400,6 +422,15 @@ export type PrintTarget =
 
 export const printChoices = (project: string) =>
   invoke<PrintChoices>("print_choices", { project });
+/** Sheet and page of the subject of each page that would be printed. */
+export const printPages = (
+  project: string,
+  first: number,
+  last: number,
+  answerSheet: AnswerSheet,
+) => invoke<[sheet: number, page: number][]>("print_pages", { project, first, last, answerSheet });
+export const printPage = (project: string, page: number) =>
+  invoke<ArrayBuffer>("print_page", { project, page });
 export function printSheets(
   project: string,
   work: string,

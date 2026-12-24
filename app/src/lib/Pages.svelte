@@ -1,24 +1,27 @@
 <script lang="ts">
   import { untrack } from "svelte";
   import * as core from "./core";
-  import { t } from "./i18n.svelte";
+  import { number, t } from "./i18n.svelte";
   import ImportScans from "./ImportScans.svelte";
   import Page from "./Page.svelte";
-  import { entries, key, matches, sheetName, type Filter } from "./pages";
-  import { preparation, scanImport } from "./work.svelte";
+  import { entries, key, matches, sheetName, type Filter, type Order } from "./pages";
+  import StepSettings from "./StepSettings.svelte";
+  import { preparation, projectSettings, scanImport } from "./work.svelte";
 
   let { project }: { project: string } = $props();
 
   // Not in a derived value, which would not follow an object that it creates.
   const scans = untrack(() => scanImport(project));
   const documents = untrack(() => preparation(project));
+  const settings = untrack(() => projectSettings(project));
   const filters: Filter[] = ["all", "check", "corrected", "missing"];
   let reading = $state.raw<core.Reading | null>(null);
   let error = $state("");
   let filter = $state<Filter>("all");
+  let order = $state<Order>("sheet");
   let selected = $state<string | null>(null);
 
-  const all = $derived(reading ? entries(reading) : []);
+  const all = $derived(reading ? entries(reading, order) : []);
   // The page being corrected stays in the list even if it does not match anymore.
   const shown = $derived(all.filter((e) => matches(e, filter) || key(e) === selected));
   const position = $derived(shown.findIndex((entry) => key(entry) === selected));
@@ -48,7 +51,7 @@
     await load();
     if (!current) choose(filter);
   }
-  const versions = $derived(scans.finished + documents.finished);
+  const versions = $derived(scans.finished + documents.finished + settings.finished);
   $effect(() => {
     void versions;
     untrack(() => void refresh());
@@ -62,13 +65,23 @@
 {:else}
   <div class="pages">
     <aside>
-      <div class="import"><ImportScans {project} /></div>
+      <div class="import">
+        <ImportScans {project} />
+        <StepSettings {project} groups={["reading", "scans"]} />
+      </div>
       <div class="filters">
         {#each filters as name (name)}
           <button aria-pressed={filter === name} onclick={() => choose(name)}>
             {t(`filter-${name}`)} <span class="muted">{count(name)}</span>
           </button>
         {/each}
+        <label title={t("order-hint")}>
+          {t("order")}
+          <select bind:value={order}>
+            <option value="sheet">{t("order-sheet")}</option>
+            <option value="doubt">{t("order-doubt")}</option>
+          </select>
+        </label>
       </div>
       <ul>
         {#each shown as entry (key(entry))}
@@ -77,8 +90,27 @@
               aria-current={key(entry) === selected ? "true" : undefined}
               onclick={() => (selected = key(entry))}
             >
-              <span>{t("sheet", { sheet: sheetName(entry) })}, {t("page", { page: entry.page })}</span
-              >
+              <span>
+                {t("sheet", { sheet: sheetName(entry) })}, {t("page", { page: entry.page })}
+                {#if entry.sensitivity !== null || entry.error !== null}
+                  <small>
+                    {#if entry.sensitivity !== null}
+                      <span
+                        class={{ high: entry.sensitivity > reading.sensitivity_limit }}
+                        title={t("sensitivity-hint", { limit: number(reading.sensitivity_limit) })}
+                        >{t("sensitivity", { value: number(Math.max(0, entry.sensitivity), 1) })}</span
+                      >
+                    {/if}
+                    {#if entry.error !== null}
+                      <span
+                        class={{ high: entry.error > reading.error_limit }}
+                        title={t("marks-error-hint", { limit: number(reading.error_limit) })}
+                        >{t("marks-error", { value: number(entry.error, 1) })}</span
+                      >
+                    {/if}
+                  </small>
+                {/if}
+              </span>
               {#if entry.status}
                 <span class={["state", entry.status]}>{t(`state-${entry.status}`)}</span>
               {/if}
@@ -121,6 +153,10 @@
     padding: 1.5rem;
   }
   .import {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+    align-items: start;
     padding: 0.75rem 0.75rem 0;
   }
   .pages {
@@ -147,6 +183,26 @@
     border-color: var(--accent);
     background: var(--selected);
   }
+  .filters label {
+    display: flex;
+    grid-column: 1 / -1;
+    gap: 0.6rem;
+    align-items: center;
+  }
+  select {
+    flex: 1;
+    min-width: 0;
+  }
+  small {
+    display: flex;
+    gap: 0.75rem;
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+  }
+  small .high {
+    font-weight: 600;
+    color: var(--warning);
+  }
   ul {
     margin: 0;
     padding: 0;
@@ -158,8 +214,11 @@
   }
   aside > ul button {
     display: flex;
+    gap: 0.5rem;
+    align-items: start;
     justify-content: space-between;
     width: 100%;
+    text-align: left;
     border: 0;
     border-radius: 0;
     background: none;

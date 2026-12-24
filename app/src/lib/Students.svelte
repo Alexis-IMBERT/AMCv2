@@ -1,15 +1,17 @@
 <script lang="ts">
   import { open as choose } from "@tauri-apps/plugin-dialog";
-  import { onMount } from "svelte";
+  import { tick, untrack } from "svelte";
   import * as core from "./core";
   import { t } from "./i18n.svelte";
   import NameImage from "./NameImage.svelte";
   import { sheetName } from "./pages";
   import { search, status, toCheck } from "./students";
-  import { exclusive, isBusy } from "./work.svelte";
+  import StepSettings from "./StepSettings.svelte";
+  import { exclusive, isBusy, projectSettings } from "./work.svelte";
 
   let { project }: { project: string } = $props();
 
+  const settings = untrack(() => projectSettings(project));
   let content = $state<core.Students | null>(null);
   let report = $state<core.AssociationReport | null>(null);
   let refused = $state<{ choices: core.StudentChoices; reason: core.AssociationConflict } | null>(null);
@@ -86,15 +88,51 @@
     const sheet = current;
     if (sheet) return run(() => exclusive(project, () => core.setAssociation(project, sheet, target)));
   }
-  function select(name: string) {
+  let searched = $state<HTMLInputElement>();
+  async function select(name: string) {
     selected = name;
     wanted = "";
+    await tick();
+    document.getElementById(`sheet-${name}`)?.scrollIntoView({ block: "nearest" });
+    // A name can be typed at once.
+    searched?.focus();
+  }
+  function move(step: number) {
+    // A sheet that was solved may have left the filtered list.
+    const order = shown.length > 0 ? shown : sheets;
+    const position = order.findIndex(({ label }) => label === selected);
+    const all = sheets.findIndex(({ label }) => label === selected);
+    const isAfter = ({ label }: { label: string }) =>
+      sheets.findIndex((sheet) => sheet.label === label) > all;
+    const after = order.findIndex(isAfter);
+    const from = after < 0 ? order.length : after;
+    const target =
+      position >= 0 ? order[position + step] : order[step > 0 ? from : from - 1];
+    if (target) void select(target.label);
+  }
+  /** Chooses the first student that was found, then goes to the next sheet. */
+  function onenter() {
+    const first = found[0];
+    if (!wanted.trim()) return move(1);
+    if (!first || busy) return;
+    wanted = "";
+    void set({ identifier: first.identifier, unknown: false });
+  }
+  function onkeydown(event: KeyboardEvent) {
+    const target = event.target as HTMLElement;
+    if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return;
+    if (target.closest("select, dialog")) return;
+    if (event.key === "ArrowDown") move(1);
+    else if (event.key === "ArrowUp") move(-1);
+    else if (event.key === "Enter" && target === searched) onenter();
+    else return;
+    event.preventDefault();
   }
   function next() {
     const position = sheets.findIndex((sheet) => sheet.label === selected);
     const after = sheets.slice(position + 1).find((sheet) => toCheck(sheet.status));
     const sheet = after ?? remaining[0];
-    if (sheet) select(sheet.label);
+    if (sheet) void select(sheet.label);
   }
   function problemText(problem: core.AssociationProblem) {
     const { code } = problem;
@@ -114,8 +152,18 @@
       error = String(reason);
     }
   }
-  onMount(() => run(() => core.students(project)));
+  $effect(() => {
+    void settings.finished;
+    untrack(() => {
+      void run(() => core.students(project)).then(() => {
+        const first = remaining[0] ?? sheets[0];
+        if (!selected && first) void select(first.label);
+      });
+    });
+  });
 </script>
+
+<svelte:window {onkeydown} />
 
 <div class="students">
   <section class="settings">
@@ -133,6 +181,7 @@
         {:else}
           <span class="muted">{t("list-hint")}</span>
         {/if}
+        <StepSettings {project} groups={["students"]} />
       </div>
       {#if content.list_error}
         <p class="error" role="alert">{t("names-error", { error: content.list_error })}</p>
@@ -238,7 +287,7 @@
         </label>
         <ul>
           {#each shown as sheet (sheet.label)}
-            <li>
+            <li id={`sheet-${sheet.label}`}>
               <button
                 aria-current={sheet.label === selected ? "true" : undefined}
                 onclick={() => select(sheet.label)}
@@ -260,14 +309,26 @@
         <section class="choice">
           <div class="row">
             <h2>{t("sheet", { sheet: selected })}</h2>
-            <span class="muted">{t(`student-${current.status}`)}</span>
+            <p class={["chosen", { check: toCheck(current.status) }]} role="status">
+              {#if chosen && current.status !== "unknown"}
+                <strong>{current.name || chosen}</strong>
+              {/if}
+              <span>{t(`student-${current.status}`)}</span>
+            </p>
             {#if remaining.length > 0}
               <button class="next" onclick={next}>{t("next-to-check")}</button>
             {/if}
           </div>
           {#key selected}<NameImage {project} sheet={current} />{/key}
+          <p class="muted">{t("students-keys")}</p>
           <div class="row">
-            <input type="search" placeholder={t("search")} aria-label={t("search")} bind:value={wanted} />
+            <input
+              type="search"
+              placeholder={t("search")}
+              aria-label={t("search")}
+              bind:this={searched}
+              bind:value={wanted}
+            />
             <button
               disabled={busy || current.status === "unknown"}
               onclick={() => set({ identifier: null, unknown: true })}>{t("set-unknown")}</button
@@ -283,6 +344,7 @@
                 <button
                   disabled={busy}
                   aria-pressed={student.identifier === chosen}
+                  class={{ first: index === 0 && wanted.trim() !== "" }}
                   onclick={() => set({ identifier: student.identifier, unknown: false })}
                 >
                   <span>{student.name || "–"}</span>
@@ -399,6 +461,14 @@
     min-height: 0;
     padding: 1rem 1.5rem;
   }
+  .chosen {
+    display: flex;
+    gap: 0.75rem;
+    align-items: baseline;
+  }
+  .chosen strong {
+    font-size: 1.15rem;
+  }
   .next {
     margin-left: auto;
   }
@@ -426,6 +496,10 @@
     justify-content: space-between;
     width: 100%;
     text-align: left;
+  }
+  /* The key Enter chooses it. */
+  .names button.first {
+    border-color: var(--accent);
   }
   .names button[aria-pressed="true"] {
     border-color: var(--accent);

@@ -90,7 +90,9 @@ impl<'a> Files<'a> {
         })
     }
 
-    /// Gives a different name to each sheet. Those of the other sheets are
+    /// Gives a different name to each sheet. If several sheets want the same
+    /// one, each keeps the number that it already has: somebody may know it.
+    /// The others get numbers in their own order. The names of the other sheets are
     /// already used. With `keep`, so are the names of all the files that are
     /// there, except for their own sheet: nothing else says whose they are.
     pub fn choose(&self, wanted: Vec<((i64, i64), String)>, keep: bool) -> Vec<String> {
@@ -99,16 +101,39 @@ impl<'a> Files<'a> {
         let others = self.registered.iter();
         let others = others.filter(|(sheet, _)| !sheets.contains(sheet));
         let mut used: HashSet<_> = others.map(|(_, (name, _))| name.to_lowercase()).collect();
-        let free = |(sheet, name): ((i64, i64), String)| {
-            let stem = name.strip_suffix(".pdf").unwrap_or(&name);
+        let mut counts: HashMap<_, usize> = HashMap::new();
+        for (_, name) in &wanted {
+            *counts.entry(name.to_lowercase()).or_default() += 1;
+        }
+        let mut names: Vec<_> = wanted
+            .iter()
+            .map(|(sheet, name)| {
+                let (former, _) = self.registered.get(sheet)?;
+                let is_shared = counts[&name.to_lowercase()] > 1
+                    || self.registered.iter().any(|(other, (file, _))| {
+                        !sheets.contains(other) && is_numbered(file, name)
+                    });
+                let is_kept =
+                    is_shared && is_numbered(former, name) && used.insert(former.to_lowercase());
+                is_kept.then(|| former.clone())
+            })
+            .collect();
+        let mut free = |sheet: (i64, i64), name: &str| {
+            let stem = name.strip_suffix(".pdf").unwrap_or(name);
             let numbered = (1..).map(|i| format!("{stem}_{i:04}.pdf"));
-            let mut names = std::iter::once(name.clone()).chain(numbered);
+            let mut names = std::iter::once(name.to_owned()).chain(numbered);
             names.find(|name| {
                 let kept = keep && !self.has(sheet, name) && self.directory.join(name).exists();
                 !kept && used.insert(name.to_lowercase())
             })
         };
-        wanted.into_iter().filter_map(free).collect()
+        let mut others: Vec<_> = (0..wanted.len()).filter(|i| names[*i].is_none()).collect();
+        others.sort_by_key(|i| wanted[*i].0);
+        for index in others {
+            let (sheet, name) = &wanted[index];
+            names[index] = free(*sheet, name);
+        }
+        names.into_iter().flatten().collect()
     }
 
     /// Whether this is the name of the file of a sheet.
@@ -220,9 +245,36 @@ impl<'a> Files<'a> {
     }
 }
 
+/// Whether `name` is `wanted`, maybe with a number that makes it different.
+fn is_numbered(name: &str, wanted: &str) -> bool {
+    let stem = wanted.strip_suffix(".pdf").unwrap_or(wanted);
+    let rest = name.strip_prefix(stem);
+    let number = rest.and_then(|rest| rest.strip_suffix(".pdf")?.strip_prefix('_'));
+    let is_number = |text: &str| text.len() >= 4 && text.bytes().all(|byte| byte.is_ascii_digit());
+    name == wanted || number.is_some_and(is_number)
+}
+
 fn now() -> i64 {
     let time = SystemTime::now().duration_since(UNIX_EPOCH);
     time.map_or(0, |time| time.as_secs() as i64)
+}
+
+/// Number of annotated sheets that are in the folders of the project.
+pub fn existing(project: &Project) -> Result<usize> {
+    let mut names = HashSet::new();
+    for subject in project.captured_subjects()? {
+        if subject.module(Module::Report)?.is_none() {
+            continue;
+        }
+        let directory = directory(&subject);
+        let db = subject.current(Module::Report)?;
+        let mut statement = db.prepare("SELECT file FROM report_student WHERE type=?")?;
+        let files = statement.query_map([ANNOTATED], |row| row.get::<_, String>(0))?;
+        for file in files {
+            names.insert(directory.join(file?));
+        }
+    }
+    Ok(names.iter().filter(|path| path.is_file()).count())
 }
 
 /// Where the annotated sheets are.

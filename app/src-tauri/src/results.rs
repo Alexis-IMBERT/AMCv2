@@ -43,6 +43,12 @@ pub fn export(project: PathBuf, format: &str, absent: bool, language: &str) -> R
     export(&project, &settings, None).map_err(text)
 }
 
+/// Number of annotated sheets that are there, and may be replaced.
+#[tauri::command(async)]
+pub fn annotated_count(project: PathBuf) -> Result<usize> {
+    amc_report::existing_sheets(&open(&project)?).map_err(text)
+}
+
 /// Writes the sheets with their scores, with the options of the project.
 #[tauri::command(async)]
 pub fn annotate(project: PathBuf, language: &str) -> Result<Annotated> {

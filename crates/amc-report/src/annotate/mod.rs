@@ -125,6 +125,11 @@ struct Work<'a> {
     pages: Vec<Page>,
 }
 
+/// Number of annotated sheets that are already there, and may be replaced.
+pub fn existing_sheets(project: &Project) -> Result<usize> {
+    files::existing(project)
+}
+
 /// Writes the annotated sheets, for all the scanned sheets by default. Those of
 /// a subject that was kept are in its own folder.
 pub fn annotate(

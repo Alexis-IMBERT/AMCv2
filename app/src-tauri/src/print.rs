@@ -4,16 +4,22 @@ use std::{ops::ControlFlow, path::PathBuf};
 
 use amc_report::{
     AnswerSheet, Destination, Error, Printed, PrintedSheet, Printer, Printing, preferred_printer,
-    printers,
+    printed_pages, printers,
 };
 use serde::{Deserialize, Serialize};
-use tauri::{State, ipc::Channel};
+use tauri::{
+    State,
+    ipc::{Channel, Response},
+};
 
 use crate::{
-    commands::{Failure, Result, open, text},
+    commands::{Failure, Result, jpeg, open, text},
     results::settings,
     stopping::Stopping,
 };
+
+/// Pixels per inch.
+const PREVIEW_DENSITY: f64 = 110.0;
 
 #[derive(Clone, Copy, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -70,6 +76,50 @@ pub fn print_choices(project: PathBuf) -> Result<PrintChoices> {
     })
 }
 
+impl From<Order> for AnswerSheet {
+    fn from(order: Order) -> Self {
+        match order {
+            Order::Standard => Self::Standard,
+            Order::First => Self::First,
+            Order::Separate => Self::Separate,
+        }
+    }
+}
+
+/// Sheets from `first` to `last`, for a folder that is not known yet.
+fn preview(project: &amc_project::Project, first: i64, last: i64, order: Order) -> Printing {
+    let folder = Destination::Folder {
+        path: PathBuf::new(),
+        replace: false,
+    };
+    Printing {
+        sheets: Some((first..=last).collect()),
+        answer_sheet: order.into(),
+        ..Printing::from_project(project, folder, amc_report::Language::English)
+    }
+}
+
+/// Sheet and page of the subject of each page that would be printed, in order.
+#[tauri::command(async)]
+pub fn print_pages(
+    project: PathBuf,
+    first: i64,
+    last: i64,
+    answer_sheet: Order,
+) -> Result<Vec<(i64, usize)>> {
+    let project = open(&project)?;
+    printed_pages(&project, &preview(&project, first, last, answer_sheet)).map_err(text)
+}
+
+/// Page of the subject, as a JPEG file.
+#[tauri::command(async)]
+pub fn print_page(project: PathBuf, page: usize) -> Result<Response> {
+    let project = open(&project)?;
+    let subject = preview(&project, 0, 0, Order::Standard).subject;
+    let image = amc_omr::draw_pdf_page(&subject, page, PREVIEW_DENSITY)?;
+    jpeg(&image).map(Response::new)
+}
+
 /// Prints the sheets from `first` to `last`. `progress` receives each of them.
 #[expect(clippy::too_many_arguments, reason = "these are choices of the user")]
 #[tauri::command(async)]
@@ -102,11 +152,7 @@ pub fn print_sheets(
     };
     let printing = Printing {
         sheets: Some((first..=last).collect()),
-        answer_sheet: match answer_sheet {
-            Order::Standard => AnswerSheet::Standard,
-            Order::First => AnswerSheet::First,
-            Order::Separate => AnswerSheet::Separate,
-        },
+        answer_sheet: answer_sheet.into(),
         ..Printing::from_project(&project, destination, language)
     };
     let printed = amc_report::print(&project, &printing, |sheet| {

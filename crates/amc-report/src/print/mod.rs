@@ -216,6 +216,18 @@ impl Sheet {
     }
 }
 
+/// Pages of the subject in the order in which [`print`] would print them, with
+/// the number of their sheet.
+pub fn printed_pages(project: &Project, printing: &Printing) -> Result<Vec<(i64, usize)>> {
+    let mut pages = Vec::new();
+    for sheet in sheets(project, printing)? {
+        let parts = sheet.parts(printing.answer_sheet);
+        let ranges = parts.into_iter().flat_map(|(_, ranges)| ranges);
+        pages.extend(ranges.flatten().map(|page| (sheet.student, page)));
+    }
+    Ok(pages)
+}
+
 /// Prints the sheets. `progress` is called after each of them, and can stop before
 /// the next one.
 ///

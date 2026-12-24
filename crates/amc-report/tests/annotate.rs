@@ -8,7 +8,7 @@ use std::{
 use amc_project::{Module, Project};
 use amc_report::{
     Annotated, Annotation, Error, Existing, Language, MailKind, Mailing, NotSentReason, Position,
-    ProblemKind, Settings, State, annotate,
+    ProblemKind, Settings, State, annotate, existing_sheets,
 };
 use hayro::{
     PixmapSettings, RenderCache, RenderSettings, hayro_interpret::InterpreterSettings,
@@ -431,15 +431,26 @@ fn annotates_again_when_the_topics_change() {
 #[test]
 fn gives_different_names() {
     let mut exam = Exam::new();
+    assert_eq!(existing_sheets(&exam.project).unwrap(), 0);
     exam.annotate();
+    assert_eq!(existing_sheets(&exam.project).unwrap(), 2);
     exam.annotation.file_name = "Exam".into();
     let result = exam.annotate();
-    let expected = ["1 1 0 Exam_0001.pdf", "1 2 0 Exam.pdf"];
+    let expected = ["1 1 0 Exam.pdf", "1 2 0 Exam_0001.pdf"];
     assert_eq!(exam.registered(), expected);
     let former = ["0001-Elan_Zoe.pdf", "0002.pdf"].map(|name| exam.file(name));
     assert_eq!(result.former_files, former);
     // The second time, the names are the same.
     assert_eq!(exam.annotate().former_files, [""; 0].map(PathBuf::from));
+    assert_eq!(exam.registered(), expected);
+
+    // The names that AMC gave stay those of the same sheets.
+    let report = Connection::open(exam.project.database_path(Module::Report)).unwrap();
+    let change = "UPDATE report_student SET file=CASE student WHEN 1 THEN 'Exam_0002.pdf' \
+                  ELSE 'Exam_0001.pdf' END";
+    report.execute(change, []).unwrap();
+    exam.annotate();
+    let expected = ["1 1 0 Exam_0002.pdf", "1 2 0 Exam_0001.pdf"];
     assert_eq!(exam.registered(), expected);
 }
 

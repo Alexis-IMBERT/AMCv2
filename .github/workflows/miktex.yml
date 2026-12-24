@@ -41,9 +41,16 @@ jobs:
         run: |
           folder="$RUNNER_TEMP/Contrôles de mathématiques du premier semestre de l'année 2026-2027"
           mkdir "$folder"
+          # An old source, whose language has a name that babel does not accept anymore.
+          printf '%s\n' '\documentclass[a4paper]{article}' '\usepackage[francais]{babel}' \
+            '\usepackage[box]{automultiplechoice}' '\begin{document}\onecopy{2}{' \
+            '\begin{question}{q}Un ?\begin{choices}\correctchoice{a}\wrongchoice{b}\end{choices}\end{question}' \
+            '}\end{document}' > old.tex
           make() {
             project="$folder/${1//\// }"
-            target/debug/amcv2 create "$project" --model "$1" --no-preferences &&
+            origin=(--model "$1")
+            if [ -f "$1" ]; then origin=(--file "$1"); fi
+            target/debug/amcv2 create "$project" "${origin[@]}" --no-preferences &&
               target/debug/amcv2 prepare "$project" > first.json &&
               target/debug/amcv2 update-strategy "$project" &&
               target/debug/amcv2 prepare "$project" --keep-previous > second.json &&
@@ -63,6 +70,7 @@ jobs:
           fr/ensemble 65 15
           fr/Pre-remplies 48 4
           en/scoring 800 40
+          old.tex 4 2
           EXAMPLES
           if [ -n "$failed" ]; then
             echo "::error::failed:$failed"

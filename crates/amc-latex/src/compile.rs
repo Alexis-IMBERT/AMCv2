@@ -212,17 +212,33 @@ pub(crate) struct Compiler<'a> {
     pub log: &'a mut dyn FnMut(&str),
 }
 
-/// Copy of the LaTeX package, for computers without AMC, and the place of the
-/// font of AMC-TXT.
+/// Languages whose names babel does not accept alone anymore, and those to use.
+/// Its recent versions look for such a file first: old sources would fail.
+const LANGUAGES: [(&str, &str); 3] = [
+    ("francais", "french"),
+    ("frenchb", "french"),
+    ("canadien", "acadian"),
+];
+
+/// Copy of the LaTeX package, for computers without AMC, the place of the font
+/// of AMC-TXT, and the former names of languages.
 pub(crate) struct Package(TempDir);
 
 impl Package {
     pub fn new() -> Result<Self> {
         let folder = tempfile::tempdir().map_err(Error::write(&std::env::temp_dir()))?;
-        for (name, content) in [
+        let languages = LANGUAGES.map(|(former, name)| {
+            // As if the source had this name.
+            let content =
+                format!("\\def\\CurrentOption{{{name}}}%\n\\input{{babel-{name}.tex}}%\n");
+            (format!("babel-{former}.tex"), content)
+        });
+        let files = [
             ("automultiplechoice.sty", PACKAGE),
             ("LinuxLibertineO.fontspec", FONT),
-        ] {
+        ];
+        let files = files.map(|(name, content)| (name.to_owned(), content.to_owned()));
+        for (name, content) in files.into_iter().chain(languages) {
             let path = folder.path().join(name);
             fs::write(&path, content).map_err(Error::write(&path))?;
         }

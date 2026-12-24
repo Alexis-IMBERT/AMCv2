@@ -2,8 +2,11 @@
   import { onMount, untrack } from "svelte";
   import { settled } from "./changes";
   import * as core from "./core";
+  import ErrorText from "./ErrorText.svelte";
   import { number, t } from "./i18n.svelte";
   import { sheetName } from "./pages";
+  import Rounding from "./Rounding.svelte";
+  import StepSettings from "./StepSettings.svelte";
   import { exclusive, isBusy } from "./work.svelte";
 
   let { project }: { project: string } = $props();
@@ -14,18 +17,23 @@
   const marks = $derived(result?.marks ?? []);
   const average = $derived(marks.reduce((sum, mark) => sum + mark.mark, 0) / marks.length);
 
+  /** Only the last one is shown. */
+  let last = 0;
+
   async function run(what: typeof busy, action: (project: string) => Promise<core.Marks>) {
+    const number = ++last;
     busy = what;
     error = "";
     try {
       await settled();
       const work = () => action(project);
       // Reading the marks changes nothing.
-      result = await (action === core.marks ? work() : exclusive(project, work));
+      const marks = await (action === core.marks ? work() : exclusive(project, work));
+      if (number === last) result = marks;
     } catch (reason) {
-      error = String(reason);
+      if (number === last) error = String(reason);
     } finally {
-      busy = null;
+      if (number === last) busy = null;
     }
   }
   onMount(() => run("marks", core.marks));
@@ -58,12 +66,22 @@
       <span>{t("average", { count: marks.length, average: number(average) })}</span>
     {/if}
   </div>
+  <div class="actions">
+    <!-- The marks follow this choice at once. -->
+    <Rounding
+      {project}
+      changed={() => {
+        if (marks.length > 0) void run("marks", core.computeMarks);
+      }}
+    />
+    <StepSettings {project} groups={["marks"]} />
+  </div>
   <p class="muted" id="strategy-hint">{t("read-strategy-hint")}</p>
   {#if result?.check_error}
     <p class="notice">{t("marks-unchecked", { error: result.check_error })}</p>
   {/if}
   {#if result?.outdated}<p class="notice">{t("marks-stale")}</p>{/if}
-  {#if error}<p class="error" role="alert">{error}</p>{/if}
+  {#if error}<ErrorText text={error} />{/if}
   {#if result?.names_error}
     <p class="notice">{t("names-error", { error: result.names_error })}</p>
   {/if}
@@ -102,7 +120,8 @@
   }
   .actions {
     display: flex;
-    gap: 1rem;
+    flex-wrap: wrap;
+    gap: 0.6rem 1rem;
     align-items: center;
   }
   table {

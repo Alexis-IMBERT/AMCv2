@@ -194,6 +194,8 @@ Une photocopie se note `12/1:3`. Une page jamais scannée peut aussi être rempl
 
 Comparaison avec le code d'AMC, sur les projets de sa suite de tests, après des corrections et des annulations au hasard (150 suites d'opérations, essai fait hors du dépôt) : mêmes bases, mêmes pages manquantes, même sensibilité et mêmes cases cochées. Un seul écart, voulu : annuler une page qui n'a pas été corrigée ne change rien, alors qu'AMC déclare sa copie annotée périmée.
 
+Un autre écart voulu : une page scannée dont toutes les cases sont remises dans l'état lu n'est plus marquée comme corrigée à la main.
+
 ## 6. Préparation des sujets
 
 `amc-latex` compile les documents d'un projet avec l'installation de LaTeX de l'ordinateur, puis remplit les bases :
@@ -272,6 +274,8 @@ La consigne du numéro d'étudiant, que la source peut omettre, est écrite dans
 Ces sources utilisent la police « Linux Libertine O », cherchée par son nom : XeTeX ne la trouve que si le système la connaît, ce qui est rare sur macOS et Windows, et AMC s'arrête alors sur une erreur. AMCv2 donne à `fontspec` un fichier `LinuxLibertineO.fontspec` : si le système n'a pas la police, elle est prise dans l'extension LaTeX `libertine` ; si elle n'y est pas non plus, Latin Modern la remplace, avec un avertissement dans le journal ; une lettre qu'elle n'a pas (grecque, cyrillique) arrête alors la fabrication, au lieu de manquer dans le sujet. Le LaTeX obtenu ne change pas.
 
 Avec n'importe quelle source, les lettres absentes de la police du sujet manquent dans le PDF, et LaTeX ne le dit que dans son journal. `prepare` lit ce journal et donne ces lettres dans `missing_letters`. Elles sont gardées avec le sujet (`build:missingletters` dans `layout_variables`, qu'AMC ignore et efface quand il refait le sujet), et l'application avertit de ne pas l'imprimer. La police vide de TikZ (`nullfont`) n'est pas comptée.
+
+Les versions récentes de babel (26, dans TeX Live 2026) n'acceptent plus les anciens noms de langue `francais`, `frenchb` et `canadien` : une source qui les utilise ne se compile plus, même sans AMC. AMCv2 fournit à babel des fichiers `babel-francais.tex`, `babel-frenchb.tex` et `babel-canadien.tex` qui chargent la langue sous son nom actuel. La source n'est pas modifiée. Comparé avec babel 24.1 (aucun changement) et 26.17 (sept façons d'écrire l'option, aucune erreur).
 
 ### Sécurité
 
@@ -430,7 +434,7 @@ Différences voulues avec AMC :
 - l'en-tête a toujours la taille demandée ; celle d'AMC dépend par erreur de l'échelle du scan ;
 - un champ inconnu de la liste des étudiants (`%(ID)`, `(ID)`) est retiré du texte ou du nom du fichier ; AMC l'écrit tel quel ;
 - les seuils des cases cochées sont ceux du calcul des notes, même si le réglage du projet a changé depuis ;
-- si les associations de deux copies sont échangées, leurs noms de fichiers le sont aussi ; AMC ajoute `_0001`. Une copie n'est jamais enregistrée avec le fichier d'une autre, même si l'écriture est interrompue. Les noms qui ne diffèrent que par la casse, ou interdits sous Windows, sont évités ;
+- si les associations de deux copies sont échangées, leurs noms de fichiers le sont aussi ; AMC ajoute `_0001`. Quand plusieurs copies veulent le même nom, celles qui ont déjà un numéro le gardent et les autres sont numérotées dans l'ordre des copies. Une copie n'est jamais enregistrée avec le fichier d'une autre, même si l'écriture est interrompue. Les noms qui ne diffèrent que par la casse, ou interdits sous Windows, sont évités ;
 - `--existing keep` ne garde que les fichiers enregistrés pour la même copie. Si un autre fichier porte déjà ce nom, il n'est pas touché et la copie reçoit un nom en `_0001` ; AMC garde tout fichier qui porte le bon nom ;
 - les anciens fichiers qui ne servent plus sont signalés, pas supprimés ;
 - un scan illisible, une page absente, une formule non reconnue ou un fichier impossible à écrire est signalé et n'arrête pas les autres copies ;
@@ -472,7 +476,7 @@ amcv2 mail PROJET --send --from "Zoé <zoe@example.org>" --smtp smtp.example.org
 
 Sans `--send`, rien n'est envoyé. L'objet, le texte, les fichiers joints et la colonne des adresses sont ceux du projet, sinon ceux d'AMC par défaut. L'envoi passe par un serveur SMTP (STARTTLS par défaut, TLS ou sans chiffrement) ou par le programme `sendmail`. Le mot de passe est lu dans la variable `AMCV2_SMTP_PASSWORD` ou dans un fichier. L'état de chaque envoi est écrit dans la base du projet, où AMC le lit aussi.
 
-Dans l'application, l'onglet « Courriel » montre d'abord les courriels ; seuls ceux qui ont été montrés sont envoyés, après une confirmation, et l'envoi peut être arrêté. Un essai part vers l'expéditeur seulement et ne change pas le projet. Le compte et le message restent dans l'application, pas dans `options.xml` : changer ce fichier rendrait les copies annotées périmées. Le mot de passe n'est jamais enregistré ; celui d'AMC ne sert que pour le serveur des préférences d'AMC.
+Dans l'application, l'onglet « Courriel » a trois étapes : configuration, vérification, envoi (délai entre deux courriels, mot de passe, essai). Il montre d'abord les courriels ; seuls ceux qui ont été montrés sont envoyés, après une confirmation, et l'envoi peut être arrêté. Un essai part vers l'expéditeur seulement et ne change pas le projet. Le compte et le message restent dans l'application, pas dans `options.xml` : changer ce fichier rendrait les copies annotées périmées. Le mot de passe n'est jamais enregistré ; celui d'AMC ne sert que pour le serveur des préférences d'AMC.
 
 Comparaison avec `AMC-mailing` sur 200 projets tirés au hasard et un serveur local (386 courriels reçus, 75 refusés) : mêmes destinataires, en-têtes, textes, fichiers joints et états dans la base.
 
@@ -538,13 +542,17 @@ Les notes affichées sont comparées à celles qu'un nouveau calcul donnerait, s
 
 La liste des étudiants, la colonne qui les identifie et le code des copies sont enregistrés dans `options.xml`, comme le fait AMC, sans toucher aux autres options. Si AMC a le projet ouvert au même moment, il peut ensuite réécrire ses propres valeurs. L'application refuse de changer de colonne tant que des copies sont associées à la main. Les exports et l'annotation suivent les options du projet.
 
-L'onglet « Réglages » change ces options : seuils, notes, examen, lecture des scans, copies annotées et exports. Il montre les valeurs utilisées, préférences d'AMC comprises, et n'enregistre dans `options.xml` que celles qui changent. Une valeur que le noyau refuserait n'est pas enregistrée. Si les cases du sujet contiennent des lettres et que le seuil est inférieur à 0,4, l'application conseille 0,5, comme AMC. Les préférences générales d'AMC (`~/.AMC.d`) sont lues, jamais modifiées. AMC n'a que là 26 de ces options (lecture des scans, symboles, police et couleurs, image des scans, séparateur décimal) : quand il ouvre un projet, il les efface d'`options.xml`. L'onglet les marque d'un astérisque.
+La fenêtre « Réglages » change ces options, et chaque étape a un bouton pour les siennes : seuils, notes, examen, lecture des scans, copies annotées et exports. Il montre les valeurs utilisées, préférences d'AMC comprises, et n'enregistre dans `options.xml` que celles qui changent. Une valeur que le noyau refuserait n'est pas enregistrée. Si les cases du sujet contiennent des lettres et que le seuil est inférieur à 0,4, l'application conseille 0,5, comme AMC. Les préférences générales d'AMC (`~/.AMC.d`) sont lues, jamais modifiées. AMC n'a que là 26 de ces options (lecture des scans, symboles, police et couleurs, image des scans, séparateur décimal) : quand il ouvre un projet, il les efface d'`options.xml`. La fenêtre les marque d'un astérisque.
 
 Pour un sujet avec une feuille de réponses séparée, AMC écrit `annote_position=cases`, une valeur qu'il ne reconnaît pas ensuite : les points des questions n'apparaissent pas sur les copies annotées. AMCv2 les met dans la marge, et enregistre `marges`.
 
 L'application demande avant de lancer d'autres programmes que LaTeX, avant d'effacer des scans déjà lus et, au premier import, si des copies ont été photocopiées. Les chemins des documents viennent du projet : seuls des fichiers `.pdf`, `.tex`, `.txt`, `.csv` et `.ods` sont ouverts avec le programme habituel du système, d'après l'extension du vrai fichier, une fois les liens suivis.
 
 Un clic sur une case ne change qu'elle : les autres gardent leur état dans la base, même si l'écran est en retard. Un seul travail long (documents, import, notes, association, annotation, exports) tourne à la fois sur un projet, et il continue si l'on change d'onglet.
+
+Pour chaque page lue, l'application montre comme AMC la proximité des cases avec un seuil et l'écart des repères de coin, et peut mettre les pages les moins sûres en premier.
+
+Un journal de débogage peut être activé dans l'accueil ou dans les réglages. Il note chaque commande de l'application, ses valeurs, son résultat et ses erreurs dans `journal.jsonl`, dans le dossier des journaux de l'utilisateur. Il contient des noms d'étudiants et de fichiers, jamais de mot de passe, et n'est envoyé nulle part. Au-delà de 20 Mo, le fichier précédent est remplacé.
 
 La fenêtre n'a accès ni au réseau ni aux fichiers : elle passe par les commandes de `commands.rs` et par le sélecteur de dossier du système.
 

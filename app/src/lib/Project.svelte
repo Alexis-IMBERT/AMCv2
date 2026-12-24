@@ -2,13 +2,14 @@
   import { onMount } from "svelte";
   import * as core from "./core";
   import { t } from "./i18n.svelte";
+  import { record } from "./journal";
   import MailView from "./Mail.svelte";
   import MarksView from "./Marks.svelte";
   import OverviewView from "./Overview.svelte";
   import PagesView from "./Pages.svelte";
   import { remember } from "./recent";
   import ResultsView from "./Results.svelte";
-  import SettingsView from "./Settings.svelte";
+  import StepSettings from "./StepSettings.svelte";
   import StudentsView from "./Students.svelte";
   import SubjectView from "./Subject.svelte";
 
@@ -18,7 +19,7 @@
     openProject,
   }: { project: string; close: () => void; openProject: (path: string) => void } = $props();
 
-  const tabs = ["overview", "subject", "pages", "marks", "students", "results", "mail", "settings"] as const;
+  const tabs = ["overview", "subject", "pages", "marks", "students", "results", "mail"] as const;
   let tab = $state<(typeof tabs)[number]>("overview");
   let overview = $state<core.Overview | null>(null);
   let error = $state("");
@@ -34,6 +35,7 @@
   }
   function show(next: (typeof tabs)[number]) {
     tab = next;
+    record({ event: "tab", name: next });
     if (next === "overview") void load();
   }
   onMount(load);
@@ -54,7 +56,10 @@
         {/each}
       </nav>
     {/if}
-    <button onclick={close}>{t(overview?.kept ? "back-to-project" : "close-project")}</button>
+    <div class="end">
+      {#if overview && !overview.outdated}<StepSettings {project} />{/if}
+      <button onclick={close}>{t(overview?.kept ? "back-to-project" : "close-project")}</button>
+    </div>
   </header>
   <main>
     {#if error}
@@ -76,10 +81,8 @@
       <StudentsView {project} />
     {:else if tab === "results"}
       <ResultsView {project} />
-    {:else if tab === "mail"}
-      <MailView {project} />
     {:else}
-      <SettingsView {project} />
+      <MailView {project} />
     {/if}
   </main>
 </div>
@@ -103,7 +106,9 @@
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  header > button {
+  .end {
+    display: flex;
+    gap: 0.5rem;
     margin-left: auto;
   }
   nav {

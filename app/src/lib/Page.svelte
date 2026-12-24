@@ -2,8 +2,8 @@
   import { onMount, untrack } from "svelte";
   import { enqueue, settled } from "./changes";
   import * as core from "./core";
-  import { t } from "./i18n.svelte";
-  import { sheetName, type Entry } from "./pages";
+  import { number, t } from "./i18n.svelte";
+  import { enlarged, sheetName, type Entry } from "./pages";
   import { isBusy } from "./work.svelte";
 
   let {
@@ -74,6 +74,18 @@
   }
   const label = (box: core.ReadBox) =>
     t("box-label", { question: box.name ?? String(box.question), answer: box.answer });
+  const details = (box: core.ReadBox) =>
+    [
+      label(box),
+      box.darkness !== null && t("box-darkness", { value: number(box.darkness) }),
+      box.by_hand !== null && t("box-by-hand"),
+    ]
+      .filter(Boolean)
+      .join("\n");
+  /** The outline is around the box, to show what is in it. */
+  const outline = (box: core.ReadBox) => enlarged(box.corners, 1.35);
+  /** Half of the side of a box. */
+  const radius = ([a, b]: core.ReadBox["corners"]) => Math.hypot(b[0] - a[0], b[1] - a[1]) / 2;
 
   onMount(() => {
     let closed = false;
@@ -127,8 +139,8 @@
         <svg viewBox={`0 0 ${area.width} ${area.height}`}>
           {#each content.boxes as box (`${box.question}.${box.answer}`)}
             <polygon
-              points={box.corners.map((corner) => corner.join(",")).join(" ")}
-              class={{ ticked: box.ticked, "by-hand": box.by_hand !== null }}
+              points={outline(box).map((corner) => corner.join(",")).join(" ")}
+              class={{ ticked: box.ticked }}
               role="checkbox"
               aria-checked={box.ticked}
               aria-disabled={blocked}
@@ -141,8 +153,15 @@
                 toggle(box);
               }}
             >
-              <title>{label(box)}</title>
+              <title>{details(box)}</title>
             </polygon>
+            {#if box.by_hand !== null}
+              <circle
+                cx={outline(box)[1]?.[0]}
+                cy={outline(box)[1]?.[1]}
+                r={radius(box.corners) * 0.4}
+              />
+            {/if}
           {/each}
         </svg>
       {/if}
@@ -183,28 +202,29 @@
     width: 100%;
     height: 100%;
   }
+  /* Nothing is drawn over the box itself. */
   polygon {
     fill: transparent;
     stroke: #1f5fbf;
-    stroke-width: 2;
+    stroke-width: 1.5;
     vector-effect: non-scaling-stroke;
     pointer-events: all;
     cursor: pointer;
+    outline: none;
   }
   polygon.ticked {
-    fill: rgb(214 48 49 / 25%);
     stroke: #d63031;
-    stroke-width: 3;
-  }
-  /* The shape of the line does not depend on colors. */
-  polygon.by-hand {
-    stroke-dasharray: 5 2;
+    stroke-width: 3.5;
   }
   polygon:hover {
-    fill: rgb(31 95 191 / 25%);
+    stroke-width: 5;
   }
   polygon:focus-visible {
-    outline: 3px solid #1f5fbf;
-    outline-offset: 3px;
+    stroke-width: 6;
+  }
+  /* A box that was changed by hand. */
+  circle {
+    fill: #1f5fbf;
+    pointer-events: none;
   }
 </style>
