@@ -544,3 +544,4 @@ feedback-copied = The feedback is copied.
 feedback-opened = The issue is open in your browser. Read it again, then publish it.
 feedback-too-long = The text is too long to be filled in. It is copied: paste it in the issue that is open in your browser.
 feedback-not-copied = The text could not be copied. Select it and copy it by hand.
+marks-no-subject = Make the documents first, in “Subject”: the marks need the questions and the marking scale.

@@ -552,3 +552,4 @@ feedback-copied = Le retour est copié.
 feedback-opened = L'issue est ouverte dans votre navigateur. Relisez-la, puis publiez-la.
 feedback-too-long = Le texte est trop long pour être prérempli. Il est copié : collez-le dans l'issue ouverte dans votre navigateur.
 feedback-not-copied = Le texte n'a pas pu être copié. Sélectionnez-le et copiez-le à la main.
+marks-no-subject = Créez d'abord les documents, dans « Sujet » : les notes ont besoin des questions et du barème.
