@@ -39,20 +39,21 @@ La méthode, les écarts et les cas exclus sont dans la [documentation technique
 | Une copie annotée avant un changement de note peut être envoyée | elle est retenue, sauf demande contraire |
 | Les commandes écrites dans un projet sont lancées sans demander | elles sont refusées sans votre accord |
 
-**Prévu, pas encore disponible :** regénérer un sujet déjà distribué en gardant la correction automatique du premier, ce qu'AMC ne permet pas.
+**Ce qu'AMC ne permet pas :** refaire un sujet déjà distribué en gardant la correction automatique du premier (`prepare --keep-previous`, ou dans l'application). Les copies des deux sujets sont importées, notées et exportées ensemble.
 
 ## Avancement
 
 - **Dans l'application** : créer ou ouvrir un projet, fabriquer le sujet, importer les scans, corriger les cases, noter, associer les étudiants, annoter les copies, exporter les notes, imprimer, envoyer les courriels, changer les réglages.
 - **En ligne de commande seulement** : copies anonymes et scores externes, pages réunies par code.
-- **Pas encore** : installateurs ; sujets en Typst, après la V1.
+- **Installateurs** : macOS, Linux et Windows, non signés, joints à la première version quand elle sera publiée.
+- **Pas encore** : sujets en Typst, après la V1.
 
 Limites connues :
 
 - les formules de barème sont limitées à un sous-ensemble de Perl, les autres arrêtent le calcul avec une erreur visible ([#23](https://github.com/Alexis-IMBERT/AMCv2/issues/23)) ;
 - les extensions d'AMC écrites en Perl ne fonctionnent pas ([#24](https://github.com/Alexis-IMBERT/AMCv2/issues/24)) ;
 - les sujets LaTeX dépendent encore du paquet d'AMC, dont AMCv2 contient une copie ([#25](https://github.com/Alexis-IMBERT/AMCv2/issues/25)) ;
-- MiKTeX n'a pas été essayé, ni une vraie imprimante sous Windows ;
+- aucune vraie imprimante n'a encore été essayée ; sous Windows, l'impression directe l'a été avec l'imprimante PDF du système ;
 - l'application est compilée et testée automatiquement sur les trois systèmes, et a été essayée sous Linux et macOS, pas encore sous Windows.
 
 ## Essayer

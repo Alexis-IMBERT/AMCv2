@@ -1,0 +1,76 @@
+# Makes subjects on Windows with MiKTeX, which installs the packages it misses.
+name: MiKTeX
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/miktex.yml
+      - crates/amc-latex/src/**
+      - crates/amc-latex/tex/**
+
+permissions:
+  contents: read
+
+concurrency:
+  group: miktex-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  prepare:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - run: cargo build -p amc-cli
+      - name: Install MiKTeX
+        run: |
+          choco install miktex --no-progress --yes
+          bin="$(cygpath "$PROGRAMFILES")/MiKTeX/miktex/bin/x64"
+          cygpath -w "$bin" >> "$GITHUB_PATH"
+          "$bin/initexmf" --admin --set-config-value '[MPM]AutoInstall=1'
+          "$bin/miktex" --admin packages update
+          "$bin/miktex" packages update
+          "$bin/pdflatex" --version
+      # The folder has a space, an accent and a long name, as on a real computer.
+      - name: Make subjects from the examples, twice
+        run: |
+          folder="$RUNNER_TEMP/Contrôles de mathématiques du premier semestre de l'année 2026-2027"
+          mkdir "$folder"
+          make() {
+            project="$folder/${1//\// }"
+            target/debug/amcv2 create "$project" --model "$1" --no-preferences &&
+              target/debug/amcv2 prepare "$project" > first.json &&
+              target/debug/amcv2 update-strategy "$project" &&
+              target/debug/amcv2 prepare "$project" --keep-previous > second.json &&
+              target/debug/amcv2 update-strategy "$project/versions/1" &&
+              jq -s -e --argjson boxes "$2" --argjson pages "$3" \
+                'all(.layout.boxes == $boxes and .layout.pages == $pages)' first.json second.json
+          }
+          failed=
+          # Boxes and pages of the same subjects made with TeX Live.
+          while read -r model boxes pages; do
+            echo "::group::$model"
+            make "$model" "$boxes" "$pages" < /dev/null || failed="$failed $model"
+            echo "::endgroup::"
+          done <<'EXAMPLES'
+          fr/simple 80 10
+          fr/simple-txt 35 5
+          fr/ensemble 65 15
+          fr/Pre-remplies 48 4
+          en/scoring 800 40
+          EXAMPLES
+          if [ -n "$failed" ]; then
+            echo "::error::failed:$failed"
+            exit 1
+          fi
+      - name: Show the logs of MiKTeX
+        if: failure()
+        run: |
+          for logs in "$LOCALAPPDATA/MiKTeX/miktex/log" "$PROGRAMDATA/MiKTeX/miktex/log"; do
+            tail -n 40 "$(cygpath "$logs")"/*.log || true
+          done

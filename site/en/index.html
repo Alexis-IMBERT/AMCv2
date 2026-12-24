@@ -199,12 +199,15 @@
             </p>
           </div>
           <div>
-            <h3>Planned: making a subject again after handing it out</h3>
+            <h3>Making a subject again after handing it out</h3>
             <p class="amc">
               In AMC, a new subject replaces the previous one: the sheets already handed out can no longer be
               marked automatically.
             </p>
-            <p>AMCv2 will have to keep both. <strong>This feature does not exist yet.</strong></p>
+            <p>
+              AMCv2 keeps both: the sheets of each subject are marked with their own, and all the marks go
+              to one file.
+            </p>
           </div>
         </div>
       </section>
@@ -215,20 +218,20 @@
           <div>
             <h3>In the application</h3>
             <ul>
-              <li>open a project and upgrade it</li>
+              <li>create a project, or open one and upgrade it</li>
               <li>make the subject and its solution</li>
               <li>import scans, correct the boxes</li>
               <li>compute the marks</li>
               <li>associate the students</li>
               <li>annotate the sheets, export to ODS, CSV and PDF</li>
+              <li>send the sheets by email, print the subjects</li>
+              <li>change the settings of the project</li>
             </ul>
           </div>
           <div>
             <h3>On the command line</h3>
             <ul>
-              <li>all of the above</li>
-              <li>send the sheets by email</li>
-              <li>print the subjects</li>
+              <li>all of the above, except changing the settings</li>
               <li>write anonymous sheets, read external scores</li>
               <li>gather the pages that have the same code</li>
             </ul>
@@ -236,8 +239,10 @@
           <div>
             <h3>Not yet</h3>
             <ul>
-              <li>installers for Linux, macOS and Windows</li>
-              <li>new projects, settings, email and printing in the application</li>
+              <li>
+                a version to download: the installers for macOS, Linux and Windows are ready, but not
+                published yet
+              </li>
               <li>subjects written in Typst, after V1</li>
             </ul>
           </div>
@@ -256,7 +261,7 @@
             LaTeX subjects still depend on the package of AMC; AMCv2 contains a copy of it
             (<a href="https://github.com/Alexis-IMBERT/AMCv2/issues/25">issue 25</a>).
           </li>
-          <li>On Windows, direct printing is not supported. MiKTeX has not been tried.</li>
+          <li>On Windows, direct printing was only tried with the PDF printer of the system.</li>
           <li>
             The application is built and tested automatically on the three systems. It has been tried
             on Linux and macOS, not yet on Windows.

@@ -113,7 +113,7 @@ Critère d'acceptation, sur tous les scans des tests d'origine : mêmes pages id
 | Scans | Pages lues | Écarts |
 |---|---|---|
 | Suite de tests d'AMC (sujets avec marques) | 212, soit 11 891 cases | aucun, au pixel près |
-| Les mêmes, déformés au hasard (rotation, bruit, taches, coins effacés, JPEG…) | 1 759 sur 1 928, les mêmes qu'AMC, soit 100 322 cases | aucun pour la page reconnue ; nombre de pixels noirs différent pour 1,4 % des cases, de 13 pixels au plus |
+| Les mêmes, déformés au hasard (rotation, bruit, taches, coins effacés, JPEG…) | 1 759 sur 1 928, les mêmes qu'AMC, soit 100 322 cases | aucun pour la page reconnue ; nombre de pixels noirs différent pour 1,4 % des cases, de 13 pixels au plus (mesuré avant la conversion en gris de la PR 34) |
 
 Notées par AMC, les saisies faites par `amc-omr` donnent les mêmes notes que celles d'AMC.
 
@@ -243,6 +243,8 @@ La suite se fait dans le projet principal, pour toutes les copies à la fois. `m
 
 `export` réunit les notes dans un seul fichier. Deux questions de même titre partagent une colonne si leur type, leurs réponses et leur barème, y compris les barèmes par défaut et ceux de la copie entière, sont les mêmes. Sinon, la question de l'ancien sujet a sa propre colonne : « titre (sujet 1) ». L'export est refusé si les notes n'ont pas été calculées avec les mêmes réglages : il suffit de relancer `mark`.
 
+Essayé avec un sujet nominatif (exemple `fr/Pre-remplies`, une copie par ligne de `liste.csv`), refait avec une liste dans un autre ordre, deux étudiants de plus et une autre bonne réponse. Les copies 1 à 4 puis 5 à 10 gardent chacune leur étudiant et leur barème : 72 cases lues sur 72 comme elles ont été noircies, 6 copies sur 6 associées au bon étudiant. Le barème de l'ancien sujet est relu avec sa propre liste, gardée dans `versions/1`.
+
 Limites :
 
 - les fichiers de la source placés hors du projet ne sont pas copiés, sauf le fichier principal ;
@@ -267,6 +269,8 @@ Il y a quelques écarts voulus :
 
 La consigne du numéro d'étudiant, que la source peut omettre, est écrite dans la langue du système, en français ou en anglais (`--language`).
 
+Ces sources utilisent la police « Linux Libertine O », cherchée par son nom : XeTeX ne la trouve que si le système la connaît, ce qui est rare sur macOS et Windows, et AMC s'arrête alors sur une erreur. AMCv2 donne à `fontspec` un fichier `LinuxLibertineO.fontspec` : si le système n'a pas la police, elle est prise dans l'extension LaTeX `libertine` ; si elle n'y est pas non plus, Latin Modern la remplace, avec un avertissement dans le journal ; une lettre qu'elle n'a pas (grecque, cyrillique) arrête alors la fabrication, au lieu de manquer dans le sujet. Le LaTeX obtenu ne change pas.
+
 ### Sécurité
 
 Un projet peut venir d'une autre personne. AMC lance sans demander tout ce que le projet indique. `amc-latex` refuse, sauf avec `--allow-commands`, ce qui peut lancer un programme ou écrire n'importe quel fichier :
@@ -281,7 +285,7 @@ Un projet peut venir d'une autre personne. AMC lance sans demander tout ce que l
 Ce n'est pas un bac à sable. Un document compilé par `pdflatex` peut écrire des fichiers avec `\openout`. TeX Live n'accepte que le dossier courant et ses sous-dossiers quand `openout_any` vaut `p`. C'est sa valeur par défaut, et `amc-latex` l'impose sans `--allow-commands`. De même, si `shell_escape` permet tous les programmes sur la machine, il est ramené à la courte liste de TeX Live. Deux limites restent :
 
 - un sous-dossier qui est un lien symbolique mène ailleurs, et TeX le suit ;
-- les autres distributions, comme MiKTeX, n'ont pas été essayées.
+- avec les autres distributions, comme MiKTeX, les limites d'un document non approuvé (fichiers écrits, programmes lancés) n'ont pas été essayées.
 
 Essais faits avec TeX Live 2023 et Ghostscript 10.02 : `lualatex` a créé un fichier hors du projet. `latex`, `pdflatex` et `xelatex` ne l'ont fait qu'à travers un tel lien, ou avec `openout_any=a`. `dvipdfmx`, `xdvipdfmx` et `dvipdf` ne l'ont fait que dans le dossier temporaire, que Ghostscript laisse ouvert. Aucun n'a lancé de programme donné par le document.
 
@@ -558,6 +562,7 @@ Un générateur comme Astro Starlight pourra être ajouté quand il y aura un mo
 
 - **Dependabot** suit GitHub Actions, Cargo et npm.
 - **release-please** prépare une pull request de version à partir des commits, avec une version unique pour tous les composants.
+- **MiKTeX** : `miktex.yml` l'installe sur une machine Windows et y fabrique cinq sujets d'exemple, deux fois chacun, et vérifie qu'ils ont autant de cases et de pages qu'avec TeX Live. Les limites données à un document non approuvé (`openout_any`, `shell_escape`) sont des réglages de TeX Live : avec MiKTeX, ce sont les siens qui s'appliquent, et `\write18` y est restreint par défaut. Le premier essai a échoué, un paquet LaTeX n'ayant pas été installé automatiquement ; les deux suivants ont réussi, et la cause n'est pas connue.
 - **Installateurs** : quand release-please crée une version, `installers.yml` fabrique un `.dmg` pour les deux sortes de Mac, un `.deb`, un `.rpm` et un `.AppImage` pour Linux, et un `.exe` pour Windows. Le `.dmg`, le `.deb` et le `.exe` sont installés et l'application doit rester ouverte 20 secondes avant l'envoi des fichiers, avec leurs empreintes SHA-256, dans la version. Ce workflow peut aussi être lancé à la main, sans rien publier. LaTeX n'est pas dans les paquets : il faut l'installer à part (le `.deb` et le `.rpm` le recommandent). Sur macOS, les programmes sont aussi cherchés dans `/Library/TeX/texbin`, `/opt/homebrew/bin` et `/usr/local/bin`, car une application ouverte par le Finder ne reçoit pas le `PATH` du terminal. La signature pour macOS et Windows reste à décider : sans elle, ces systèmes affichent un avertissement à la première ouverture.
 
 ## 12. Suite : étape 2
