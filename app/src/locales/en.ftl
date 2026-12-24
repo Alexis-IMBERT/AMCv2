@@ -281,3 +281,41 @@ mail-reason-no_address = Students without an address: { $count }
 mail-reason-invalid_address = Wrong addresses: { $count }
 mail-reason-not_annotated = Sheets that are not annotated yet: { $count }. Annotate them in the results.
 mail-reason-outdated = Sheets annotated before a change: { $count }. Annotate them again in the results.
+mail-no-password = Give the password of this server.
+
+print = Print
+print-with = Print with
+print-files = PDF files, one for each sheet
+print-no-printer = No printer was found. You can make a PDF file for each sheet, then print them with another program.
+print-first = From sheet
+print-last = to sheet
+print-sides = Sides
+print-two-sided-long-edge = Two-sided, long edge
+print-two-sided-short-edge = Two-sided, short edge
+print-one-sided = One-sided
+print-answers = Answer sheet
+print-answers-standard = in the order of the subject
+print-answers-first = first
+print-answers-separate = printed separately
+print-sheets = { $count ->
+    [one] Print { $count } sheet…
+   *[other] Print { $count } sheets…
+}
+print-choose-folder = { $count ->
+    [one] Choose the folder of { $count } file…
+   *[other] Choose the folder of the { $count } sheets…
+}
+print-question = Print the sheets { $first } to { $last } with { $printer }?
+print-replace-question = This folder already has files with the same names, that do not come from this printing. They may be the sheets of another exam.
+print-replace = Replace these files
+print-progress = { $done } of { $count }
+print-stop = Stop
+print-done = { $count ->
+    [one] { $count } sheet sent to the printer. Last one: { $last }.
+   *[other] { $count } sheets sent to the printer. Last one: { $last }.
+}
+print-written = { $count ->
+    [one] { $count } sheet written.
+   *[other] { $count } sheets written.
+}
+print-stopped = The printing stopped at the sheet { $sheet }, which may be incomplete: { $error }

@@ -7,7 +7,7 @@ mod registry;
 use std::{
     collections::{BTreeSet, HashMap, HashSet},
     io::Write,
-    ops::RangeInclusive,
+    ops::{ControlFlow, RangeInclusive},
     path::{Path, PathBuf},
     process::Command,
     time::{SystemTime, UNIX_EPOCH},
@@ -211,14 +211,15 @@ impl Sheet {
     }
 }
 
-/// Prints the sheets. `progress` is called after each of them.
+/// Prints the sheets. `progress` is called after each of them, and can stop before
+/// the next one.
 ///
 /// The files are registered in the project, so that they can be sent to the
 /// students.
 pub fn print(
     project: &Project,
     printing: &Printing,
-    mut progress: impl FnMut(&PrintedSheet),
+    mut progress: impl FnMut(&PrintedSheet) -> ControlFlow<()>,
 ) -> Result<Printed> {
     let sheets = sheets(project, printing)?;
     let subject = Subject::read(&printing.subject)?;
@@ -239,8 +240,11 @@ pub fn print(
                     student: sheet.student,
                     files,
                 };
-                progress(&sheet);
+                let next = progress(&sheet);
                 printed.sheets.push(sheet);
+                if next.is_break() {
+                    break;
+                }
             }
             Err(error) => {
                 printed.stopped = Some(Stopped {

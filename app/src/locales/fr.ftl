@@ -289,3 +289,41 @@ mail-reason-no_address = Étudiants sans adresse : { $count }
 mail-reason-invalid_address = Adresses incorrectes : { $count }
 mail-reason-not_annotated = Copies pas encore annotées : { $count }. Annotez-les dans les résultats.
 mail-reason-outdated = Copies annotées avant un changement : { $count }. Annotez-les à nouveau dans les résultats.
+mail-no-password = Indiquez le mot de passe de ce serveur.
+
+print = Imprimer
+print-with = Imprimer avec
+print-files = des fichiers PDF, un par copie
+print-no-printer = Aucune imprimante n'a été trouvée. Vous pouvez créer un fichier PDF par copie, puis les imprimer avec un autre programme.
+print-first = De la copie
+print-last = à la copie
+print-sides = Faces
+print-two-sided-long-edge = Recto verso, bord long
+print-two-sided-short-edge = Recto verso, bord court
+print-one-sided = Recto
+print-answers = Feuille de réponses
+print-answers-standard = dans l'ordre du sujet
+print-answers-first = en premier
+print-answers-separate = imprimée à part
+print-sheets = { $count ->
+    [one] Imprimer { $count } copie…
+   *[other] Imprimer { $count } copies…
+}
+print-choose-folder = { $count ->
+    [one] Choisir le dossier de { $count } fichier…
+   *[other] Choisir le dossier des { $count } copies…
+}
+print-question = Imprimer les copies { $first } à { $last } avec { $printer } ?
+print-replace-question = Ce dossier contient déjà des fichiers de mêmes noms, qui ne viennent pas de cette impression. Ce sont peut-être les copies d'un autre examen.
+print-replace = Remplacer ces fichiers
+print-progress = { $done } sur { $count }
+print-stop = Arrêter
+print-done = { $count ->
+    [one] { $count } copie envoyée à l'imprimante. Dernière : { $last }.
+   *[other] { $count } copies envoyées à l'imprimante. Dernière : { $last }.
+}
+print-written = { $count ->
+    [one] { $count } copie écrite.
+   *[other] { $count } copies écrites.
+}
+print-stopped = L'impression s'est arrêtée à la copie { $sheet }, qui peut être incomplète : { $error }

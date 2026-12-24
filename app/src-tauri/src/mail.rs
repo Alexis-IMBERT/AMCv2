@@ -20,7 +20,7 @@ use serde::{Deserialize, Serialize};
 use tauri::{State, ipc::Channel};
 
 use crate::{
-    commands::{Result, open, text},
+    commands::{Failure, Result, open, text},
     results::settings,
 };
 
@@ -120,14 +120,14 @@ fn server(
     account: &Account,
     password: Option<String>,
     amc: Option<(Server, Option<String>)>,
-) -> Result<Server> {
+) -> std::result::Result<Server, Failure> {
     let amc = amc.filter(|(server, _)| is_same(account, &server.summary()));
     if account.sendmail {
         return Ok(amc.map_or(Server::Sendmail(None), |(server, _)| server));
     }
     let password = password.or_else(|| amc?.1);
     if password.is_none() && !account.user.trim().is_empty() {
-        return Err(text(Error::NoPassword));
+        return Err(Failure::new("password", Error::NoPassword));
     }
     Ok(smtp(account, password.unwrap_or_default()))
 }
@@ -231,7 +231,7 @@ pub fn send_mails(
     password: Option<String>,
     progress: Channel<Mail>,
     outbox: State<Outbox>,
-) -> Result<Mails> {
+) -> std::result::Result<Mails, Failure> {
     let prepared = take(&outbox, &project)?;
     outbox.stopping.store(false, Ordering::Relaxed);
     let mut started = false;
@@ -258,7 +258,7 @@ pub fn send_mails(
         .map_err(|error| {
             // An email may have been accepted before the project was changed.
             started |= matches!(error, Error::Sql(_));
-            text(error)
+            text(error).into()
         })
     })();
     // The user can try again with another password.
@@ -291,12 +291,16 @@ pub fn send_test_mail(
     password: Option<String>,
     index: usize,
     outbox: State<Outbox>,
-) -> Result<()> {
+) -> std::result::Result<(), Failure> {
     let prepared = take(&outbox, &project)?;
     let result = (|| {
         let server = server(&prepared.account, password, amc_server(&open(&project)?)?)?;
-        let mail = prepared.mails.mails.get(index).ok_or("no such email")?;
-        send_test(&prepared.mailing, &server, &prepared.mails, mail).map_err(text)
+        let mail = prepared
+            .mails
+            .mails
+            .get(index)
+            .ok_or_else(|| "no such email".to_owned())?;
+        Ok(send_test(&prepared.mailing, &server, &prepared.mails, mail).map_err(text)?)
     })();
     put_back(&outbox, prepared);
     result

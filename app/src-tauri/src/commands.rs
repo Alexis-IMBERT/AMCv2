@@ -312,10 +312,19 @@ fn stored_marks(project: &Project) -> Result<Marks> {
 }
 
 /// Error that the window may solve by asking something.
-#[derive(Serialize)]
+#[derive(Debug, Serialize)]
 pub struct Failure {
     code: Option<&'static str>,
     message: String,
+}
+
+impl Failure {
+    pub fn new(code: &'static str, error: impl std::fmt::Display) -> Self {
+        Self {
+            code: Some(code),
+            message: error.to_string(),
+        }
+    }
 }
 
 impl From<String> for Failure {

@@ -246,10 +246,94 @@ export class Mailing {
     try {
       await exclusive(this.project, action);
     } catch (reason) {
-      this.error = String(reason);
+      const { code, message } = core.failure(reason);
+      this.error = code === "password" ? t("mail-no-password") : message;
     } finally {
       this.busy = null;
     }
+  }
+}
+
+export const sides = ["two-sided-long-edge", "two-sided-short-edge", "one-sided"] as const;
+
+export class Printing {
+  choices = $state.raw<core.PrintChoices | null>(null);
+  /** Name of the printer, or nothing for a folder. */
+  printer = $state("");
+  sides = $state<string>(sides[0]);
+  first = $state<number | null>(null);
+  last = $state<number | null>(null);
+  answerSheet = $state<core.AnswerSheet>("standard");
+  busy = $state(false);
+  stopping = $state(false);
+  progress = $state(0);
+  error = $state("");
+  /** What the user must confirm, and the folder if the files go there. */
+  asking = $state.raw<{ kind: "print" | "replace"; folder: string } | null>(null);
+  printed = $state.raw<core.Printed | null>(null);
+  count = $derived(Math.max(0, (this.last ?? 0) - (this.first ?? 0) + 1));
+  valid = $derived.by(() => {
+    const { choices, first, last } = this;
+    const whole = Number.isInteger(first) && Number.isInteger(last);
+    if (!choices || !whole || first === null || last === null) return false;
+    return choices.first_sheet <= first && first <= last && last <= choices.last_sheet;
+  });
+
+  constructor(readonly project: string) {}
+
+  async load() {
+    if (this.busy) return;
+    try {
+      const before = this.choices;
+      const choices = await core.printChoices(this.project);
+      this.choices = choices;
+      // Another subject may have been made since.
+      if (
+        before?.first_sheet !== choices.first_sheet ||
+        before.last_sheet !== choices.last_sheet
+      ) {
+        this.first = choices.first_sheet;
+        this.last = choices.last_sheet;
+        this.printed = null;
+        this.asking = null;
+      }
+      if (before) return;
+      const printers = choices.printers ?? [];
+      const preferred = printers.find(({ name }) => name === choices.preferred);
+      this.printer = (preferred ?? printers.find((printer) => printer.default))?.name ?? "";
+      if (preferred && sides.some((other) => other === choices.preferred_sides)) {
+        this.sides = choices.preferred_sides ?? this.sides;
+      }
+      this.answerSheet = choices.answer_sheet;
+    } catch (reason) {
+      this.error = String(reason);
+    }
+  }
+  async start(folder: string, replace: boolean) {
+    const { first, last, answerSheet, printer: name, sides } = this;
+    if (this.busy || !this.valid || first === null || last === null) return;
+    this.busy = true;
+    this.stopping = false;
+    this.asking = this.printed = null;
+    this.error = "";
+    this.progress = 0;
+    const target = folder ? { folder: { path: folder, replace } } : { printer: { name, sides } };
+    const choices = { target, first, last, answerSheet };
+    const progress = () => (this.progress += 1);
+    try {
+      const print = () => core.printSheets(this.project, language(), choices, progress);
+      this.printed = await exclusive(this.project, print);
+    } catch (reason) {
+      const { code, message } = core.failure(reason);
+      if (code === "other_file") this.asking = { kind: "replace", folder };
+      this.error = code === "other_file" ? "" : message;
+    } finally {
+      this.busy = false;
+    }
+  }
+  stop() {
+    this.stopping = true;
+    return core.stopPrinting();
   }
 }
 
@@ -266,4 +350,5 @@ function kept<T>(create: (project: string) => T): (project: string) => T {
 export const preparation = kept((project) => new Preparation(project));
 export const files = kept((project) => new Files(project));
 export const mailing = kept((project) => new Mailing(project));
+export const printing = kept((project) => new Printing(project));
 export const scanImport = kept((project) => new ScanImport(project));

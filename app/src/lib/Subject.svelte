@@ -2,6 +2,7 @@
   import { onMount, untrack } from "svelte";
   import * as core from "./core";
   import { t } from "./i18n.svelte";
+  import PrintView from "./Print.svelte";
   import { isBusy, preparation } from "./work.svelte";
 
   let {
@@ -96,6 +97,9 @@
         </li>
       {/each}
     </ul>
+  {/if}
+  {#if work.subject?.documents.some(({ kind, exists }) => kind === "subject" && exists)}
+    {#key work.finished}<PrintView {project} />{/key}
   {/if}
   {#if work.log.length > 0}
     <details>
