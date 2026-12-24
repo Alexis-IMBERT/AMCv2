@@ -243,6 +243,8 @@ La suite se fait dans le projet principal, pour toutes les copies à la fois. `m
 
 `export` réunit les notes dans un seul fichier. Deux questions de même titre partagent une colonne si leur type, leurs réponses et leur barème, y compris les barèmes par défaut et ceux de la copie entière, sont les mêmes. Sinon, la question de l'ancien sujet a sa propre colonne : « titre (sujet 1) ». L'export est refusé si les notes n'ont pas été calculées avec les mêmes réglages : il suffit de relancer `mark`.
 
+Essayé avec un sujet nominatif (exemple `fr/Pre-remplies`, une copie par ligne de `liste.csv`), refait avec une liste dans un autre ordre, deux étudiants de plus et une autre bonne réponse. Les copies 1 à 4 puis 5 à 10 gardent chacune leur étudiant et leur barème : 72 cases lues sur 72 comme elles ont été noircies, 6 copies sur 6 associées au bon étudiant. Le barème de l'ancien sujet est relu avec sa propre liste, gardée dans `versions/1`.
+
 Limites :
 
 - les fichiers de la source placés hors du projet ne sont pas copiés, sauf le fichier principal ;

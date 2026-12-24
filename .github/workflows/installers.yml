@@ -11,7 +11,8 @@ on:
   pull_request:
     paths:
       - .github/workflows/installers.yml
-      - app/src-tauri/tauri.conf.json
+      - app/src-tauri/tauri*.conf.json
+      - app/src-tauri/linux.desktop
 
 permissions:
   contents: read
@@ -63,6 +64,10 @@ jobs:
           status=0
           timeout 20 xvfb-run -a amcv2-app || status=$?
           test "$status" -eq 124
+          chmod +x target/release/bundle/appimage/*.AppImage
+          status=0
+          APPIMAGE_EXTRACT_AND_RUN=1 timeout 20 xvfb-run -a ./target/release/bundle/appimage/*.AppImage || status=$?
+          test "$status" -eq 124
       - name: Try the installer (macOS)
         if: runner.os == 'macOS'
         run: |
@@ -108,7 +113,8 @@ jobs:
             test "$(find . -name "*.$kind" | wc -l)" -eq 1
           done
           test "$(find . -type f | wc -l)" -eq 5
-          sha256sum -- * | tee SHA256SUMS.txt
+          sha256sum -- * | tee ../SHA256SUMS.txt
+          mv ../SHA256SUMS.txt .
       - uses: actions/upload-artifact@v7
         with:
           name: release

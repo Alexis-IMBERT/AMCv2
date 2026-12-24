@@ -39,13 +39,14 @@ La méthode, les écarts et les cas exclus sont dans la [documentation technique
 | Une copie annotée avant un changement de note peut être envoyée | elle est retenue, sauf demande contraire |
 | Les commandes écrites dans un projet sont lancées sans demander | elles sont refusées sans votre accord |
 
-**Prévu, pas encore disponible :** regénérer un sujet déjà distribué en gardant la correction automatique du premier, ce qu'AMC ne permet pas.
+**Ce qu'AMC ne permet pas :** refaire un sujet déjà distribué en gardant la correction automatique du premier (`prepare --keep-previous`, ou dans l'application). Les copies des deux sujets sont importées, notées et exportées ensemble.
 
 ## Avancement
 
 - **Dans l'application** : créer ou ouvrir un projet, fabriquer le sujet, importer les scans, corriger les cases, noter, associer les étudiants, annoter les copies, exporter les notes, imprimer, envoyer les courriels, changer les réglages.
 - **En ligne de commande seulement** : copies anonymes et scores externes, pages réunies par code.
-- **Pas encore** : installateurs ; sujets en Typst, après la V1.
+- **Installateurs** : macOS, Linux et Windows, non signés, joints à la première version quand elle sera publiée.
+- **Pas encore** : sujets en Typst, après la V1.
 
 Limites connues :
 
