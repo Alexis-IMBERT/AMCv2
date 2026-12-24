@@ -340,19 +340,18 @@ impl From<String> for Failure {
 
 impl From<amc_omr::Error> for Failure {
     fn from(error: amc_omr::Error) -> Self {
+        let message = text(&error);
         let code = match error {
             amc_omr::Error::PhotocopyUnknown => Some("photocopies"),
             _ => None,
         };
-        Self {
-            code,
-            message: error.to_string(),
-        }
+        Self { code, message }
     }
 }
 
 impl From<amc_latex::Error> for Failure {
     fn from(error: amc_latex::Error) -> Self {
+        let message = text(&error);
         let code = match error {
             amc_latex::Error::CommandNotAllowed(_) => Some("commands"),
             amc_latex::Error::AlreadyCaptured => Some("captured"),
@@ -365,10 +364,7 @@ impl From<amc_latex::Error> for Failure {
             amc_latex::Error::NoSource => Some("source"),
             _ => None,
         };
-        Self {
-            code,
-            message: error.to_string(),
-        }
+        Self { code, message }
     }
 }
 

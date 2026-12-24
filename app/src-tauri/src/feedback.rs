@@ -20,9 +20,19 @@ const LONGEST: usize = 7000;
 static KINDS: Mutex<VecDeque<(String, String)>> = Mutex::new(VecDeque::new());
 const KEPT: usize = 50;
 
+/// Variants whose only value is another error, of this program or of rusqlite.
+const WRAPPERS: [&str; 4] = ["Project", "Association", "Source", "Sql"];
+
 /// Names of the type and of the variants of an error, without their values.
+///
+/// The report is public, and `Debug` could write anything: it is only read for the
+/// errors of this program, which derive it, and for those that they are known to
+/// contain. It then starts with the name of a variant.
 fn kind<E: Debug>(error: &E) -> String {
     let mut kind = type_name::<E>().trim_start_matches('&').to_owned();
+    if !kind.starts_with("amc_") {
+        return kind;
+    }
     let debug = format!("{error:?}");
     let mut rest = debug.as_str();
     loop {
@@ -30,16 +40,15 @@ fn kind<E: Debug>(error: &E) -> String {
             .find(|c: char| !c.is_ascii_alphanumeric())
             .unwrap_or(rest.len());
         let (name, after) = rest.split_at(end);
-        // The values that are texts are between quotes.
-        if !name.starts_with(|c: char| c.is_ascii_uppercase()) {
+        if name.is_empty() {
             return kind;
         }
         kind.push_str("::");
         kind.push_str(name);
-        let Some(inner) = after.strip_prefix('(') else {
-            return kind;
-        };
-        rest = inner;
+        match after.strip_prefix('(') {
+            Some(inner) if WRAPPERS.contains(&name) => rest = inner,
+            _ => return kind,
+        }
     }
 }
 
@@ -99,29 +108,48 @@ fn address(title: &str, body: &str) -> (String, bool) {
 mod tests {
     use super::{LONGEST, address, error_kind, kind, remember};
 
-    #[derive(Debug)]
-    #[allow(dead_code)]
-    enum Outer {
-        Inner(Inner),
-        Text(String),
-    }
-    #[derive(Debug)]
-    #[allow(dead_code)]
-    enum Inner {
-        Named { file: String },
-    }
-
     #[test]
     fn a_kind_has_no_value() {
-        let named = Outer::Inner(Inner::Named {
-            file: "Dupont.pdf".into(),
-        });
-        let name = std::any::type_name::<Outer>();
-        assert_eq!(kind(&named), format!("{name}::Inner::Named"));
-        assert_eq!(kind(&Outer::Text("Dupont".into())), format!("{name}::Text"));
+        use amc_project::Error as Project;
+        let io = |code| std::io::Error::from_raw_os_error(code);
+        let name = || "Dupont".to_owned();
+        let shown = [
+            kind(&Project::NotAProject(name().into())),
+            kind(&amc_latex::Error::Read {
+                path: name().into(),
+                source: io(2),
+            }),
+            kind(&amc_latex::Error::InvalidLength(name())),
+            kind(&amc_report::Error::Association(
+                amc_association::Error::Project(Project::InvalidOption(name())),
+            )),
+        ];
+        assert_eq!(
+            shown,
+            [
+                "amc_project::error::Error::NotAProject",
+                "amc_latex::error::Error::Read",
+                "amc_latex::error::Error::InvalidLength",
+                "amc_report::error::Error::Association::Project::InvalidOption",
+            ]
+        );
+    }
+
+    /// The errors of other programs may write a value anywhere.
+    #[test]
+    fn does_not_read_the_errors_of_others() {
+        struct Other;
+        impl std::fmt::Debug for Other {
+            fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+                f.write_str("Dupont(Ada)")
+            }
+        }
+        assert!(kind(&Other).ends_with("::Other"));
         assert_eq!(kind(&"Dupont is missing"), "str");
-        let missing = std::io::Error::from_raw_os_error(2);
-        assert_eq!(kind(&missing), "std::io::error::Error::Os");
+        assert_eq!(
+            kind(&"Dupont is missing".to_owned()),
+            "alloc::string::String"
+        );
     }
 
     #[test]

@@ -15,6 +15,8 @@ export interface Step {
 
 const KEPT = 40;
 const steps: Step[] = [];
+/** Kinds of errors that the core has not given yet. */
+const pending = new Set<Promise<void>>();
 
 export function note(values: Omit<Step, "time">): Step {
   const step = { time: Date.now(), ...values };
@@ -30,10 +32,14 @@ export async function noteError(step: Step, reason: unknown) {
   };
   step.error = code ?? "error";
   if (code) return;
-  const kind = await invoke<string | null>("error_kind", {
-    message: message ?? String(reason),
-  }).catch(() => null);
-  if (kind) step.error = kind;
+  const asked = invoke<string | null>("error_kind", { message: message ?? String(reason) })
+    .then((kind) => {
+      if (kind) step.error = kind;
+    })
+    .catch(() => undefined);
+  pending.add(asked);
+  await asked;
+  pending.delete(asked);
 }
 
 export function described(steps: Step[], now: number): string {
@@ -52,6 +58,7 @@ export function described(steps: Step[], now: number): string {
 }
 
 export async function report(): Promise<string> {
+  await Promise.all(pending);
   const program = await invoke<string>("program");
   return `${program}\n\n${described(steps, Date.now())}`;
 }
