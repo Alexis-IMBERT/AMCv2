@@ -214,6 +214,17 @@ Pendant la compilation, l'extension LaTeX `automultiplechoice` écrit deux fichi
 - Les documents qui ne sont pas demandés sont supprimés : ils ne correspondraient plus au nouveau sujet.
 - Comme l'interface d'AMC, `amcv2 prepare` écrit dans `options.xml` les options que la source choisit : formulaire PDF, moteur LaTeX, place des notes sur les copies corrigées. Le reste du fichier ne change pas. Les autres options demandées par la source sont ignorées, alors qu'AMC les accepte toutes : elles pourraient déplacer les dossiers du projet.
 
+### Créer un projet
+
+`amcv2 create`, ou « Nouveau projet » dans l'application, part d'un des 18 exemples d'AMC en français et en anglais (copiés dans `crates/amc-latex/models`), d'un fichier `.tex` ou `.txt`, ou d'une archive ZIP. Le projet a les mêmes dossiers et le même `options.xml` qu'avec AMC. Il est préparé dans un dossier temporaire, puis renommé : une erreur ne laisse rien.
+
+Différences avec AMC :
+
+- la source est toujours copiée dans le projet ;
+- l'archive doit être en ZIP. Les chemins qui sortent du projet, les fichiers cachés et les liens sont écartés, et le contenu est limité à 1 Gio ;
+- s'il y a plusieurs fichiers LaTeX, la source est le seul qui contient `\documentclass`. S'il y en a plusieurs, la création est refusée. AMC prend le dernier fichier `.tex` trouvé ;
+- les exemples ne sont pas convertis dans un autre encodage : ils restent en UTF-8.
+
 ### Refaire un sujet déjà distribué
 
 Avec AMC, un nouveau sujet remplace les positions et le barème du premier : ses copies ne peuvent plus être corrigées automatiquement. Le code imprimé sur une page (numéro de copie, page, contrôle) ne dit pas non plus de quel sujet elle vient : le contrôle ne dépend que du rang de la page. AMC peut donc lire une copie de l'ancien sujet avec les positions du nouveau, sans avertissement.
@@ -228,14 +239,14 @@ Si AMC refait exactement le même sujet, avec les mêmes numéros de copies, l'a
 
 `amcv2 import` lit le numéro de chaque page et range la page, ou le formulaire, avec son sujet : même commande pour des copies mélangées. Si AMC a refait un sujet entre-temps, deux sujets peuvent avoir le même code ; ces pages ne sont alors pas lues, et le problème est signalé. `amcv2 capture`, sans copie des fichiers, ne lit que le sujet actuel.
 
-La suite se fait dans le projet principal, pour toutes les copies à la fois. `mark`, `associate`, `associations`, `pages`, `boxes`, `tick`, `set-association` et `annotate`, comme l'application, traitent chaque copie avec son sujet, mais avec les réglages (seuils, note maximale, liste des étudiants) du projet principal. Un étudiant n'a qu'une copie, tous sujets confondus, sauf avec `--several-sheets`. Seule la copie du professeur, qui donne les bonnes réponses, est propre à chaque sujet.
+La suite se fait dans le projet principal, pour toutes les copies à la fois. `mark`, `associate`, `associations`, `pages`, `boxes`, `tick`, `set-association`, `annotate` et `mail`, comme l'application, traitent chaque copie avec son sujet, mais avec les réglages (seuils, note maximale, liste des étudiants) du projet principal. Un étudiant n'a qu'une copie, tous sujets confondus, sauf avec `--several-sheets`. Seule la copie du professeur, qui donne les bonnes réponses, est propre à chaque sujet.
 
 `export` réunit les notes dans un seul fichier. Deux questions de même titre partagent une colonne si leur type, leurs réponses et leur barème, y compris les barèmes par défaut et ceux de la copie entière, sont les mêmes. Sinon, la question de l'ancien sujet a sa propre colonne : « titre (sujet 1) ». L'export est refusé si les notes n'ont pas été calculées avec les mêmes réglages : il suffit de relancer `mark`.
 
 Limites :
 
 - les fichiers de la source placés hors du projet ne sont pas copiés, sauf le fichier principal ;
-- `mail`, `print`, `anonymize`, `external`, `gather` et `update-strategy` ne traitent que le sujet du dossier donné : `versions/1` pour le premier ;
+- `print`, `anonymize`, `external`, `gather` et `update-strategy` ne traitent que le sujet du dossier donné : `versions/1` pour le premier ;
 - les copies annotées d'un ancien sujet sont déplacées dans le dossier `cr/corrections` de sa version, et y sont mises à jour.
 
 ### Sources AMC-TXT

@@ -177,7 +177,7 @@ export interface Prepared {
 
 /** Error that a choice of the user may solve. */
 export interface Failure {
-  code: "photocopies" | "commands" | "captured" | "previous" | null;
+  code: "photocopies" | "commands" | "captured" | "previous" | "same" | "there" | "name" | null;
   message: string;
 }
 
@@ -190,6 +190,20 @@ export function failure(reason: unknown): Failure {
 
 const id = ({ student, page, copy }: PageId) => ({ student, page, copy });
 
+export interface Model {
+  id: string;
+  language: string;
+  title: string;
+  description: string;
+}
+
+export const models = () => invoke<Model[]>("models");
+export const projectsFolder = () => invoke<string | null>("projects_folder");
+export const createProject = (
+  folder: string,
+  name: string,
+  origin: { model: string | null; file: string | null },
+) => invoke<string>("create_project", { folder, name, ...origin });
 export const overview = (project: string) => invoke<Overview>("overview", { project });
 export const upgrade = (project: string) => invoke("upgrade", { project });
 export const readPages = (project: string) => invoke<Reading>("read_pages", { project });

@@ -115,12 +115,12 @@ fn replace(new: TempDir, target: &Path) -> Result<()> {
 pub(crate) fn store(project: &Project, settings: &Settings) -> Result<Kept> {
     let versions = project.versions_directory();
     fs::create_dir_all(&versions).map_err(Error::write(&versions))?;
-    let last = project.versions()?.pop();
+    let kept = project.versions()?;
     // The current subject can already be there, if the program was stopped
     // before it was replaced, or if AMC made the same one again.
-    let same = last
-        .as_ref()
-        .filter(|last| is_current(&last.project, settings));
+    let same = kept
+        .iter()
+        .rfind(|version| is_current(&version.project, settings));
     if let Some(same) = same
         && !has_all_data(project, &same.project)?
     {
@@ -135,7 +135,7 @@ pub(crate) fn store(project: &Project, settings: &Settings) -> Result<Kept> {
             is_copy: false,
         });
     }
-    let mut number = last.as_ref().map_or(1, |last| last.number + 1);
+    let mut number = kept.last().map_or(1, |last| last.number + 1);
     while versions.join(number.to_string()).exists() {
         number += 1;
     }

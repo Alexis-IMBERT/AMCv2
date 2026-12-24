@@ -67,6 +67,28 @@ pub enum Error {
         .0.display()
     )]
     SameSubject(PathBuf),
+    #[error("{} already exists, and is not empty", .0.display())]
+    AlreadyThere(PathBuf),
+    #[error("{} is not a name for a project on all systems", .0.display())]
+    InvalidName(PathBuf),
+    #[error("there is no example {0:?}")]
+    UnknownModel(String),
+    #[error("{} is neither a source (.tex or .txt) nor a ZIP archive", .0.display())]
+    NotASource(PathBuf),
+    #[error("cannot read the archive {}: {source}", .path.display())]
+    Archive {
+        path: PathBuf,
+        source: zip::result::ZipError,
+    },
+    #[error("the archive {} is too large", .0.display())]
+    LargeArchive(PathBuf),
+    #[error("several files can be the source: {}", names(.0))]
+    SeveralSources(Vec<PathBuf>),
+}
+
+fn names(files: &[PathBuf]) -> String {
+    let names: Vec<_> = files.iter().map(|file| file.to_string_lossy()).collect();
+    names.join(", ")
 }
 
 fn lines(mistakes: &[Mistake]) -> String {

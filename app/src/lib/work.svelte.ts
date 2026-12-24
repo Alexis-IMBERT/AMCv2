@@ -77,6 +77,7 @@ export class Preparation {
     } catch (reason) {
       const { code, message } = core.failure(reason);
       if (code === "commands" || code === "captured" || code === "previous") this.question = code;
+      else if (code === "same") this.error = t("same-subject", { error: message });
       else this.error = message;
     } finally {
       this.busy = false;

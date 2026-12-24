@@ -1,5 +1,20 @@
 open-project = Open a project
 open-hint = Choose the folder of an existing AMC project. Opening it does not change it.
+new-project = New project
+project-name = Name
+project-folder = Folder
+choose-folder = Choose the folder
+source-from = Source
+from-example = An example
+from-file = One of my files
+example = Example
+choose-source = Choose the file
+source-hint = A LaTeX (.tex) or AMC-TXT (.txt) file, or a ZIP archive if the source needs images or other files. It is copied to the project.
+create-project = Create the project
+cancel = Cancel
+created-in = The project will be in { $path }.
+error-there = This folder already exists and is not empty: choose another name.
+error-name = A project cannot have this name. Avoid / \ : * ? " < > | and a dot at the start or at the end.
 recent-projects = Recent projects
 close-project = Close
 language = Language
@@ -70,6 +85,9 @@ previous-yes = Replace it, no student has it
 keep-subject = Keep it, students have it
 captured-question = Scans were already read for this subject. Keep it with its scans and its marks, or erase them. The databases are saved before they are erased.
 captured-yes = Erase the scans and the marks
+same-subject =
+    AMC made again a subject that was already kept, with the same sheet numbers, and they have different data. Nothing was changed. Open both subjects and compare their pages: if the current one has nothing useful, choose “Erase the scans and the marks”; otherwise, move the folder that was kept elsewhere.
+    { $error }
 kept-subjects = Previous subjects
 kept-subject = Subject { $number }: sheets { $first } to { $last }
 subject-number = Subject { $number }
