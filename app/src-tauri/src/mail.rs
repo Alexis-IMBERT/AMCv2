@@ -3,10 +3,7 @@
 use std::{
     ops::ControlFlow,
     path::{Path, PathBuf},
-    sync::{
-        Mutex, MutexGuard, PoisonError,
-        atomic::{AtomicBool, Ordering},
-    },
+    sync::{Mutex, MutexGuard, PoisonError},
     thread::sleep,
     time::{Duration, Instant},
 };
@@ -22,6 +19,7 @@ use tauri::{State, ipc::Channel};
 use crate::{
     commands::{Failure, Result, open, text},
     results::settings,
+    stopping::Stopping,
 };
 
 /// Who sends the emails, and how. The window keeps it, without the password.
@@ -67,14 +65,11 @@ struct Prepared {
 }
 
 #[derive(Default)]
-pub struct Outbox {
-    prepared: Mutex<Option<Prepared>>,
-    stopping: AtomicBool,
-}
+pub struct Outbox(Mutex<Option<Prepared>>);
 
 impl Outbox {
     fn lock(&self) -> MutexGuard<'_, Option<Prepared>> {
-        self.prepared.lock().unwrap_or_else(PoisonError::into_inner)
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
 }
 
@@ -231,9 +226,11 @@ pub fn send_mails(
     password: Option<String>,
     progress: Channel<Mail>,
     outbox: State<Outbox>,
+    stopping: State<Stopping>,
 ) -> std::result::Result<Mails, Failure> {
     let prepared = take(&outbox, &project)?;
-    outbox.stopping.store(false, Ordering::Relaxed);
+    stopping.start(&project);
+    let is_stopped = || stopping.is_asked(&project);
     let mut started = false;
     let result = (|| {
         let project = open(&project)?;
@@ -252,7 +249,7 @@ pub fn send_mails(
             left -= 1;
             match left {
                 0 => ControlFlow::Continue(()),
-                _ => wait(prepared.mailing.delay, &outbox.stopping),
+                _ => wait(prepared.mailing.delay, is_stopped),
             }
         })
         .map_err(|error| {
@@ -269,11 +266,11 @@ pub fn send_mails(
 }
 
 /// Waits before the next email, unless the user stops.
-fn wait(delay: Duration, stopping: &AtomicBool) -> ControlFlow<()> {
+fn wait(delay: Duration, is_stopped: impl Fn() -> bool) -> ControlFlow<()> {
     const STEP: Duration = Duration::from_millis(100);
     let start = Instant::now();
     loop {
-        if stopping.load(Ordering::Relaxed) {
+        if is_stopped() {
             return ControlFlow::Break(());
         }
         let left = delay.saturating_sub(start.elapsed());
@@ -304,12 +301,6 @@ pub fn send_test_mail(
     })();
     put_back(&outbox, prepared);
     result
-}
-
-/// Stops after the email that is being sent.
-#[tauri::command]
-pub fn stop_mails(outbox: State<Outbox>) {
-    outbox.stopping.store(true, Ordering::Relaxed);
 }
 
 #[cfg(test)]

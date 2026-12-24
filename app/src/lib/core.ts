@@ -188,6 +188,7 @@ export interface Failure {
     | "same"
     | "password"
     | "other_file"
+    | "setting"
     | (typeof creationErrors)[number]
     | null;
   message: string;
@@ -350,7 +351,23 @@ export function sendMails(project: string, password: string | null, sent: (mail:
 }
 export const sendTestMail = (project: string, password: string | null, index: number) =>
   invoke<void>("send_test_mail", { project, password, index });
-export const stopMails = () => invoke<void>("stop_mails");
+/** Stops the printing or the sending of a project, after the current sheet. */
+export const stop = (project: string) => invoke<void>("stop", { project });
+
+/** Options of `options.xml`, under the names of AMC. */
+export interface ProjectSettings {
+  values: Record<string, string>;
+  /** The boxes contain letters: students must fill them. */
+  letters_in_boxes: boolean;
+  /** The correct answers come from a sheet filled by the teacher. */
+  postcorrect: boolean;
+}
+
+export const settings = (project: string, language: string) =>
+  invoke<ProjectSettings>("settings", { project, language });
+/** The error `setting` has the name of the wrong option as its message. */
+export const saveSettings = (project: string, language: string, values: Record<string, string>) =>
+  invoke<ProjectSettings>("save_settings", { project, language, values });
 
 export interface PrintChoices {
   first_sheet: number;
@@ -386,4 +403,3 @@ export function printSheets(
   progress.onmessage = printed;
   return invoke<Printed>("print_sheets", { project, language, ...choices, progress });
 }
-export const stopPrinting = () => invoke<void>("stop_printing");

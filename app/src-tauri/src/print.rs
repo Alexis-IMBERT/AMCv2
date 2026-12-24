@@ -1,10 +1,6 @@
 //! Printing of the subject.
 
-use std::{
-    ops::ControlFlow,
-    path::PathBuf,
-    sync::atomic::{AtomicBool, Ordering},
-};
+use std::{ops::ControlFlow, path::PathBuf};
 
 use amc_report::{
     AnswerSheet, Destination, Error, Printed, PrintedSheet, Printer, Printing, preferred_printer,
@@ -16,6 +12,7 @@ use tauri::{State, ipc::Channel};
 use crate::{
     commands::{Failure, Result, open, text},
     results::settings,
+    stopping::Stopping,
 };
 
 #[derive(Clone, Copy, Serialize, Deserialize)]
@@ -46,9 +43,6 @@ pub enum Target {
     Folder { path: PathBuf, replace: bool },
     Printer { name: String, sides: String },
 }
-
-#[derive(Default)]
-pub struct Stopping(AtomicBool);
 
 #[tauri::command(async)]
 pub fn print_choices(project: PathBuf) -> Result<PrintChoices> {
@@ -89,7 +83,8 @@ pub fn print_sheets(
     progress: Channel<PrintedSheet>,
     stopping: State<Stopping>,
 ) -> std::result::Result<Printed, Failure> {
-    let project = open(&project)?;
+    let directory = project;
+    let project = open(&directory)?;
     let language = settings(&project, language)?.language;
     let destination = match target {
         Target::Folder { path, replace } => Destination::Folder { path, replace },
@@ -114,11 +109,11 @@ pub fn print_sheets(
         },
         ..Printing::from_project(&project, destination, language)
     };
-    stopping.0.store(false, Ordering::Relaxed);
+    stopping.start(&directory);
     let printed = amc_report::print(&project, &printing, |sheet| {
         // The sheets are printed even if the window cannot show them.
         let _ = progress.send(sheet.clone());
-        if stopping.0.load(Ordering::Relaxed) {
+        if stopping.is_asked(&directory) {
             ControlFlow::Break(())
         } else {
             ControlFlow::Continue(())
@@ -128,10 +123,4 @@ pub fn print_sheets(
         Error::OtherFile(_) => Failure::new("other_file", error),
         error => text(error).into(),
     })
-}
-
-/// Stops after the sheet that is being printed.
-#[tauri::command]
-pub fn stop_printing(stopping: State<Stopping>) {
-    stopping.0.store(true, Ordering::Relaxed);
 }

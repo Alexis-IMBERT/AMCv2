@@ -132,6 +132,18 @@ impl Project {
         &self.options
     }
 
+    /// The same project with other options, which are not stored. Those of the
+    /// user stay.
+    pub fn with_options(&self, mut options: Options) -> Self {
+        options.share_preferences(&self.options);
+        Self {
+            options,
+            directory: self.directory.clone(),
+            shortcuts: self.shortcuts.clone(),
+            data: self.data.clone(),
+        }
+    }
+
     /// Changes some options in `options.xml`, which keeps the others. If AMC has
     /// the project open, it may write its own values later.
     pub fn set_options(&mut self, values: &[(&str, &str)]) -> Result<()> {

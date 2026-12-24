@@ -7,11 +7,13 @@ mod commands;
 mod mail;
 mod print;
 mod results;
+mod settings;
+mod stopping;
 mod students;
 
 fn main() {
     tauri::Builder::default()
-        .manage(print::Stopping::default())
+        .manage(stopping::Stopping::default())
         .manage(mail::Outbox::default())
         .plugin(tauri_plugin_dialog::init())
         .invoke_handler(tauri::generate_handler![
@@ -39,17 +41,18 @@ fn main() {
             students::name_image,
             print::print_choices,
             print::print_sheets,
-            print::stop_printing,
             mail::mail_defaults,
             mail::prepare_mails,
             mail::send_mails,
             mail::send_test_mail,
-            mail::stop_mails,
+            stopping::stop,
             results::exports_absent,
             results::export,
             results::annotate,
             results::open_result,
             results::show_result,
+            settings::settings,
+            settings::save_settings,
         ])
         .run(tauri::generate_context!())
         .expect("the application cannot start");

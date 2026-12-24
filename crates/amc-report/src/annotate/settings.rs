@@ -198,7 +198,9 @@ impl Annotation {
             color: color("annote_color", "red")?,
             position: match position.to_ascii_lowercase().as_str() {
                 "marge" => Position::Margin,
-                "marges" => Position::Margins,
+                // AMC writes the second one for a separate answer sheet, then does
+                // not know it. Next to the boxes, scores would hide some.
+                "marges" | "cases" => Position::Margins,
                 "case" => Position::Boxes,
                 "zones" => Position::Areas,
                 "none" => Position::Nowhere,
@@ -270,6 +272,16 @@ mod tests {
             assert!((inches(length).unwrap() - expected).abs() < 1e-12);
         }
         assert_eq!(inches("one cm"), None);
+    }
+
+    #[test]
+    fn reads_the_position_that_amc_writes_for_a_separate_sheet() {
+        let directory = tempfile::tempdir().unwrap();
+        let options = "<project><annote_position>cases</annote_position></project>";
+        std::fs::write(directory.path().join("options.xml"), options).unwrap();
+        let project = Project::open(directory.path()).unwrap();
+        let annotation = Annotation::from_project(&project, Language::French).unwrap();
+        assert_eq!(annotation.position, Position::Margins);
     }
 
     #[test]
