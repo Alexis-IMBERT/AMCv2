@@ -120,7 +120,11 @@ impl Options {
         let mut edits: Vec<(std::ops::Range<usize>, String)> = Vec::new();
         let mut added = String::new();
         for (key, value) in values {
-            if !is_name(key) || value.chars().any(|c| c.is_control() && c != '\t') {
+            if !is_name(key)
+                || value
+                    .chars()
+                    .any(|c| c.is_control() && !matches!(c, '\t' | '\n'))
+            {
                 continue;
             }
             let value = value.replace('&', "&amp;").replace('<', "&lt;");

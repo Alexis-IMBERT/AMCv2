@@ -122,6 +122,9 @@
         </span>
         {#if file}<button type="button" onclick={() => show(file)}>{t("show-file")}</button>{/if}
       </div>
+      {#if work.interrupted}
+        <p class="notice">{t("print-stopped-by-user")}</p>
+      {/if}
       {#if work.printed.stopped}
         <p class="error" role="alert">
           {t("print-stopped", {

@@ -536,9 +536,9 @@ fn project_options(variables: &BTreeMap<String, String>) -> BTreeMap<String, Str
     // Where to write the scores of the questions on the corrected sheets.
     let position = if is_set("scorezones") {
         "zones"
-    } else if is_set("ensemble") {
-        "cases"
     } else {
+        // For a separate answer sheet, AMC writes `cases`, which it does not
+        // know, so it shows no score. Next to the boxes, they would hide some.
         "marges"
     };
     variables
@@ -819,7 +819,7 @@ mod tests {
         let options = project_options(&variables);
         let options: Vec<_> = options.iter().map(|(n, v)| (&**n, &**v)).collect();
         let expected = [
-            ("annote_position", "cases"),
+            ("annote_position", "marges"),
             ("moteur_latex_b", "1"),
             ("pdfform", "1"),
         ];

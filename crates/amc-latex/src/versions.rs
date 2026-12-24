@@ -64,6 +64,34 @@ pub fn sheet_numbers(project: &Project) -> Result<(i64, i64)> {
     Ok((first.unwrap_or(0), last.unwrap_or(0)))
 }
 
+/// What the source chose, and that changes how the sheets are read.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
+pub struct Style {
+    /// Letters in the boxes make them darker: students must fill them.
+    pub letters_in_boxes: bool,
+    /// The correct answers come from a sheet filled by the teacher.
+    pub postcorrect: bool,
+}
+
+/// Style of the subject that was prepared last.
+pub fn style(project: &Project) -> Result<Style> {
+    let db = match project.database(Module::Layout) {
+        Err(amc_project::Error::Missing(_)) => return Ok(Style::default()),
+        db => db?,
+    };
+    let sql = "SELECT value='yes' FROM layout_variables WHERE name='build:'||?";
+    let is_set = |name| {
+        let value = db.query_row(sql, [name], |row| row.get::<_, Option<bool>>(0));
+        value.optional().map(|value| value.flatten() == Some(true))
+    };
+    // As AMC does.
+    let separate = is_set("ensemble")? && !is_set("outsidebox")?;
+    Ok(Style {
+        letters_in_boxes: separate || is_set("insidebox")?,
+        postcorrect: is_set("postcorrect")?,
+    })
+}
+
 /// Remembers the files of the source, `inputs`, that made the current subject.
 pub(crate) fn remember_source(
     project: &Project,

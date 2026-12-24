@@ -237,7 +237,7 @@ export class Mailing {
   }
   stop() {
     this.stopping = true;
-    return core.stopMails();
+    return core.stop(this.project);
   }
   async #run(what: "prepare" | "test" | "send", action: () => Promise<void>) {
     if (this.busy) return;
@@ -266,6 +266,8 @@ export class Printing {
   answerSheet = $state<core.AnswerSheet>("standard");
   busy = $state(false);
   stopping = $state(false);
+  /** Whether the user stopped before the last sheet. */
+  interrupted = $state(false);
   progress = $state(0);
   error = $state("");
   /** What the user must confirm, and the folder if the files go there. */
@@ -297,14 +299,16 @@ export class Printing {
         this.printed = null;
         this.asking = null;
       }
-      if (before) return;
       const printers = choices.printers ?? [];
+      // The chosen printer may be gone.
+      if (before && (!this.printer || printers.some(({ name }) => name === this.printer))) return;
       const preferred = printers.find(({ name }) => name === choices.preferred);
       this.printer = (preferred ?? printers.find((printer) => printer.default))?.name ?? "";
       if (preferred && sides.some((other) => other === choices.preferred_sides)) {
         this.sides = choices.preferred_sides ?? this.sides;
       }
-      this.answerSheet = choices.answer_sheet;
+      if (before) this.asking = null;
+      else this.answerSheet = choices.answer_sheet;
     } catch (reason) {
       this.error = String(reason);
     }
@@ -313,7 +317,7 @@ export class Printing {
     const { first, last, answerSheet, printer: name, sides } = this;
     if (this.busy || !this.valid || first === null || last === null) return;
     this.busy = true;
-    this.stopping = false;
+    this.stopping = this.interrupted = false;
     this.asking = this.printed = null;
     this.error = "";
     this.progress = 0;
@@ -322,7 +326,9 @@ export class Printing {
     const progress = () => (this.progress += 1);
     try {
       const print = () => core.printSheets(this.project, language(), choices, progress);
+      const count = this.count;
       this.printed = await exclusive(this.project, print);
+      this.interrupted = this.stopping && this.printed.sheets.length < count;
     } catch (reason) {
       const { code, message } = core.failure(reason);
       if (code === "other_file") this.asking = { kind: "replace", folder };
@@ -333,8 +339,69 @@ export class Printing {
   }
   stop() {
     this.stopping = true;
-    return core.stopPrinting();
+    return core.stop(this.project);
   }
+}
+
+export class Settings {
+  stored = $state.raw<core.ProjectSettings | null>(null);
+  /** As the user sees them. What is not saved stays when another tab is shown. */
+  values = $state<Record<string, string>>({});
+  busy = $state(false);
+  saved = $state(false);
+  error = $state("");
+  /** Name of the option that was refused. */
+  wrong = $state("");
+
+  constructor(readonly project: string) {}
+
+  // Not a derived value: it stayed the same after a save, once the tab had been
+  // left and shown again.
+  get changed(): string[] {
+    const { stored, values } = this;
+    return stored ? Object.keys(values).filter((name) => values[name] !== stored.values[name]) : [];
+  }
+
+  async load() {
+    if (this.busy) return;
+    this.saved = false;
+    try {
+      const stored = await core.settings(this.project, language());
+      this.values = { ...stored.values, ...this.#changes() };
+      this.stored = stored;
+    } catch (reason) {
+      this.error = String(reason);
+    }
+  }
+  set(name: string, value: string) {
+    this.values[name] = value;
+    this.saved = false;
+    if (this.wrong === name) this.wrong = "";
+  }
+  cancel() {
+    this.values = { ...this.stored?.values };
+    this.wrong = this.error = "";
+  }
+  async save() {
+    if (this.busy) return;
+    this.busy = true;
+    this.saved = false;
+    this.wrong = this.error = "";
+    try {
+      const save = () => core.saveSettings(this.project, language(), this.#changes());
+      this.stored = await exclusive(this.project, save);
+      this.values = { ...this.stored.values };
+      this.saved = true;
+    } catch (reason) {
+      const { code, message } = core.failure(reason);
+      if (code === "setting") this.wrong = message;
+      else this.error = message;
+    } finally {
+      this.busy = false;
+    }
+  }
+  #changes = () =>
+    Object.fromEntries(this.changed.map((name) => [name, this.values[name] ?? ""]));
 }
 
 /** Keeps one object for each project. */
@@ -351,4 +418,5 @@ export const preparation = kept((project) => new Preparation(project));
 export const files = kept((project) => new Files(project));
 export const mailing = kept((project) => new Mailing(project));
 export const printing = kept((project) => new Printing(project));
+export const projectSettings = kept((project) => new Settings(project));
 export const scanImport = kept((project) => new ScanImport(project));

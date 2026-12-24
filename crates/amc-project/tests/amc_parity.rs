@@ -290,7 +290,7 @@ fn changes_options_in_the_file() {
     let content = std::fs::read_to_string(&path).unwrap();
     assert!(content.contains("<!-- a -->"), "{content}");
 
-    assert!(project.set_options(&[("b", "two\nlines")]).is_err());
+    assert!(project.set_options(&[("b", "a\u{1}")]).is_err());
     assert_eq!(std::fs::read_to_string(&path).unwrap(), content);
     assert_eq!(std::fs::read_dir(directory.path()).unwrap().count(), 1);
 }

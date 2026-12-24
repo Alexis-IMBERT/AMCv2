@@ -9,11 +9,15 @@ use crate::commands::{Result, open, open_file, text};
 
 pub fn settings(project: &Project, language: &str) -> Result<Settings> {
     let mut settings = Settings::from_project(project).map_err(text)?;
-    settings.language = match language {
+    settings.language = self::language(language);
+    Ok(settings)
+}
+
+pub fn language(name: &str) -> Language {
+    match name {
         "fr" => Language::French,
         _ => Language::English,
-    };
-    Ok(settings)
+    }
 }
 
 /// Whether the project adds the students without a sheet to the exports.

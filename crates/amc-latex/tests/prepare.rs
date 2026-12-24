@@ -191,7 +191,7 @@ fn removes_the_documents_of_the_previous_subject() {
 fn stores_the_options_given_by_the_source() {
     let exam = Exam::new("");
     let read = || fs::read_to_string(exam.path("options.xml")).unwrap();
-    exam.options("<!-- note --><annote_position>marges</annote_position><pdfform>1</pdfform>");
+    exam.options("<!-- note --><annote_position>none</annote_position><pdfform>1</pdfform>");
     // An error changes nothing.
     exam.source("error=CorrigeIndivExterne");
     let before = read();
@@ -205,7 +205,7 @@ fn stores_the_options_given_by_the_source() {
     let project = exam.project();
     let options = project.options();
     assert_eq!(options.text("pdfform"), Some("0"));
-    assert_eq!(options.text("annote_position"), Some("cases"));
+    assert_eq!(options.text("annote_position"), Some("marges"));
     assert_eq!(options.text("moteur_latex_b"), Some(&*engine.to_string()));
     assert_eq!(options.text("texsrc"), Some("%PROJET/exam.tex"));
     let after = read();

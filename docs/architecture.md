@@ -495,7 +495,7 @@ amcv2 mail PROJET --subjects                          # envoi des sujets nominat
 
 Les pages de chaque copie sont extraites du sujet par AMCv2 (bibliothèque `lopdf`), sans `qpdf`, `pdftk` ni `gs`. Les formulaires PDF, les calques et la demande de ne pas changer l'échelle sont conservés. `--answer-sheet first` imprime la feuille de réponses en premier et `--answer-sheet separate` à part. Les fichiers sont enregistrés dans le projet, où AMC les retrouve. L'imprimante passe par les commandes de CUPS (`lp`), donc sous Linux et macOS. Sous Windows, il faut pour l'instant écrire des fichiers ou donner un programme.
 
-Dans l'application, l'impression est dans l'onglet « Sujet » : copies, recto verso, feuille de réponses, imprimante ou fichiers PDF. Elle demande une confirmation et peut être arrêtée entre deux copies. Les autres options d'imprimante d'AMC sont reprises si l'imprimante est la même.
+Dans l'application, l'impression est dans l'onglet « Sujet » : copies, recto verso, feuille de réponses, imprimante ou fichiers PDF. Elle demande une confirmation et peut être arrêtée entre deux copies, sans arrêter celle d'un autre projet. Les autres options d'imprimante d'AMC sont reprises si l'imprimante est la même.
 
 Comparaison avec `AMC-imprime`, avec `qpdf` puis `pdftk`, sur 5 sujets (simple, nominatif, formulaire PDF, feuille séparée à la fin puis au milieu) et les 3 ordres : pages identiques au pixel près à 60 points par pouce, même texte, mêmes noms et mêmes enregistrements, aux différences voulues près. Les courriels des sujets nominatifs sont aussi les mêmes, hors octets du PDF.
 
@@ -530,7 +530,11 @@ Première version : ouvrir un projet, le mettre à niveau, créer ses documents,
 
 Les notes affichées sont comparées à celles qu'un nouveau calcul donnerait, sans l'enregistrer : un avertissement signale celles qui ne sont plus à jour. Si le barème n'a jamais été lu, `mark` refuse de noter, et l'application le lit d'abord dans la source, avec LaTeX.
 
-La liste des étudiants, la colonne qui les identifie et le code des copies sont enregistrés dans `options.xml`, comme le fait AMC, sans toucher aux autres options. Si AMC a le projet ouvert au même moment, il peut ensuite réécrire ses propres valeurs. L'application refuse de changer de colonne tant que des copies sont associées à la main. Les exports et l'annotation suivent les options du projet, qui ne se changent pas encore dans l'application.
+La liste des étudiants, la colonne qui les identifie et le code des copies sont enregistrés dans `options.xml`, comme le fait AMC, sans toucher aux autres options. Si AMC a le projet ouvert au même moment, il peut ensuite réécrire ses propres valeurs. L'application refuse de changer de colonne tant que des copies sont associées à la main. Les exports et l'annotation suivent les options du projet.
+
+L'onglet « Réglages » change ces options : seuils, notes, examen, lecture des scans, copies annotées et exports. Il montre les valeurs utilisées, préférences d'AMC comprises, et n'enregistre dans `options.xml` que celles qui changent. Une valeur que le noyau refuserait n'est pas enregistrée. Si les cases du sujet contiennent des lettres et que le seuil est inférieur à 0,4, l'application conseille 0,5, comme AMC. Les préférences générales d'AMC (`~/.AMC.d`) sont lues, jamais modifiées.
+
+Pour un sujet avec une feuille de réponses séparée, AMC écrit `annote_position=cases`, une valeur qu'il ne reconnaît pas ensuite : les points des questions n'apparaissent pas sur les copies annotées. AMCv2 les met dans la marge, et enregistre `marges`.
 
 L'application demande avant de lancer d'autres programmes que LaTeX, avant d'effacer des scans déjà lus et, au premier import, si des copies ont été photocopiées. Les chemins des documents viennent du projet : seuls des fichiers `.pdf`, `.tex`, `.txt`, `.csv` et `.ods` sont ouverts avec le programme habituel du système, d'après l'extension du vrai fichier, une fois les liens suivis.
 
