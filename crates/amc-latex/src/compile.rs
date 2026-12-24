@@ -504,7 +504,13 @@ mod tests {
         for (value, any) in [("t", true), ("p", false), ("f", false), ("", false)] {
             assert_eq!(runs_any_program(value), any);
         }
-        assert_eq!(engine.program(true).get_envs().count(), 0);
+        // On macOS, `PATH` is also given to it.
+        let trusted = engine.program(true);
+        assert!(
+            trusted
+                .get_envs()
+                .all(|(name, _)| name != "openout_any" && name != "shell_escape")
+        );
     }
 
     #[test]

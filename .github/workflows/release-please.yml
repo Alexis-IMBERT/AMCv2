@@ -13,8 +13,22 @@ jobs:
   release-please:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    outputs:
+      created: ${{ steps.release.outputs.release_created }}
+      tag: ${{ steps.release.outputs.tag_name }}
     steps:
       - uses: googleapis/release-please-action@27f1e904f8f8f51ba798e71484ab92895a74d0dc # v5.0.4
+        id: release
         with:
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
+
+  # A release made by a workflow does not start the others by itself.
+  installers:
+    needs: release-please
+    if: needs.release-please.outputs.created
+    uses: ./.github/workflows/installers.yml
+    permissions:
+      contents: write
+    with:
+      tag: ${{ needs.release-please.outputs.tag }}
