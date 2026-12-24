@@ -89,9 +89,35 @@ jobs:
           path: ${{ matrix.files }}
           if-no-files-found: error
 
+  # Runs without a version too, so that a mistake shows before the release.
+  gather:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: installers-*
+          path: installers
+      - name: Put the files in one folder, with their checksums
+        run: |
+          mkdir release
+          find installers -type f -exec mv -n -t release {} +
+          cd release
+          for kind in dmg deb rpm AppImage exe; do
+            test "$(find . -name "*.$kind" | wc -l)" -eq 1
+          done
+          test "$(find . -type f | wc -l)" -eq 5
+          sha256sum -- * | tee SHA256SUMS.txt
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release
+          path: release
+          if-no-files-found: error
+
   publish:
     if: inputs.tag
-    needs: build
+    needs: gather
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -99,13 +125,13 @@ jobs:
     steps:
       - uses: actions/download-artifact@v8
         with:
-          path: installers
-          merge-multiple: true
+          name: release
+          path: release
       - name: Add the files to the release
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ inputs.tag }}
         run: |
-          cd installers
-          sha256sum * > SHA256SUMS.txt
+          cd release
+          sha256sum --check SHA256SUMS.txt
           gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" --clobber -- *
