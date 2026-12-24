@@ -54,8 +54,13 @@ fn copies_a_source() {
         assert!(matches!(error, Error::InvalidName(_)), "{error}");
     }
     // On Windows, the first one is in the current folder of another disk.
-    for name in ["a:b", "a/b", r"a\b", "", "..", "a "] {
+    for name in [
+        "a:b", "a/b", r"a\b", "", "..", "a ", "con", "Nul.txt", "COM1",
+    ] {
         assert!(!is_portable(name), "{name}");
+    }
+    for name in ["Contrôle", "Console", "COM10", "port"] {
+        assert!(is_portable(name), "{name}");
     }
     let image = folder.path().join("image.png");
     let error = create(&folder.path().join("b"), Origin::File(&image)).unwrap_err();
@@ -96,6 +101,18 @@ fn extracts_an_archive() {
     let project = create(&folder.path().join("b"), Origin::File(&zip)).unwrap();
     assert_eq!(project.options().text("texsrc"), Some("%PROJET/b.txt"));
     assert_eq!(project.options().text("note_max"), Some("10"));
+
+    // The source must be in the project.
+    let outside = folder.path().join("outside.tex");
+    fs::write(&outside, main).unwrap();
+    for source in [outside.to_str().unwrap(), "%PROJET/../outside.tex"] {
+        let options = format!("<projetAMC><texsrc>{source}</texsrc></projetAMC>");
+        archive(&zip, &[("a.tex", main), ("options.xml", &options)]);
+        let directory = folder.path().join("inside");
+        let project = create(&directory, Origin::File(&zip)).unwrap();
+        assert_eq!(project.options().text("texsrc"), Some("%PROJET/a.tex"));
+        fs::remove_dir_all(&directory).unwrap();
+    }
 
     archive(&zip, &[("a.tex", main), ("b.tex", main)]);
     let error = create(&folder.path().join("c"), Origin::File(&zip)).unwrap_err();

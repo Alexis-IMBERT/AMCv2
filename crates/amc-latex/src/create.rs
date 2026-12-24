@@ -229,7 +229,16 @@ pub fn create(directory: &Path, origin: Origin) -> Result<Project> {
 /// shared. Otherwise, a path made with it can be in another folder.
 pub fn is_portable(name: &str) -> bool {
     let forbidden = |c: char| c.is_control() || r#"/\:*?"<>|"#.contains(c);
+    // Windows keeps these names for devices, whatever the extension is.
+    let start = name.split('.').next().unwrap_or_default().trim_end();
+    let start = start.to_ascii_uppercase();
+    let is_port = |device: &str| {
+        let number = start.strip_prefix(device).unwrap_or_default();
+        number.len() == 1 && number.bytes().all(|b| b.is_ascii_digit())
+    };
+    let is_device = matches!(&*start, "CON" | "PRN" | "AUX" | "NUL");
     !name.is_empty()
+        && !(is_device || is_port("COM") || is_port("LPT"))
         && !name.contains(forbidden)
         && !name.starts_with('.')
         && !name.ends_with(['.', ' '])
@@ -241,11 +250,16 @@ fn has_extension(file: &Path, wanted: &str) -> bool {
 }
 
 /// Whether the options, which can come from an archive, give a source that is
-/// there.
+/// there. It must be in the project: another one would not move with it.
 fn has_source(project: &Project) -> bool {
     let source = project.options().text("texsrc");
     let source = source.filter(|source| !source.is_empty());
-    source.is_some_and(|source| project.shortcuts().resolve(source).is_file())
+    source.is_some_and(|source| {
+        let source = project.shortcuts().resolve(source).canonicalize();
+        let folder = project.directory().canonicalize();
+        matches!((source, folder), (Ok(source), Ok(folder))
+            if source.is_file() && source.starts_with(&folder))
+    })
 }
 
 /// The only LaTeX file that is a whole document, or the only AMC-TXT file.
@@ -321,7 +335,8 @@ fn extract(file: &Path, directory: &Path) -> Result<()> {
         let target = directory.join(name.strip_prefix(&root).unwrap_or(&name));
         let folder = target.parent().unwrap_or(directory);
         fs::create_dir_all(folder).map_err(Error::write(folder))?;
-        let mut output = File::create(&target).map_err(Error::write(&target))?;
+        // On some systems, `A.txt` would replace `a.txt`.
+        let mut output = File::create_new(&target).map_err(Error::write(&target))?;
         let size = io::copy(&mut entry.take(left + 1), &mut output);
         let size = size.map_err(|error| invalid(error.into()))?;
         left = left
