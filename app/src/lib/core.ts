@@ -175,9 +175,19 @@ export interface Prepared {
   strategy_error: string | null;
 }
 
+/** Why a project cannot be created. */
+export const creationErrors = ["there", "name", "large", "archive", "several", "source"] as const;
+
 /** Error that a choice of the user may solve. */
 export interface Failure {
-  code: "photocopies" | "commands" | "captured" | "previous" | "same" | "there" | "name" | null;
+  code:
+    | "photocopies"
+    | "commands"
+    | "captured"
+    | "previous"
+    | "same"
+    | (typeof creationErrors)[number]
+    | null;
   message: string;
 }
 
