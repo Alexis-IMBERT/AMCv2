@@ -186,6 +186,8 @@ export interface Failure {
     | "captured"
     | "previous"
     | "same"
+    | "password"
+    | "other_file"
     | (typeof creationErrors)[number]
     | null;
   message: string;
@@ -349,3 +351,39 @@ export function sendMails(project: string, password: string | null, sent: (mail:
 export const sendTestMail = (project: string, password: string | null, index: number) =>
   invoke<void>("send_test_mail", { project, password, index });
 export const stopMails = () => invoke<void>("stop_mails");
+
+export interface PrintChoices {
+  first_sheet: number;
+  last_sheet: number;
+  /** Absent if this system does not tell them. */
+  printers: { name: string; default: boolean }[] | null;
+  /** That of AMC. */
+  preferred: string | null;
+  preferred_sides: string | null;
+  answer_sheet: AnswerSheet;
+}
+
+export type AnswerSheet = "standard" | "first" | "separate";
+
+export interface Printed {
+  sheets: { student: number; files: string[] }[];
+  stopped: { student: number; reason: string } | null;
+}
+
+export type PrintTarget =
+  | { folder: { path: string; replace: boolean } }
+  | { printer: { name: string; sides: string } };
+
+export const printChoices = (project: string) =>
+  invoke<PrintChoices>("print_choices", { project });
+export function printSheets(
+  project: string,
+  language: string,
+  choices: { target: PrintTarget; first: number; last: number; answerSheet: AnswerSheet },
+  printed: () => void,
+) {
+  const progress = new Channel<unknown>();
+  progress.onmessage = printed;
+  return invoke<Printed>("print_sheets", { project, language, ...choices, progress });
+}
+export const stopPrinting = () => invoke<void>("stop_printing");

@@ -495,6 +495,8 @@ amcv2 mail PROJET --subjects                          # envoi des sujets nominat
 
 Les pages de chaque copie sont extraites du sujet par AMCv2 (bibliothèque `lopdf`), sans `qpdf`, `pdftk` ni `gs`. Les formulaires PDF, les calques et la demande de ne pas changer l'échelle sont conservés. `--answer-sheet first` imprime la feuille de réponses en premier et `--answer-sheet separate` à part. Les fichiers sont enregistrés dans le projet, où AMC les retrouve. L'imprimante passe par les commandes de CUPS (`lp`), donc sous Linux et macOS. Sous Windows, il faut pour l'instant écrire des fichiers ou donner un programme.
 
+Dans l'application, l'impression est dans l'onglet « Sujet » : copies, recto verso, feuille de réponses, imprimante ou fichiers PDF. Elle demande une confirmation et peut être arrêtée entre deux copies. Les autres options d'imprimante d'AMC sont reprises si l'imprimante est la même.
+
 Comparaison avec `AMC-imprime`, avec `qpdf` puis `pdftk`, sur 5 sujets (simple, nominatif, formulaire PDF, feuille séparée à la fin puis au milieu) et les 3 ordres : pages identiques au pixel près à 60 points par pouce, même texte, mêmes noms et mêmes enregistrements, aux différences voulues près. Les courriels des sujets nominatifs sont aussi les mêmes, hors octets du PDF.
 
 Différences voulues avec AMC :

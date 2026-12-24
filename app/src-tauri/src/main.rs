@@ -5,11 +5,13 @@
 
 mod commands;
 mod mail;
+mod print;
 mod results;
 mod students;
 
 fn main() {
     tauri::Builder::default()
+        .manage(print::Stopping::default())
         .manage(mail::Outbox::default())
         .plugin(tauri_plugin_dialog::init())
         .invoke_handler(tauri::generate_handler![
@@ -35,6 +37,9 @@ fn main() {
             students::associate,
             students::set_association,
             students::name_image,
+            print::print_choices,
+            print::print_sheets,
+            print::stop_printing,
             mail::mail_defaults,
             mail::prepare_mails,
             mail::send_mails,

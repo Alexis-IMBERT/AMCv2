@@ -700,6 +700,7 @@ impl PrintOptions {
         printing.students = self.students.settings(&project);
         let printed = amc_report::print(&project, &printing, |sheet| {
             eprintln!("sheet {}: ok", sheet.student);
+            std::ops::ControlFlow::Continue(())
         })?;
         Ok(printed)
     }

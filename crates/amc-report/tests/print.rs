@@ -3,13 +3,14 @@
 use std::{
     collections::BTreeSet,
     fs,
+    ops::ControlFlow,
     path::{Path, PathBuf},
 };
 
 use amc_project::{Module, Project};
 use amc_report::{
     AnswerSheet, Destination, Error, Language, MailKind, MailState, Mailing, NotSentReason,
-    Printed, Printing, Security, Server, Settings, Smtp, mails, print, send,
+    Printed, PrintedSheet, Printing, Security, Server, Settings, Smtp, mails, print, send,
 };
 use lopdf::{Document, Object, dictionary};
 use rusqlite::Connection;
@@ -67,7 +68,7 @@ impl Exam {
     }
 
     fn print(&self, printing: &Printing) -> Printed {
-        print(&self.project, printing, |_| {}).unwrap()
+        print(&self.project, printing, |_| ControlFlow::Continue(())).unwrap()
     }
 
     fn registered(&self) -> Vec<(i64, String)> {
@@ -256,7 +257,7 @@ fn does_not_mix_two_exams() {
     let mut print_b = |replace| {
         let path = a.folder();
         printing.destination = Destination::Folder { path, replace };
-        print(&b.project, &printing, |_| {})
+        print(&b.project, &printing, |_| ControlFlow::Continue(()))
     };
     let file = &printed.sheets[0].files[0];
     let content = fs::read(file).unwrap();
@@ -321,7 +322,7 @@ fn does_not_send_a_file_that_changed() {
         user: None,
     });
     let result = send(&exam.project, &mailing, &server, ready, |_| {
-        std::ops::ControlFlow::Continue(())
+        ControlFlow::Continue(())
     })
     .unwrap();
     assert!(result.stopped.is_some());
@@ -355,7 +356,7 @@ fn separates_the_parts_and_the_sheets() {
     }
     let part = exam.folder().join("A-0S.pdf");
     fs::write(&part, "written by the teacher").unwrap();
-    let error = print(&exam.project, &printing, |_| {}).unwrap_err();
+    let error = print(&exam.project, &printing, |_| ControlFlow::Continue(())).unwrap_err();
     assert!(matches!(error, Error::OtherFile(file) if file == part));
 }
 
@@ -365,7 +366,7 @@ fn refuses_what_cannot_be_printed() {
     let mut printing = exam.printing();
     let mut print = |change: fn(&mut Printing)| {
         change(&mut printing);
-        print(&exam.project, &printing, |_| {}).unwrap_err()
+        print(&exam.project, &printing, |_| ControlFlow::Continue(())).unwrap_err()
     };
     let error = print(|printing| printing.sheets = Some(BTreeSet::from([1, 4])));
     assert!(matches!(error, Error::UnknownSheet(4)));
@@ -447,4 +448,16 @@ fn takes_the_printer_and_its_options_from_the_same_place() {
     let options = vec![("media".to_owned(), "A3".to_owned())];
     let printer = Some(("old".to_owned(), options));
     assert_eq!(amc_report::preferred_printer(&project), printer);
+}
+
+#[test]
+fn stops_when_asked() {
+    let exam = Exam::new("", "");
+    let stop = |sheet: &PrintedSheet| match sheet.student {
+        2 => ControlFlow::Break(()),
+        _ => ControlFlow::Continue(()),
+    };
+    let printed = print(&exam.project, &exam.printing(), stop).unwrap();
+    assert_eq!((printed.sheets.len(), printed.stopped), (2, None));
+    assert_eq!(fs::read_dir(exam.folder()).unwrap().count(), 2);
 }
