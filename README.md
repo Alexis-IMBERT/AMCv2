@@ -43,16 +43,16 @@ La méthode, les écarts et les cas exclus sont dans la [documentation technique
 
 ## Avancement
 
-- **Dans l'application** : ouvrir un projet, créer le sujet, importer les scans, corriger les cases, noter, associer les étudiants, annoter les copies, exporter les notes.
-- **En ligne de commande seulement** : courriel, impression, copies anonymes et scores externes, pages réunies par code.
-- **Pas encore** : installateurs ; création de projet et réglages dans l'application ; sujets en Typst, après la V1.
+- **Dans l'application** : créer ou ouvrir un projet, fabriquer le sujet, importer les scans, corriger les cases, noter, associer les étudiants, annoter les copies, exporter les notes, imprimer, envoyer les courriels, changer les réglages.
+- **En ligne de commande seulement** : copies anonymes et scores externes, pages réunies par code.
+- **Pas encore** : installateurs ; sujets en Typst, après la V1.
 
 Limites connues :
 
 - les formules de barème sont limitées à un sous-ensemble de Perl, les autres arrêtent le calcul avec une erreur visible ([#23](https://github.com/Alexis-IMBERT/AMCv2/issues/23)) ;
 - les extensions d'AMC écrites en Perl ne fonctionnent pas ([#24](https://github.com/Alexis-IMBERT/AMCv2/issues/24)) ;
 - les sujets LaTeX dépendent encore du paquet d'AMC, dont AMCv2 contient une copie ([#25](https://github.com/Alexis-IMBERT/AMCv2/issues/25)) ;
-- pas d'impression directe sous Windows ; MiKTeX n'a pas été essayé ;
+- MiKTeX n'a pas été essayé, ni une vraie imprimante sous Windows ;
 - l'application est compilée et testée automatiquement sur les trois systèmes, et a été essayée sous Linux et macOS, pas encore sous Windows.
 
 ## Essayer

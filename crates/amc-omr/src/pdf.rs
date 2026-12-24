@@ -38,6 +38,17 @@ pub(crate) fn open(file: Vec<u8>, password: &str) -> Result<Pdf, String> {
     })
 }
 
+/// Width and height of the pages of a PDF file, in points, as they are shown.
+pub fn pdf_page_sizes(path: &Path) -> Result<Vec<(f64, f64)>, String> {
+    let file = std::fs::read(path).map_err(|error| error.to_string())?;
+    let pdf = open(file, "")?;
+    let size = |page: &Page| {
+        let (width, height) = page.render_dimensions();
+        (width.into(), height.into())
+    };
+    Ok(pdf.pages().iter().map(size).collect())
+}
+
 /// Image of a page of a PDF file, from 1, at `density` pixels per inch.
 pub fn draw_pdf_page(path: &Path, number: usize, density: f64) -> Result<DynamicImage, String> {
     let file = std::fs::read(path).map_err(|error| error.to_string())?;

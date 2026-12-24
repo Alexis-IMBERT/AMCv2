@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount, untrack } from "svelte";
   import { t } from "./i18n.svelte";
-  import { choiceText, groups, thresholdProblem, type Field } from "./settings";
+  import { choiceText, groups, isForgotten, thresholdProblem, type Field } from "./settings";
   import { isBusy, projectSettings } from "./work.svelte";
 
   let { project }: { project: string } = $props();
@@ -41,6 +41,7 @@
 
 <form onsubmit={save}>
   <p class="muted">{t("settings-hint")}</p>
+  <p class="muted">{t("settings-forgotten")}</p>
   {#if work.stored}
     {#each groups as { name: group, fields }, index (group)}
       <details open={index < 2}>
@@ -84,7 +85,7 @@
 
 {#snippet input(field: Field)}
   <div class="field">
-    <label for={`set-${field.name}`}>{t(`set-${field.name}`)}</label>
+    <label for={`set-${field.name}`}>{t(`set-${field.name}`)}{isForgotten(field.name) ? " *" : ""}</label>
     {#if field.kind === "flag"}
       <input
         id={`set-${field.name}`}

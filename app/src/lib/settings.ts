@@ -188,6 +188,15 @@ export const choiceText = (field: string, text: string) => `set-${shared[field] 
 
 const value = (text: string | undefined) => Number((text ?? "").replace(",", ".") || NaN);
 
+/**
+ * Whether AMC removes this option from the project when it opens it: it only
+ * has it in the preferences of the user.
+ */
+export const isForgotten = (name: string) =>
+  /^(try_three|ignore_red|tolerance_|box_size|bw_|vector_|symbole|annote_(ecart|chsign|font|color)|ascii_|embedded_|delimiteur_)/.test(
+    name,
+  );
+
 /** What is wrong with the darkness from which a box is ticked. */
 export function thresholdProblem(
   values: Record<string, string>,

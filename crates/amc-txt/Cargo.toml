@@ -9,6 +9,7 @@ repository.workspace = true
 publish = false
 
 [dependencies]
+amc-project.workspace = true
 regex.workspace = true
 serde.workspace = true
 thiserror.workspace = true

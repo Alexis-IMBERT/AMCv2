@@ -29,6 +29,7 @@ regex.workspace = true
 rusqlite.workspace = true
 saphyr-parser.workspace = true
 serde.workspace = true
+serde_json.workspace = true
 sha2.workspace = true
 shlex.workspace = true
 skrifa.workspace = true
@@ -39,7 +40,6 @@ zip.workspace = true
 [dev-dependencies]
 hayro.workspace = true
 roxmltree.workspace = true
-serde_json.workspace = true
 
 [lints]
 workspace = true

@@ -31,7 +31,7 @@ pub use geometry::Transform;
 pub use image::{ImageFormat, RgbImage};
 pub use import::{Import, ImportProblem, ImportedFile, import};
 pub use layout::Page;
-pub use pdf::draw_pdf_page;
+pub use pdf::{draw_pdf_page, pdf_page_sizes};
 pub use read::diagnose;
 pub use review::{
     PageBoxes, ReadBox, ReadPage, ReadPages, SheetPage, Thresholds, name_image, page_boxes,

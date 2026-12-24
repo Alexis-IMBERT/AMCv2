@@ -331,6 +331,7 @@ print-stopped = L'impression s'est arrêtée à la copie { $sheet }, qui peut ê
 
 tab-settings = Réglages
 settings-hint = Ces réglages sont ceux de ce projet, et AMC les lit aussi. Fermez le projet dans AMC avant de les changer.
+settings-forgotten = * AMC efface ces réglages quand il ouvre le projet, et utilise ceux de ses préférences.
 settings-save = Enregistrer
 settings-saving = Enregistrement…
 settings-cancel = Annuler les changements

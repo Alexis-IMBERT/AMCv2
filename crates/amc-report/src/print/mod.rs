@@ -3,13 +3,13 @@
 mod pdf;
 mod printer;
 mod registry;
+mod windows;
 
 use std::{
     collections::{BTreeSet, HashMap, HashSet},
     io::Write,
     ops::{ControlFlow, RangeInclusive},
     path::{Path, PathBuf},
-    process::Command,
     time::{SystemTime, UNIX_EPOCH},
 };
 
@@ -144,6 +144,9 @@ impl Printing {
 
 /// Printer that the user of AMC chose, with its options. Both come from the
 /// preferences, as in AMC, or from the project if they do not name a printer.
+///
+/// A project can come from somebody else: it never chooses a file to write. On
+/// Windows, the options of CUPS other than `sides` mean nothing.
 pub fn preferred_printer(project: &Project) -> Option<(String, Vec<(String, String)>)> {
     let options = project.options();
     let is_named = |name: &&str| !name.is_empty();
@@ -162,6 +165,8 @@ pub fn preferred_printer(project: &Project) -> Option<(String, Vec<(String, Stri
             continue;
         };
         let is_option = !matches!(key, "repertoire" | "print_answersheet" | "printer");
+        let is_option = is_option && key != windows::OUTPUT_FILE;
+        let is_option = is_option && (key == "sides" || !cfg!(windows));
         if is_option && !key.starts_with('_') && !matches!(value.as_str(), "" | "0") {
             chosen.retain(|(other, _)| other != key);
             chosen.push((key.to_owned(), value.clone()));
@@ -390,7 +395,7 @@ impl<'a> Output<'a> {
                     let mut words = words
                         .iter()
                         .map(|word| word.replace("%e", &number).replace("%f", &path));
-                    let mut command = Command::new(words.next().unwrap_or_default());
+                    let mut command = amc_project::command(words.next().unwrap_or_default());
                     printer::output(command.args(words))?;
                 }
             }

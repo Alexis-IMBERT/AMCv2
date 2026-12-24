@@ -1,7 +1,7 @@
 import { FluentResource } from "@fluent/bundle";
 import { expect, test } from "vitest";
 import en from "../locales/en.ftl?raw";
-import { choiceText, groups, thresholdProblem } from "./settings";
+import { choiceText, groups, isForgotten, thresholdProblem } from "./settings";
 
 test("has a text for each option and each choice", () => {
   const texts = new Set(new FluentResource(en).body.map(({ id }) => id));
@@ -14,6 +14,12 @@ test("has a text for each option and each choice", () => {
     ]),
   ]);
   expect(wanted.filter((id) => !texts.has(id))).toEqual([]);
+});
+
+test("knows what AMC keeps", () => {
+  const names = groups.flatMap(({ fields }) => fields.map(({ name }) => name));
+  expect(names.filter(isForgotten)).toHaveLength(26);
+  expect(["annote_position", "annote_rtl", "seuil"].some(isForgotten)).toBe(false);
 });
 
 test("warns about the thresholds", () => {

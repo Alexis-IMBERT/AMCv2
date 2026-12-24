@@ -421,20 +421,28 @@ fn takes_the_printer_and_its_options_from_the_same_place() {
     write(
         "cf.default.xml",
         "<c><imprimante>laser</imprimante><options_impression><print_answersheet>split</print_answersheet>
-         <printer><laser><media>A4</media></laser></printer></options_impression></c>",
+         <printer><laser><sides>one-sided</sides><media>A4</media></laser></printer></options_impression></c>",
     );
     let project = amc_project::Project::open(folder.path()).unwrap();
     assert_eq!(amc_report::preferred_printer(&project), None);
     let preferences = amc_project::Preferences::in_folder(folder.path(), None).unwrap();
     let project = project.with_preferences(preferences.unwrap());
-    let options = vec![("media".to_owned(), "A4".to_owned())];
-    let printer = Some(("laser".to_owned(), options));
+    let options = |media: &str| {
+        let mut options = vec![("sides".to_owned(), "one-sided".to_owned())];
+        // The other options are those of CUPS.
+        if !cfg!(windows) {
+            options.push(("media".to_owned(), media.to_owned()));
+        }
+        options
+    };
+    let printer = Some(("laser".to_owned(), options("A4")));
     assert_eq!(amc_report::preferred_printer(&project), printer);
 
-    // The preferences do not name a printer.
+    // The preferences do not name a printer. The project cannot choose a file.
     write(
         "options.xml",
-        "<p><imprimante>old</imprimante><options_impression><printer><old><media>A3</media></old>
+        "<p><imprimante>old</imprimante><options_impression><output-file>/tmp/a</output-file>
+         <printer><old><sides>one-sided</sides><media>A3</media><output-file>/tmp/b</output-file></old>
          </printer></options_impression></p>",
     );
     write(
@@ -445,8 +453,7 @@ fn takes_the_printer_and_its_options_from_the_same_place() {
     let project = amc_project::Project::open(folder.path()).unwrap();
     let preferences = amc_project::Preferences::in_folder(folder.path(), None).unwrap();
     let project = project.with_preferences(preferences.unwrap());
-    let options = vec![("media".to_owned(), "A3".to_owned())];
-    let printer = Some(("old".to_owned(), options));
+    let printer = Some(("old".to_owned(), options("A3")));
     assert_eq!(amc_report::preferred_printer(&project), printer);
 }
 
@@ -460,4 +467,90 @@ fn stops_when_asked() {
     let printed = print(&exam.project, &exam.printing(), stop).unwrap();
     assert_eq!((printed.sheets.len(), printed.stopped), (2, None));
     assert_eq!(fs::read_dir(exam.folder()).unwrap().count(), 2);
+}
+
+/// Subject with one sheet, whose pages have a square near the first corner.
+#[cfg(windows)]
+fn subject_with_squares(sizes: &[(i64, i64)]) -> Document {
+    let mut document = Document::with_version("1.5");
+    let root = document.new_object_id();
+    let mut kids: Vec<Object> = Vec::new();
+    for (width, height) in sizes {
+        let square = format!("30 {} 20 20 re 500 40 30 30 re f", height - 50);
+        let content = lopdf::Stream::new(dictionary! {}, square.into_bytes());
+        let content = document.add_object(content);
+        let page = document.add_object(dictionary! {
+            "Type" => "Page", "Parent" => root, "Contents" => content,
+            "MediaBox" => vec![0.into(), 0.into(), (*width).into(), (*height).into()],
+        });
+        kids.push(page.into());
+    }
+    let count = sizes.len() as i64;
+    let tree = dictionary! { "Type" => "Pages", "Kids" => kids, "Count" => count };
+    document.objects.insert(root, tree.into());
+    let catalog = document.add_object(dictionary! { "Type" => "Catalog", "Pages" => root });
+    document.trailer.set("Root", catalog);
+    document
+}
+
+/// Prints with the printer of Windows that makes PDF files.
+#[cfg(windows)]
+#[test]
+fn prints_at_the_real_size_on_windows() {
+    const NAME: &str = "Microsoft Print to PDF";
+    let printers = amc_report::printers().unwrap();
+    assert!(printers.iter().any(|p| p.name == NAME), "{printers:?}");
+
+    let exam = Exam::new("", "DELETE FROM layout_page WHERE student>1;");
+    let source = exam.directory.path().join("DOC-sujet.pdf");
+    let file = exam.directory.path().join("é printed.pdf");
+    let mut printing = exam.printing();
+    let mut print_with = |name: &str, sizes: &[(i64, i64)]| {
+        subject_with_squares(sizes).save(&source).unwrap();
+        printing.destination = Destination::Printer {
+            name: Some(name.into()),
+            options: vec![
+                ("sides".into(), "one-sided".into()),
+                ("output-file".into(), file.to_string_lossy().into_owned()),
+            ],
+        };
+        exam.print(&printing).stopped
+    };
+    let missing = print_with("no such printer", &[(595, 842); 3]).unwrap();
+    assert!(missing.reason.contains("does not exist"), "{missing:?}");
+    let large = print_with(NAME, &[(595, 842), (3000, 4000), (595, 842)]).unwrap();
+    assert!(
+        large.reason.contains("no paper of 1058 x 1411"),
+        "{large:?}"
+    );
+    assert_eq!(
+        print_with(NAME, &[(595, 842), (842, 595), (595, 842)]),
+        None
+    );
+
+    let sizes = amc_omr::pdf_page_sizes(&file).unwrap();
+    assert_eq!(sizes.len(), 3);
+    // The black pixels are at the same place.
+    let limits = |file: &Path, page| {
+        let image = amc_omr::draw_pdf_page(file, page, 144.0)
+            .unwrap()
+            .to_luma8();
+        let dark = image
+            .enumerate_pixels()
+            .filter(|(.., pixel)| pixel.0[0] < 128);
+        let (mut x, mut y) = ((u32::MAX, 0), (u32::MAX, 0));
+        for (i, j, _) in dark {
+            x = (x.0.min(i), x.1.max(i));
+            y = (y.0.min(j), y.1.max(j));
+        }
+        [x.0, x.1, y.0, y.1].map(f64::from)
+    };
+    for page in [1, 2, 3] {
+        let (expected, found) = (limits(&source, page), limits(&file, page));
+        let same = expected
+            .iter()
+            .zip(found)
+            .all(|(a, b)| (a - b).abs() <= 4.0);
+        assert!(same, "page {page}: {expected:?} {found:?} {sizes:?}");
+    }
 }

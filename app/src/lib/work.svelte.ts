@@ -183,6 +183,9 @@ export class Mailing {
   /** Whether something changed since the emails were prepared. */
   changed = $derived(this.#current !== this.#prepared);
 
+  /** Name of what can be stopped. */
+  #work = "";
+
   constructor(readonly project: string) {}
 
   async load() {
@@ -223,10 +226,11 @@ export class Mailing {
   send() {
     this.asking = this.stopping = this.tested = false;
     this.progress = 0;
+    this.#work = workName();
     return this.#run("send", async () => {
       const progress = () => (this.progress += 1);
       try {
-        this.mails = await core.sendMails(this.project, this.password || null, progress);
+        this.mails = await core.sendMails(this.project, this.#work, this.password || null, progress);
         this.sent = true;
       } catch (reason) {
         // What was sent is only known after they are prepared again.
@@ -237,7 +241,7 @@ export class Mailing {
   }
   stop() {
     this.stopping = true;
-    return core.stop(this.project);
+    return core.stop(this.#work);
   }
   async #run(what: "prepare" | "test" | "send", action: () => Promise<void>) {
     if (this.busy) return;
@@ -281,6 +285,9 @@ export class Printing {
     return choices.first_sheet <= first && first <= last && last <= choices.last_sheet;
   });
 
+  /** Name of what can be stopped. */
+  #work = "";
+
   constructor(readonly project: string) {}
 
   async load() {
@@ -321,11 +328,12 @@ export class Printing {
     this.asking = this.printed = null;
     this.error = "";
     this.progress = 0;
+    this.#work = workName();
     const target = folder ? { folder: { path: folder, replace } } : { printer: { name, sides } };
     const choices = { target, first, last, answerSheet };
     const progress = () => (this.progress += 1);
     try {
-      const print = () => core.printSheets(this.project, language(), choices, progress);
+      const print = () => core.printSheets(this.project, this.#work, language(), choices, progress);
       const count = this.count;
       this.printed = await exclusive(this.project, print);
       this.interrupted = this.stopping && this.printed.sheets.length < count;
@@ -339,7 +347,7 @@ export class Printing {
   }
   stop() {
     this.stopping = true;
-    return core.stop(this.project);
+    return core.stop(this.#work);
   }
 }
 
@@ -403,6 +411,9 @@ export class Settings {
   #changes = () =>
     Object.fromEntries(this.changed.map((name) => [name, this.values[name] ?? ""]));
 }
+
+/** Another one each time. Old versions of macOS have no `crypto.randomUUID`. */
+const workName = () => `${Date.now()}-${Math.random()}`;
 
 /** Keeps one object for each project. */
 function kept<T>(create: (project: string) => T): (project: string) => T {

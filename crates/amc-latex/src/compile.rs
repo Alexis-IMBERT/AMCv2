@@ -93,7 +93,7 @@ impl Engine {
     /// The program. Unless it is `trusted`, TeX Live lets the document write
     /// files only below the current folder, and run only a few safe programs.
     fn program(&self, trusted: bool) -> Command {
-        let mut program = Command::new(&self.command);
+        let mut program = amc_project::command(&self.command);
         if !trusted {
             program.env("openout_any", "p");
             // A stricter choice must stay.
@@ -125,7 +125,7 @@ impl Engine {
 
 /// Value of a setting of TeX Live, or nothing with other distributions.
 fn setting(engine: &str, name: &str) -> String {
-    let output = Command::new("kpsewhich")
+    let output = amc_project::command("kpsewhich")
         .arg(format!("-progname={engine}"))
         .arg(format!("-var-value={name}"))
         .stdin(Stdio::null())
@@ -404,7 +404,7 @@ impl Compiler<'_> {
         let chosen = self.engine.converter.as_deref();
         for converter in chosen.into_iter().chain(PDF_CONVERTERS) {
             (self.log)(&format!("% {converter}"));
-            let mut command = Command::new(converter);
+            let mut command = amc_project::command(converter);
             if converter == "dvipdf" {
                 command.args([&dvi, &pdf]);
             } else {

@@ -344,15 +344,20 @@ export const prepareMails = (
   choices: { account: MailAccount; message: MailText; again: boolean },
 ) => invoke<Mails>("prepare_mails", { project, language, ...choices });
 /** Sends what was prepared last. */
-export function sendMails(project: string, password: string | null, sent: (mail: Mail) => void) {
+export function sendMails(
+  project: string,
+  work: string,
+  password: string | null,
+  sent: (mail: Mail) => void,
+) {
   const progress = new Channel<Mail>();
   progress.onmessage = sent;
-  return invoke<Mails>("send_mails", { project, password, progress });
+  return invoke<Mails>("send_mails", { project, work, password, progress });
 }
 export const sendTestMail = (project: string, password: string | null, index: number) =>
   invoke<void>("send_test_mail", { project, password, index });
-/** Stops the printing or the sending of a project, after the current sheet. */
-export const stop = (project: string) => invoke<void>("stop", { project });
+/** Stops the printing or the sending with this name, after the current sheet. */
+export const stop = (work: string) => invoke<void>("stop", { work });
 
 /** Options of `options.xml`, under the names of AMC. */
 export interface ProjectSettings {
@@ -395,11 +400,12 @@ export const printChoices = (project: string) =>
   invoke<PrintChoices>("print_choices", { project });
 export function printSheets(
   project: string,
+  work: string,
   language: string,
   choices: { target: PrintTarget; first: number; last: number; answerSheet: AnswerSheet },
   printed: () => void,
 ) {
   const progress = new Channel<unknown>();
   progress.onmessage = printed;
-  return invoke<Printed>("print_sheets", { project, language, ...choices, progress });
+  return invoke<Printed>("print_sheets", { project, work, language, ...choices, progress });
 }

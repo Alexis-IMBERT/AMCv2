@@ -323,6 +323,7 @@ print-stopped = The printing stopped at the sheet { $sheet }, which may be incom
 
 tab-settings = Settings
 settings-hint = These settings belong to this project and AMC reads them too. Close the project in AMC before you change them.
+settings-forgotten = * AMC removes these settings when it opens the project, and uses those of its own preferences.
 settings-save = Save
 settings-saving = Saving…
 settings-cancel = Undo changes

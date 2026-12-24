@@ -1,9 +1,11 @@
-//! Printers of the system, with the commands of CUPS.
+//! Printers of the system, with the commands of CUPS or, on Windows, with
+//! PowerShell.
 
 use std::{path::Path, process::Command};
 
 use serde::Serialize;
 
+use super::windows;
 use crate::{Error, Result};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -22,8 +24,11 @@ pub struct PrinterOption {
     pub default: Option<String>,
 }
 
-/// Printers of this computer. There is no such list on Windows.
+/// Printers of this computer.
 pub fn printers() -> Result<Vec<Printer>> {
+    if cfg!(windows) {
+        return windows::printers();
+    }
     let names = run("lpstat", &["-e"])?;
     // This fails when there is none.
     let default = run("lpstat", &["-d"]).unwrap_or_default();
@@ -63,7 +68,10 @@ pub fn print(
     title: &str,
     file: &Path,
 ) -> Result<()> {
-    let mut command = Command::new("lp");
+    if cfg!(windows) {
+        return windows::print(printer, options, title, file);
+    }
+    let mut command = amc_project::command("lp");
     if let Some(printer) = printer {
         command.args(["-d", printer]);
     }
@@ -76,7 +84,11 @@ pub fn print(
 
 fn run(program: &str, arguments: &[&str]) -> Result<String> {
     // The answers are read, so they must not be translated.
-    output(Command::new(program).args(arguments).env("LC_ALL", "C"))
+    output(
+        amc_project::command(program)
+            .args(arguments)
+            .env("LC_ALL", "C"),
+    )
 }
 
 /// Runs a program that must succeed, and returns what it says.

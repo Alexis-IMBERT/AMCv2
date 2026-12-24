@@ -190,6 +190,7 @@ dependencies = [
 name = "amc-txt"
 version = "0.0.0"
 dependencies = [
+ "amc-project",
  "regex",
  "serde",
  "tempfile",
