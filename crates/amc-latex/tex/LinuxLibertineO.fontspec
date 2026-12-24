@@ -1,0 +1,26 @@
+% Read by fontspec for the font Linux Libertine O, the usual one of AMC-TXT.
+% XeTeX finds a font by its name only if the system has it. On macOS and
+% Windows, the font often comes with the LaTeX package libertine instead.
+\ifdefined\IfFontExistsTF\else\expandafter\endinput\fi
+\IfFontExistsTF{Linux Libertine O}{}{%
+  % With MiKTeX, looking for this file installs the package.
+  \IfFileExists{libertine.sty}{}{}%
+  \IfFontExistsTF{LinLibertine_R.otf}{%
+    \defaultfontfeatures[Linux Libertine O]{
+      Extension = .otf,
+      UprightFont = LinLibertine_R,
+      ItalicFont = LinLibertine_RI,
+      BoldFont = LinLibertine_RB,
+      BoldItalicFont = LinLibertine_RBI
+    }%
+  }{%
+    \PackageWarningNoLine{amcv2}{Linux Libertine O not found: Latin Modern is used}%
+    \defaultfontfeatures[Linux Libertine O]{
+      Extension = .otf,
+      UprightFont = lmroman10-regular,
+      ItalicFont = lmroman10-italic,
+      BoldFont = lmroman10-bold,
+      BoldItalicFont = lmroman10-bolditalic
+    }%
+  }%
+}

@@ -40,6 +40,9 @@ const SAFE_ARGUMENTS: [&str; 9] = [
 ];
 /// Package of AMC for the sources, which are usually installed with it.
 const PACKAGE: &str = include_str!("../tex/automultiplechoice.sty");
+
+/// Tells `XeTeX` where to find the usual font of AMC-TXT.
+const FONT: &str = include_str!("../tex/LinuxLibertineO.fontspec");
 const PDF_CONVERTERS: [&str; 4] = ["dvipdfmx", "dvipdfm", "xdvipdfmx", "dvipdf"];
 /// Files written by a compilation.
 pub(crate) const OUTPUTS: [&str; 6] = ["pdf", "dvi", "ps", "xy", "amc", "fls"];
@@ -209,14 +212,20 @@ pub(crate) struct Compiler<'a> {
     pub log: &'a mut dyn FnMut(&str),
 }
 
-/// Copy of the LaTeX package, for computers without AMC.
+/// Copy of the LaTeX package, for computers without AMC, and the place of the
+/// font of AMC-TXT.
 pub(crate) struct Package(TempDir);
 
 impl Package {
     pub fn new() -> Result<Self> {
         let folder = tempfile::tempdir().map_err(Error::write(&std::env::temp_dir()))?;
-        let path = folder.path().join("automultiplechoice.sty");
-        fs::write(&path, PACKAGE).map_err(Error::write(&path))?;
+        for (name, content) in [
+            ("automultiplechoice.sty", PACKAGE),
+            ("LinuxLibertineO.fontspec", FONT),
+        ] {
+            let path = folder.path().join(name);
+            fs::write(&path, content).map_err(Error::write(&path))?;
+        }
         Ok(Self(folder))
     }
 

@@ -269,6 +269,8 @@ Il y a quelques écarts voulus :
 
 La consigne du numéro d'étudiant, que la source peut omettre, est écrite dans la langue du système, en français ou en anglais (`--language`).
 
+Ces sources utilisent la police « Linux Libertine O », cherchée par son nom : XeTeX ne la trouve que si le système la connaît, ce qui est rare sur macOS et Windows, et AMC s'arrête alors sur une erreur. AMCv2 donne à `fontspec` un fichier `LinuxLibertineO.fontspec` : si le système n'a pas la police, elle est prise dans l'extension LaTeX `libertine` ; si elle n'y est pas non plus, Latin Modern la remplace, avec un avertissement dans le journal. Le LaTeX obtenu ne change pas.
+
 ### Sécurité
 
 Un projet peut venir d'une autre personne. AMC lance sans demander tout ce que le projet indique. `amc-latex` refuse, sauf avec `--allow-commands`, ce qui peut lancer un programme ou écrire n'importe quel fichier :
