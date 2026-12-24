@@ -622,3 +622,30 @@ fn sends_a_test_to_the_sender_only() {
     assert!(!mail.contains("zoe@") && !mail.contains("cc@"), "{mail}");
     assert_eq!(exam.statuses(), before);
 }
+
+#[test]
+fn leaves_out_the_students_with_several_sheets() {
+    let mut exam = Exam::new();
+    let capture = Connection::open(exam.project.database_path(Module::Capture)).unwrap();
+    let sql = "INSERT INTO capture_page (student,page,copy) VALUES (?,1,0)";
+    for sheet in 1..=6 {
+        capture.execute(sql, [sheet]).unwrap();
+    }
+    let association = exam.project.database_path(Module::Association);
+    let sql = "UPDATE association_association SET manual='5' WHERE student=1";
+    Connection::open(&association)
+        .unwrap()
+        .execute(sql, [])
+        .unwrap();
+    touch(&association, 1000);
+    let mails = exam.mails();
+    assert_eq!(mails.mails, []);
+    let several = mails.not_sent.iter();
+    let several = several.filter(|sheet| sheet.reason == NotSentReason::SeveralSheets);
+    let mut several: Vec<_> = several.map(|sheet| sheet.student).collect();
+    several.sort_unstable();
+    assert_eq!(several, [1, 5]);
+
+    exam.settings.students.several_sheets = true;
+    assert_eq!(exam.mails().mails.len(), 2);
+}

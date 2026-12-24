@@ -221,7 +221,7 @@ Pendant la compilation, l'extension LaTeX `automultiplechoice` écrit deux fichi
 Différences avec AMC :
 
 - la source est toujours copiée dans le projet ;
-- l'archive doit être en ZIP. Les chemins qui sortent du projet, les fichiers cachés et les liens sont écartés, et le contenu est limité à 1 Gio ;
+- l'archive doit être en ZIP. Les chemins qui sortent du projet, les fichiers cachés et les liens sont écartés, et le contenu est limité à 1 Gio. Une source que `options.xml` place hors du projet est ignorée ;
 - s'il y a plusieurs fichiers LaTeX, la source est le seul qui contient `\documentclass`. S'il y en a plusieurs, la création est refusée. AMC prend le dernier fichier `.tex` trouvé ;
 - les exemples ne sont pas convertis dans un autre encodage : ils restent en UTF-8.
 
@@ -477,6 +477,7 @@ Différences voulues avec AMC :
 - les copies sans adresse, sans étudiant ou sans fichier sont signalées ; AMC les passe sans le dire ;
 - le serveur et le mot de passe sont vérifiés avant le premier courriel, et l'envoi s'arrête si le serveur ne répond plus ou si les copies sont annotées à nouveau entre-temps ;
 - un fichier joint absent arrête la commande avant l'envoi ; `AMC-mailing` l'ignore ;
+- les copies d'un étudiant qui en a plusieurs ne sont pas envoyées, sauf si le projet le permet : l'une peut être celle de quelqu'un d'autre. AMC les envoie toutes. Pour la même raison, `associate` compte ensemble les codes `5` et `05`, qui désignent le même étudiant ;
 - le mot de passe n'est jamais envoyé sans chiffrement, sauf à un serveur du même ordinateur ;
 - le nom d'une copie dans la base ne peut pas désigner un fichier d'un autre dossier. Les fichiers joints du projet, eux, peuvent venir de n'importe où : les vérifier dans l'aperçu d'un projet reçu de quelqu'un.
 

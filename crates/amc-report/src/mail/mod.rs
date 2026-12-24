@@ -4,7 +4,7 @@ mod server;
 mod settings;
 
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     fs::File,
     io::Read,
     ops::ControlFlow,
@@ -13,7 +13,7 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
-use amc_association::Students;
+use amc_association::{Stored, Students, associations};
 use amc_project::{Module, Project, Subject};
 use amc_scoring::Value;
 use lettre::{
@@ -114,6 +114,8 @@ pub enum NotSentReason {
     AlreadySent,
     /// Nobody in the list is associated with this sheet.
     UnknownStudent,
+    /// The student has another sheet: one of them can be that of someone else.
+    SeveralSheets,
     NoAddress,
     InvalidAddress {
         address: String,
@@ -161,7 +163,33 @@ pub fn mails(
     for subject in &subjects {
         add_subject(&mut mails, subject, settings, mailing, &list, sheets)?;
     }
+    if mailing.kind == MailKind::Annotated && !settings.students.several_sheets {
+        leave_out_shared(&mut mails, project, settings)?;
+    }
     Ok(mails)
+}
+
+/// Leaves out the sheets of the students who have several ones, unless this is
+/// expected. AMC sends them all.
+fn leave_out_shared(mails: &mut Mails, project: &Project, settings: &Settings) -> Result<()> {
+    let mut students = settings.students.clone();
+    if students.key.is_none() {
+        students.key = Stored::read(project)?.key;
+    }
+    let sheets = associations(project, &students)?;
+    let shared = sheets.into_iter().filter(|sheet| sheet.shared);
+    let shared: HashSet<_> = shared.map(|sheet| (sheet.student, sheet.copy)).collect();
+    let (left_out, ready) = std::mem::take(&mut mails.mails)
+        .into_iter()
+        .partition(|mail| shared.contains(&(mail.student, mail.copy)));
+    mails.mails = ready;
+    let left_out: Vec<Mail> = left_out;
+    mails.not_sent.extend(left_out.iter().map(|mail| NotSent {
+        student: mail.student,
+        copy: mail.copy,
+        reason: NotSentReason::SeveralSheets,
+    }));
+    Ok(())
 }
 
 /// Adds the emails for the sheets of a subject.

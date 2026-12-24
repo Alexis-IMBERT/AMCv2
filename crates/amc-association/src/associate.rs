@@ -10,7 +10,7 @@ use rusqlite::{
 };
 use serde::Serialize;
 
-use crate::{Code, Error, Result, Settings, Students};
+use crate::{Code, Error, Result, Settings, Students, students::same_number};
 
 /// Manual association of a sheet whose student is not in the list.
 const UNKNOWN: &str = "NONE";
@@ -85,20 +85,21 @@ pub fn associate(project: &Project, settings: &Settings) -> Result<Report> {
     let mut identifiers: HashMap<&str, Vec<&str>> = HashMap::new();
     for identifier in students.students.iter().filter_map(|s| s.value(key)) {
         if !identifier.is_empty() {
-            let same = identifiers.entry(identifier.trim_start_matches('0'));
+            let same = identifiers.entry(short(identifier));
             same.or_default().push(identifier);
         }
     }
 
     let mut databases = Vec::new();
-    // On how many sheets each code was read.
+    // On how many sheets each code was read. Unlike AMC, `5` and `05` are the
+    // same one: they would give two sheets to the same student.
     let mut counts: HashMap<String, i64> = HashMap::new();
     for subject in project.captured_subjects()? {
         subject.create(Module::Association)?;
         let modules = [Module::Scoring, Module::Capture, Module::Layout];
         let db = subject.writable(Module::Association, &modules)?;
         for read in read_codes(&db, code, settings.several_sheets)? {
-            *counts.entry(read.code).or_default() += read.sheets;
+            *counts.entry(counted(&read.code).to_owned()).or_default() += read.sheets;
         }
         databases.push(db);
     }
@@ -127,8 +128,21 @@ pub fn associate(project: &Project, settings: &Settings) -> Result<Report> {
     Ok(report)
 }
 
+/// Zeros at the start do not count.
+fn short(code: &str) -> &str {
+    code.trim_start_matches('0')
+}
+
+/// Code under which a sheet is counted. No code at all is not zero.
+fn counted(code: &str) -> &str {
+    match short(code) {
+        "" if !code.is_empty() => "0",
+        short => short,
+    }
+}
+
 /// Associates the sheets of a subject. `counts` tells on how many sheets of all
-/// the subjects each code is.
+/// the subjects each code is, without the zeros at its start.
 fn store_codes(
     db: &Connection,
     code: &Code,
@@ -138,7 +152,7 @@ fn store_codes(
     report: &mut Report,
 ) -> Result<()> {
     for read in read_codes(db, code, settings.several_sheets)? {
-        let sheets = counts.get(&read.code).copied().unwrap_or(0);
+        let sheets = counts.get(counted(&read.code)).copied().unwrap_or(0);
         let sheets = sheets.max(read.sheets);
         if sheets > 1 {
             let problem = Problem::SeveralSheets {
@@ -155,7 +169,7 @@ fn store_codes(
         if read.code.is_empty() {
             continue;
         }
-        let same = identifiers.get(read.code.trim_start_matches('0'));
+        let same = identifiers.get(short(&read.code));
         match same.and_then(|same| Some((same.last()?, same.len()))) {
             Some((identifier, students)) => {
                 db.execute(
@@ -372,13 +386,17 @@ pub fn associations(project: &Project, settings: &Settings) -> Result<Vec<Associ
     }
     let mut counts: HashMap<String, usize> = HashMap::new();
     for identifier in associations.iter().filter_map(Association::identifier) {
-        *counts.entry(identifier.to_owned()).or_default() += 1;
+        *counts
+            .entry(same_number(identifier).to_owned())
+            .or_default() += 1;
     }
     for sheet in &mut associations {
         let Some(identifier) = sheet.identifier() else {
             continue;
         };
-        let shared = counts.get(identifier).is_some_and(|count| *count > 1);
+        let shared = counts
+            .get(same_number(identifier))
+            .is_some_and(|count| *count > 1);
         let student = students.find(key, identifier);
         sheet.name = student.map(|student| student.name.clone());
         sheet.shared = shared;
