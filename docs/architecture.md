@@ -113,7 +113,7 @@ Critère d'acceptation, sur tous les scans des tests d'origine : mêmes pages id
 | Scans | Pages lues | Écarts |
 |---|---|---|
 | Suite de tests d'AMC (sujets avec marques) | 212, soit 11 891 cases | aucun, au pixel près |
-| Les mêmes, déformés au hasard (rotation, bruit, taches, coins effacés, JPEG…) | 1 759 sur 1 928, les mêmes qu'AMC, soit 100 322 cases | aucun pour la page reconnue ; nombre de pixels noirs différent pour 1,4 % des cases, de 13 pixels au plus |
+| Les mêmes, déformés au hasard (rotation, bruit, taches, coins effacés, JPEG…) | 1 759 sur 1 928, les mêmes qu'AMC, soit 100 322 cases | aucun pour la page reconnue ; nombre de pixels noirs différent pour 1,4 % des cases, de 13 pixels au plus (mesuré avant la conversion en gris de la PR 34) |
 
 Notées par AMC, les saisies faites par `amc-omr` donnent les mêmes notes que celles d'AMC.
 

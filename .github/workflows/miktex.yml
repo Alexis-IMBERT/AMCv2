@@ -36,6 +36,13 @@ jobs:
           "$bin/miktex" --admin packages update
           "$bin/miktex" packages update
           "$bin/pdflatex" --version
+      # Without AMCv2, to know which of the two is wrong.
+      - name: Try the automatic installation of packages
+        run: |
+          mkdir "$RUNNER_TEMP/plain"
+          cd "$RUNNER_TEMP/plain"
+          printf '%s\n' '\documentclass{article}' '\usepackage[utf8x]{inputenc}' '\begin{document}' 'é' '\end{document}' > plain.tex
+          pdflatex -interaction=nonstopmode plain.tex
       # The folder has a space, an accent and a long name, as on a real computer.
       - name: Make subjects from the examples, twice
         run: |
@@ -50,4 +57,10 @@ jobs:
             target/debug/amcv2 prepare "$project" --keep-previous
             target/debug/amcv2 update-strategy "$project/versions/1"
             echo "::endgroup::"
+          done
+      - name: Show the logs of MiKTeX
+        if: failure()
+        run: |
+          for logs in "$LOCALAPPDATA/MiKTeX/miktex/log" "$PROGRAMDATA/MiKTeX/miktex/log"; do
+            tail -n 40 "$(cygpath "$logs")"/*.log || true
           done
