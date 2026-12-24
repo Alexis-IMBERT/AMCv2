@@ -58,8 +58,10 @@ pub struct Marks {
     names_error: Option<String>,
 }
 
-pub fn text(error: impl std::fmt::Display) -> String {
-    error.to_string()
+pub fn text(error: impl std::fmt::Display + std::fmt::Debug) -> String {
+    let message = error.to_string();
+    crate::feedback::remember(&error, &message);
+    message
 }
 
 pub fn open(project: &Path) -> Result<Project> {

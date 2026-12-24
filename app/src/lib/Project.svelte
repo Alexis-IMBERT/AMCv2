@@ -1,6 +1,8 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import * as core from "./core";
+  import { note } from "./feedback";
+  import Feedback from "./Feedback.svelte";
   import { t } from "./i18n.svelte";
   import { record } from "./journal";
   import MailView from "./Mail.svelte";
@@ -36,6 +38,7 @@
   function show(next: (typeof tabs)[number]) {
     tab = next;
     record({ event: "tab", name: next });
+    note({ name: `tab ${next}` });
     if (next === "overview") void load();
   }
   onMount(load);
@@ -57,6 +60,7 @@
       </nav>
     {/if}
     <div class="end">
+      <Feedback />
       {#if overview && !overview.outdated}<StepSettings {project} />{/if}
       <button onclick={close}>{t(overview?.kept ? "back-to-project" : "close-project")}</button>
     </div>

@@ -531,3 +531,16 @@ sheets-unnamed = { $count ->
     [one] 1 sheet has no student: the name of its file will only have its number. Associate it first in “Students”.
    *[other] { $count } sheets have no student: the names of their files will only have their numbers. Associate them first in “Students”.
 }
+feedback = Send feedback
+feedback-public = GitHub issues are public: do not write the name of a student. The application sends nothing; you publish it yourself.
+feedback-title = Title
+feedback-text = What did you want to do, and what happened?
+feedback-details = Technical information attached
+feedback-details-hint = Version, system, last actions, durations and kinds of errors. No name, mark, file nor error message. You can change or erase everything.
+feedback-issue = Open a GitHub issue
+feedback-copy = Copy the feedback
+feedback-issue-hint = The issue opens in your browser, already filled in; a GitHub account is needed to publish it. Without one, copy the feedback and send it to the person who gave you the application.
+feedback-copied = The feedback is copied.
+feedback-opened = The issue is open in your browser. Read it again, then publish it.
+feedback-too-long = The text is too long to be filled in. It is copied: paste it in the issue that is open in your browser.
+feedback-not-copied = The text could not be copied. Select it and copy it by hand.
