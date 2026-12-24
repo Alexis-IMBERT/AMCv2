@@ -81,6 +81,13 @@ prepare = Make the documents
 preparing = LaTeX is running…
 strategy-error = The documents are made, but their scoring could not be read: { $error }
 prepared = The documents are ready.
+missing-letters = { $count ->
+        [one] A letter is
+       *[other] { $count } letters are
+    } missing from the subject, because its font does not have { $count ->
+        [one] it
+       *[other] them
+    }: { $letters }. Do not print it before you change the font or the text.
 log = Output of LaTeX
 commands-question = This source needs to run other programs on your computer. Accept only if you trust the person who wrote it.
 commands-yes = Run these programs

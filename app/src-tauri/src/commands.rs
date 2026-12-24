@@ -439,6 +439,8 @@ pub struct Subject {
     source: PathBuf,
     sheets: u32,
     documents: Vec<Document>,
+    /// Letters that are not printed, because the fonts do not have them.
+    missing_letters: Vec<String>,
     /// Subjects that were replaced, and can still be marked.
     kept: Vec<KeptSubject>,
 }
@@ -492,6 +494,7 @@ pub fn subject(project: PathBuf) -> Result<Subject> {
     });
     Ok(Subject {
         documents: documents.into(),
+        missing_letters: amc_latex::missing_letters(&project).map_err(text)?,
         sheets: settings.sheets,
         source: settings.source,
         kept,

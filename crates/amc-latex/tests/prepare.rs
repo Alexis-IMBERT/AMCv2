@@ -4,7 +4,7 @@ mod common;
 
 use std::{fs, path::Path};
 
-use amc_latex::{Document, Engine, Error, Settings, prepare, update_strategy};
+use amc_latex::{Document, Engine, Error, Settings, missing_letters, prepare, update_strategy};
 use amc_project::{Module, Project};
 use common::{case, compare, rows};
 use tempfile::TempDir;
@@ -106,6 +106,24 @@ fn prepares_a_project_as_amc() {
         assert!(runs[4].contains(r"\def\ScoringExterne{1}"));
         assert!(runs[4].contains(r"\def\codeDigitExterne{squarebrackets}"));
     }
+}
+
+#[test]
+fn remembers_the_letters_that_the_subject_misses() {
+    let exam = Exam::new("missing=中");
+    let settings = exam.settings();
+    let prepared = exam.prepare(&settings).unwrap();
+    assert!(prepared.missing_letters.iter().eq(["中 (U+4E2D)"]));
+    assert_eq!(missing_letters(&exam.project()).unwrap(), ["中 (U+4E2D)"]);
+
+    // The subject stays after an error.
+    exam.source("error=SujetExterne");
+    exam.prepare(&settings).unwrap_err();
+    assert_eq!(missing_letters(&exam.project()).unwrap().len(), 1);
+
+    exam.source("");
+    exam.prepare(&settings).unwrap();
+    assert!(missing_letters(&exam.project()).unwrap().is_empty());
 }
 
 #[test]

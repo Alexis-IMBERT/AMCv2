@@ -1,7 +1,7 @@
 //! Preparation of the documents of a project.
 
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, BTreeSet},
     fs,
     path::{Path, PathBuf},
     process::Stdio,
@@ -24,6 +24,9 @@ const PRINTED: i64 = 3;
 /// that they receive.
 const KEPT: &str = ".amcv2-";
 const PREVIOUS: &str = "previous-";
+/// Name of the variable with the letters that the subject misses.
+const MISSING_LETTERS: &str = "build:missingletters";
+
 /// Start of the names of the variables that are options of the project.
 const OPTION: &str = "project:";
 /// Options that the LaTeX package or the source may give. The others
@@ -152,6 +155,9 @@ pub struct Prepared {
     pub layout: Layout,
     /// Names that some systems may change, because of their accents.
     pub unusual_names: Vec<String>,
+    /// Letters that are not printed in the subject, because its fonts do not
+    /// have them.
+    pub missing_letters: BTreeSet<String>,
     /// Values given by the source.
     pub variables: BTreeMap<String, String>,
     /// Options of the project that the source chooses.
@@ -417,6 +423,7 @@ pub fn prepare(
     if builder.header.nominative {
         variables.insert(format!("{OPTION}nombre_copies"), "0".to_owned());
     }
+    let missing_letters = output.missing_letters()?;
     variables.extend(output.package.map(|v| ("styversion".to_owned(), v)));
 
     if settings.solution {
@@ -474,6 +481,7 @@ pub fn prepare(
                 [&format!("tex:{name}"), value],
             )?;
         }
+        write_missing_letters(db, &missing_letters)?;
         annotations_outdated(db)?;
         for (document, path) in &settings.documents {
             replaced.replace(path, files.get(document).map(PathBuf::as_path))?;
@@ -519,12 +527,41 @@ pub fn prepare(
             .collect(),
         layout,
         unusual_names,
+        missing_letters,
         variables,
         options,
         not_removed,
         previous,
         interrupted,
     })
+}
+
+/// Remembers the letters, for the next time the project is open. AMC does not
+/// use this variable, and erases it when it makes the subject again.
+fn write_missing_letters(db: &Transaction, letters: &BTreeSet<String>) -> Result<()> {
+    if !letters.is_empty() {
+        let letters: Vec<&str> = letters.iter().map(String::as_str).collect();
+        db.execute(
+            "INSERT INTO layout_variables (name,value) VALUES (?,?)",
+            [MISSING_LETTERS, &letters.join("\n")],
+        )?;
+    }
+    Ok(())
+}
+
+/// Letters that are not printed in the current subject, because its fonts do
+/// not have them.
+pub fn missing_letters(project: &Project) -> Result<Vec<String>> {
+    let db = match project.database(Module::Layout) {
+        Err(amc_project::Error::Missing(_)) => return Ok(Vec::new()),
+        db => db?,
+    };
+    let sql = "SELECT value FROM layout_variables WHERE name=?";
+    let letters = db
+        .query_row(sql, [MISSING_LETTERS], |row| row.get::<_, String>(0))
+        .optional()?;
+    let letters = letters.unwrap_or_default();
+    Ok(letters.lines().map(str::to_owned).collect())
 }
 
 /// Options that the source gives to the project, chosen as AMC does.

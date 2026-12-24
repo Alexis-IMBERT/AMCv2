@@ -86,6 +86,13 @@ prepare = Créer les documents
 preparing = LaTeX travaille…
 strategy-error = Les documents sont créés, mais leur barème n'a pas pu être lu : { $error }
 prepared = Les documents sont prêts.
+missing-letters = { $count ->
+        [one] Une lettre manque
+       *[other] { $count } lettres manquent
+    } dans le sujet, car sa police ne { $count ->
+        [one] l'a
+       *[other] les a
+    } pas : { $letters }. Ne l'imprimez pas avant d'avoir changé la police ou le texte.
 log = Messages de LaTeX
 commands-question = Cette source doit lancer d'autres programmes sur votre ordinateur. N'acceptez que si vous faites confiance à la personne qui l'a écrite.
 commands-yes = Lancer ces programmes

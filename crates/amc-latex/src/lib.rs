@@ -23,6 +23,6 @@ pub use create::{Model, Origin, create, is_portable, models};
 pub use defects::{Defect, Page, defects};
 pub use error::{Error, Result};
 pub use positions::{Layout, store_characters, store_corrected_pages, store_layout};
-pub use prepare::{Prepared, Settings, prepare, update_strategy};
+pub use prepare::{Prepared, Settings, missing_letters, prepare, update_strategy};
 pub use strategy::{Strategy, store_strategy};
 pub use versions::{Kept, Style, sheet_numbers, style};
