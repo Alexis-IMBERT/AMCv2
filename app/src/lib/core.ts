@@ -1,19 +1,25 @@
 // Calls to the core. The types follow the Rust structures.
 import { Channel, invoke as call } from "@tauri-apps/api/core";
+import { note, noteError } from "./feedback";
 import { described, isJournalOn, record } from "./journal";
 
 /** Calls the core, and writes it in the journal if the user wants one. */
 async function invoke<T>(name: string, values?: Record<string, unknown>): Promise<T> {
-  if (!isJournalOn()) return call<T>(name, values);
   const start = Date.now();
   // The end may never come.
-  record({ event: "start", name, values: described(values) });
+  const step = note({ name, duration: null });
+  if (isJournalOn()) record({ event: "start", name, values: described(values) });
   try {
     const result = await call<T>(name, values);
-    record({ event: "end", name, ms: Date.now() - start, result: described(result) });
+    const ms = Date.now() - start;
+    if (isJournalOn()) record({ event: "end", name, ms, result: described(result) });
+    step.duration = ms;
     return result;
   } catch (reason) {
-    record({ event: "error", name, ms: Date.now() - start, reason: described(reason) });
+    const ms = Date.now() - start;
+    if (isJournalOn()) record({ event: "error", name, ms, reason: described(reason) });
+    step.duration = ms;
+    void noteError(step, reason);
     throw reason;
   }
 }

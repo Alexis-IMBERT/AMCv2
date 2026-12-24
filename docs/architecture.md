@@ -554,6 +554,8 @@ Pour chaque page lue, l'application montre comme AMC la proximité des cases ave
 
 Un journal de débogage peut être activé dans l'accueil ou dans les réglages. Il note chaque commande de l'application, ses valeurs, son résultat et ses erreurs dans `journal.jsonl`, dans le dossier des journaux de l'utilisateur. Il contient des noms d'étudiants et de fichiers, jamais de mot de passe, et n'est envoyé nulle part. Au-delà de 20 Mo, le fichier précédent est remplacé.
 
+Le bouton « Envoyer un retour » prépare une issue GitHub et l'ouvre dans le navigateur, ou copie le même texte ; l'application n'envoie rien et n'a besoin d'aucun compte. Comme les issues sont publiques, le rapport joint n'est pas tiré du journal : il ne contient que ce que le programme écrit lui-même (version, système, noms des commandes et des onglets, durées, types des erreurs sans leurs messages). L'utilisateur le voit et peut le modifier.
+
 La fenêtre n'a accès ni au réseau ni aux fichiers : elle passe par les commandes de `commands.rs` et par le sélecteur de dossier du système.
 
 ## 9. Traductions

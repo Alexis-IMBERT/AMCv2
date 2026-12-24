@@ -32,6 +32,8 @@
     return () => (closed = true);
   });
   $effect(() => {
+    // The former page must not stay under the new number.
+    image = "";
     if (page === undefined) return;
     let closed = false;
     let url = "";

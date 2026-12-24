@@ -1,5 +1,6 @@
 <script lang="ts">
   import { open as choose } from "@tauri-apps/plugin-dialog";
+  import Feedback from "./Feedback.svelte";
   import Journal from "./Journal.svelte";
   import NewProject from "./NewProject.svelte";
   import { language, languages, setLanguage, t, type Language } from "./i18n.svelte";
@@ -58,7 +59,10 @@
       {/each}
     </ul>
   {/if}
-  {#if !creating}<Journal />{/if}
+  {#if !creating}
+    <Journal />
+    <Feedback />
+  {/if}
 </main>
 
 <style>

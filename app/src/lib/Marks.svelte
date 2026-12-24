@@ -14,6 +14,7 @@
   let result = $state<core.Marks | null>(null);
   let busy = $state<"marks" | "strategy" | null>(null);
   let error = $state("");
+  let isMade = $state(true);
   const marks = $derived(result?.marks ?? []);
   const average = $derived(marks.reduce((sum, mark) => sum + mark.mark, 0) / marks.length);
 
@@ -36,13 +37,22 @@
       if (number === last) busy = null;
     }
   }
-  onMount(() => run("marks", core.marks));
+  async function load() {
+    void run("marks", core.marks);
+    try {
+      isMade = (await core.overview(project)).summary.sheets > 0;
+    } catch {
+      // The core tells what is missing.
+      isMade = true;
+    }
+  }
+  onMount(load);
   // Work that began before this tab was shown may change the marks.
   let working = false;
   $effect(() => {
     const ended = working && !isBusy(project);
     working = isBusy(project);
-    if (ended && untrack(() => busy) === null) void run("marks", core.marks);
+    if (ended && untrack(() => busy) === null) void load();
   });
 </script>
 
@@ -50,13 +60,13 @@
   <div class="actions">
     <button
       class="primary"
-      disabled={busy !== null || isBusy(project)}
+      disabled={!isMade || busy !== null || isBusy(project)}
       onclick={() => run("marks", core.computeMarks)}
     >
       {busy === "marks" ? t("computing") : t("compute-marks")}
     </button>
     <button
-      disabled={busy !== null || isBusy(project)}
+      disabled={!isMade || busy !== null || isBusy(project)}
       aria-describedby="strategy-hint"
       onclick={() => run("strategy", core.updateStrategy)}
     >
@@ -77,6 +87,7 @@
     <StepSettings {project} groups={["marks"]} />
   </div>
   <p class="muted" id="strategy-hint">{t("read-strategy-hint")}</p>
+  {#if !isMade}<p class="notice">{t("marks-no-subject")}</p>{/if}
   {#if result?.check_error}
     <p class="notice">{t("marks-unchecked", { error: result.check_error })}</p>
   {/if}

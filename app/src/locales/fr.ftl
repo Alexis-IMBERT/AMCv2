@@ -539,3 +539,17 @@ sheets-unnamed = { $count ->
     [one] { $count } copie n'a pas d'étudiant : le nom de son fichier n'aura que son numéro. Associez-la d'abord dans « Étudiants ».
    *[other] { $count } copies n'ont pas d'étudiant : le nom de leur fichier n'aura que leur numéro. Associez-les d'abord dans « Étudiants ».
 }
+feedback = Envoyer un retour
+feedback-public = Les issues GitHub sont publiques : n'écrivez aucun nom d'étudiant. Rien n'est envoyé par l'application ; vous publiez vous-même.
+feedback-title = Titre
+feedback-text = Que vouliez-vous faire, et que s'est-il passé ?
+feedback-details = Informations techniques jointes
+feedback-details-hint = Version, système, dernières actions, durées et types d'erreurs. Ni nom, ni note, ni fichier, ni message d'erreur. Vous pouvez tout modifier ou effacer.
+feedback-issue = Ouvrir une issue GitHub
+feedback-copy = Copier le retour
+feedback-issue-hint = L'issue s'ouvre déjà remplie dans votre navigateur ; il faut un compte GitHub pour la publier. Sans compte, copiez le retour et envoyez-le à la personne qui vous a donné l'application.
+feedback-copied = Le retour est copié.
+feedback-opened = L'issue est ouverte dans votre navigateur. Relisez-la, puis publiez-la.
+feedback-too-long = Le texte est trop long pour être prérempli. Il est copié : collez-le dans l'issue ouverte dans votre navigateur.
+feedback-not-copied = Le texte n'a pas pu être copié. Sélectionnez-le et copiez-le à la main.
+marks-no-subject = Créez d'abord les documents, dans « Sujet » : les notes ont besoin des questions et du barème.

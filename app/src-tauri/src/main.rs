@@ -4,6 +4,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod commands;
+mod feedback;
 mod journal;
 mod mail;
 mod print;
@@ -54,6 +55,9 @@ fn main() {
             results::export,
             results::annotated_count,
             results::annotate,
+            feedback::error_kind,
+            feedback::program,
+            feedback::open_issue,
             journal::write_journal,
             journal::journal_file,
             results::open_result,
