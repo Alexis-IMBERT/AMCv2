@@ -4,6 +4,7 @@ import { SvelteSet } from "svelte/reactivity";
 import { settled } from "./changes";
 import * as core from "./core";
 import { language, t } from "./i18n.svelte";
+import { noAccount, storeAccount, storedAccount, storedMessage, storeMessage } from "./mail";
 
 const running = new SvelteSet<string>();
 
@@ -157,6 +158,101 @@ export class Files {
   }
 }
 
+export class Mailing {
+  account = $state<core.MailAccount>({ ...noAccount });
+  message = $state<core.MailText>({ column: null, subject: "", text: "", html: false });
+  /** Kept until the application is closed, and never stored. */
+  password = $state("");
+  again = $state(false);
+  columns = $state.raw<string[]>([]);
+  loaded = $state(false);
+  busy = $state<"prepare" | "test" | "send" | null>(null);
+  stopping = $state(false);
+  /** Whether the user must confirm the sending. */
+  asking = $state(false);
+  tested = $state(false);
+  error = $state("");
+  /** What will be sent, or what was. */
+  mails = $state.raw<core.Mails | null>(null);
+  sent = $state(false);
+  progress = $state(0);
+  #prepared = $state("");
+  #current = $derived(
+    JSON.stringify([this.account, this.message, this.again]),
+  );
+  /** Whether something changed since the emails were prepared. */
+  changed = $derived(this.#current !== this.#prepared);
+
+  constructor(readonly project: string) {}
+
+  async load() {
+    try {
+      const { account, message, columns } = await core.mailDefaults(this.project, language());
+      this.columns = columns;
+      if (this.loaded) return;
+      this.account = storedAccount() ?? account ?? { ...noAccount };
+      this.message = storedMessage(this.project) ?? message;
+      const { column } = this.message;
+      if (column !== null && !columns.includes(column)) this.message.column = null;
+      this.loaded = true;
+    } catch (reason) {
+      this.error = String(reason);
+    }
+  }
+  prepare() {
+    this.mails = null;
+    this.asking = this.sent = this.tested = false;
+    return this.#run("prepare", async () => {
+      const account = $state.snapshot(this.account);
+      const message = $state.snapshot(this.message);
+      const current = this.#current;
+      const { again } = this;
+      this.mails = await core.prepareMails(this.project, language(), { account, message, again });
+      this.#prepared = current;
+      storeAccount(account);
+      storeMessage(this.project, message);
+    });
+  }
+  test(index: number) {
+    this.tested = false;
+    return this.#run("test", async () => {
+      await core.sendTestMail(this.project, this.password || null, index);
+      this.tested = true;
+    });
+  }
+  send() {
+    this.asking = this.stopping = this.tested = false;
+    this.progress = 0;
+    return this.#run("send", async () => {
+      const progress = () => (this.progress += 1);
+      try {
+        this.mails = await core.sendMails(this.project, this.password || null, progress);
+        this.sent = true;
+      } catch (reason) {
+        // What was sent is only known after they are prepared again.
+        if (this.progress > 0) this.mails = null;
+        throw reason;
+      }
+    });
+  }
+  stop() {
+    this.stopping = true;
+    return core.stopMails();
+  }
+  async #run(what: "prepare" | "test" | "send", action: () => Promise<void>) {
+    if (this.busy) return;
+    this.busy = what;
+    this.error = "";
+    try {
+      await exclusive(this.project, action);
+    } catch (reason) {
+      this.error = String(reason);
+    } finally {
+      this.busy = null;
+    }
+  }
+}
+
 /** Keeps one object for each project. */
 function kept<T>(create: (project: string) => T): (project: string) => T {
   const all = new Map<string, T>();
@@ -169,4 +265,5 @@ function kept<T>(create: (project: string) => T): (project: string) => T {
 
 export const preparation = kept((project) => new Preparation(project));
 export const files = kept((project) => new Files(project));
+export const mailing = kept((project) => new Mailing(project));
 export const scanImport = kept((project) => new ScanImport(project));

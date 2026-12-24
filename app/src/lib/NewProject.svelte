@@ -49,7 +49,8 @@
       created(await core.createProject(folder, name, origin));
     } catch (reason) {
       const { code, message } = core.failure(reason);
-      error = code === "there" || code === "name" ? t(`error-${code}`) : message;
+      const known = core.creationErrors.find((other) => other === code);
+      error = known ? t(`error-${known}`, { error: message }) : message;
     }
     working = false;
   }

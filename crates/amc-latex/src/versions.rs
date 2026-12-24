@@ -118,14 +118,21 @@ pub(crate) fn store(project: &Project, settings: &Settings) -> Result<Kept> {
     let kept = project.versions()?;
     // The current subject can already be there, if the program was stopped
     // before it was replaced, or if AMC made the same one again.
-    let same = kept
-        .iter()
-        .rfind(|version| is_current(&version.project, settings));
-    if let Some(same) = same
-        && !has_all_data(project, &same.project)?
+    let mut same = None;
+    for version in kept.iter().rev() {
+        let same_files = has_same_positions(&version.project, settings);
+        if same_files || has_same_sheets(project, &version.project)? {
+            same = Some((version, same_files));
+            break;
+        }
+    }
+    // If only the sheets are the same, the program was stopped while it replaced
+    // the subject: the files can be those of the next one.
+    if let Some((same, same_files)) = same
+        && !(same_files && has_all_data(project, &same.project)?)
     {
         let directory = same.project.directory().to_owned();
-        if has_data(project)? {
+        if has_data(project)? && !has_all_data(&same.project, project)? {
             return Err(Error::SameSubject(directory));
         }
         let source = Settings::from_project(&same.project)?.source;
@@ -139,7 +146,7 @@ pub(crate) fn store(project: &Project, settings: &Settings) -> Result<Kept> {
     while versions.join(number.to_string()).exists() {
         number += 1;
     }
-    let number = same.map_or(number, |same| same.number);
+    let number = same.map_or(number, |(same, _)| same.number);
     let target = versions.join(number.to_string());
     let new = tempfile::Builder::new()
         .prefix(TEMPORARY)
@@ -259,10 +266,26 @@ fn has_all_data(project: &Project, version: &Project) -> Result<bool> {
 }
 
 /// Whether a subject that was kept has the positions of the current one.
-fn is_current(version: &Project, settings: &Settings) -> bool {
+fn has_same_positions(version: &Project, settings: &Settings) -> bool {
     let kept = Settings::from_project(version);
     let kept = kept.ok().and_then(|kept| fs::read(kept.positions).ok());
     kept.is_some() && kept == fs::read(&settings.positions).ok()
+}
+
+/// Whether the database has the sheets of a subject that was kept.
+fn has_same_sheets(project: &Project, version: &Project) -> Result<bool> {
+    for table in ["layout_box", "layout_mark", "layout_question"] {
+        let sql = format!(
+            "SELECT (SELECT COUNT(*) FROM \
+             (SELECT * FROM main.{table} EXCEPT SELECT * FROM other.{table})) \
+             + (SELECT COUNT(*) FROM \
+             (SELECT * FROM other.{table} EXCEPT SELECT * FROM main.{table}))"
+        );
+        if count(project, Module::Layout, &sql, Some(version))? > 0 {
+            return Ok(false);
+        }
+    }
+    Ok(true)
 }
 
 /// Removes from the project the annotated sheets of a subject that is now kept,

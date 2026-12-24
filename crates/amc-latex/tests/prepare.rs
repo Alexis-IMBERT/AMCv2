@@ -668,3 +668,40 @@ fn finds_any_subject_that_was_kept() {
     assert_eq!(exam.project().versions().unwrap().len(), 2);
     assert_eq!(sheets(&exam.project()), (5, 6));
 }
+
+#[test]
+fn keeps_a_subject_once_if_its_files_were_already_replaced() {
+    let exam = Exam::new("");
+    let mut settings = exam.settings();
+    settings.keep_previous = true;
+    exam.prepare(&settings).unwrap();
+    capture(&exam.project(), 1);
+    let first = exam.prepare(&settings).unwrap().previous.unwrap();
+    let kept = Project::open(&first.directory).unwrap();
+    let positions = fs::read(first.directory.join("DOC-calage.xy")).unwrap();
+
+    // The program was stopped before the databases were written: they are those
+    // of the former subject, but the files are those of the next one.
+    let interrupt = || {
+        for module in Module::ALL {
+            let copy = exam.project().database_path(module);
+            fs::remove_file(&copy).unwrap();
+            kept.copy_database(module, &copy).unwrap();
+        }
+    };
+    interrupt();
+    let previous = exam.prepare(&settings).unwrap().previous.unwrap();
+    assert_eq!(previous.directory, first.directory);
+    assert_eq!(exam.project().versions().unwrap().len(), 1);
+    assert_eq!(sheets(&exam.project()), (3, 4));
+    let now = fs::read(first.directory.join("DOC-calage.xy")).unwrap();
+    assert_eq!(now, positions);
+    assert_eq!(rows(&kept, "capture_page").len(), 1);
+
+    // Scans were read since then: they are not lost.
+    interrupt();
+    capture(&exam.project(), 2);
+    let error = exam.prepare(&settings).unwrap_err();
+    assert!(matches!(error, Error::SameSubject(_)), "{error}");
+    assert_eq!(rows(&exam.project(), "capture_page").len(), 2);
+}

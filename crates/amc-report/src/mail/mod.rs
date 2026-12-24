@@ -4,15 +4,16 @@ mod server;
 mod settings;
 
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     fs::File,
     io::Read,
+    ops::ControlFlow,
     path::{Path, PathBuf},
     thread::sleep,
     time::{SystemTime, UNIX_EPOCH},
 };
 
-use amc_association::Students;
+use amc_association::{Stored, Students, associations};
 use amc_project::{Module, Project, Subject};
 use amc_scoring::Value;
 use lettre::{
@@ -43,6 +44,7 @@ use server::Transport;
 const SENT: i64 = 1;
 const FAILED: i64 = 100;
 
+const STOPPED: &str = "the sending was stopped";
 const CHANGED: &str = "the files of the project changed during the sending";
 
 /// Digits of the marks in the texts.
@@ -112,6 +114,8 @@ pub enum NotSentReason {
     AlreadySent,
     /// Nobody in the list is associated with this sheet.
     UnknownStudent,
+    /// The student has another sheet: one of them can be that of someone else.
+    SeveralSheets,
     NoAddress,
     InvalidAddress {
         address: String,
@@ -159,7 +163,33 @@ pub fn mails(
     for subject in &subjects {
         add_subject(&mut mails, subject, settings, mailing, &list, sheets)?;
     }
+    if mailing.kind == MailKind::Annotated && !settings.students.several_sheets {
+        leave_out_shared(&mut mails, project, settings)?;
+    }
     Ok(mails)
+}
+
+/// Leaves out the sheets of the students who have several ones, unless this is
+/// expected. AMC sends them all.
+fn leave_out_shared(mails: &mut Mails, project: &Project, settings: &Settings) -> Result<()> {
+    let mut students = settings.students.clone();
+    if students.key.is_none() {
+        students.key = Stored::read(project)?.key;
+    }
+    let sheets = associations(project, &students)?;
+    let shared = sheets.into_iter().filter(|sheet| sheet.shared);
+    let shared: HashSet<_> = shared.map(|sheet| (sheet.student, sheet.copy)).collect();
+    let (left_out, ready) = std::mem::take(&mut mails.mails)
+        .into_iter()
+        .partition(|mail| shared.contains(&(mail.student, mail.copy)));
+    mails.mails = ready;
+    let left_out: Vec<Mail> = left_out;
+    mails.not_sent.extend(left_out.iter().map(|mail| NotSent {
+        student: mail.student,
+        copy: mail.copy,
+        reason: NotSentReason::SeveralSheets,
+    }));
+    Ok(())
 }
 
 /// Adds the emails for the sheets of a subject.
@@ -234,13 +264,14 @@ fn add_subject(
 }
 
 /// Sends the emails of [`mails`], and writes in the project which ones were
-/// accepted by the server. `progress` is called after each of them.
+/// accepted by the server. `progress` is called after each of them, and can stop
+/// before the next one.
 pub fn send(
     project: &Project,
     mailing: &Mailing,
     server: &Server,
     mut mails: Mails,
-    mut progress: impl FnMut(&Mail),
+    mut progress: impl FnMut(&Mail) -> ControlFlow<()>,
 ) -> Result<Mails> {
     let headers = Headers::read(mailing)?;
     let attachments = mails.attachments.iter().map(|file| read(file));
@@ -255,6 +286,7 @@ pub fn send(
         }
     }
     let transport = Transport::connect(server)?;
+    let last = mails.mails.len().saturating_sub(1);
     for (index, mail) in mails.mails.iter_mut().enumerate() {
         if index > 0 {
             sleep(mailing.delay);
@@ -281,9 +313,13 @@ pub fn send(
             },
         };
         let stored = store(db, mailing.kind, mail)?;
-        progress(mail);
+        let next = progress(mail);
         if !stored {
             mails.stopped = Some(CHANGED.into());
+            break;
+        }
+        if next.is_break() && index < last {
+            mails.stopped = Some(STOPPED.into());
             break;
         }
         if matches!(mail.state, MailState::Failed { .. })
@@ -294,6 +330,25 @@ pub fn send(
         }
     }
     Ok(mails)
+}
+
+/// Sends an email to its sender only, to try the server and see the result. The
+/// project does not change.
+pub fn send_test(mailing: &Mailing, server: &Server, mails: &Mails, mail: &Mail) -> Result<()> {
+    let headers = Headers {
+        cc: Vec::new(),
+        bcc: Vec::new(),
+        ..Headers::read(mailing)?
+    };
+    let attachments = mails.attachments.iter().map(|file| read(file));
+    let attachments = attachments.collect::<Result<Vec<_>>>()?;
+    let mail = Mail {
+        to: mailing.sender.clone(),
+        ..mail.clone()
+    };
+    let message = message(&headers, mailing, &mail, &attachments)?;
+    let transport = Transport::connect(server)?;
+    transport.send(&message).map_err(Error::Mail)
 }
 
 /// Column of the project, or the one with the most addresses.

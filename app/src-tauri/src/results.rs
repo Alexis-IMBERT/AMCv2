@@ -7,7 +7,7 @@ use amc_report::{Annotated, Annotation, Language, Report, Settings};
 
 use crate::commands::{Result, open, open_file, text};
 
-fn settings(project: &Project, language: &str) -> Result<Settings> {
+pub fn settings(project: &Project, language: &str) -> Result<Settings> {
     let mut settings = Settings::from_project(project).map_err(text)?;
     settings.language = match language {
         "fr" => Language::French,

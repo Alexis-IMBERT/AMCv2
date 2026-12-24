@@ -4,6 +4,7 @@ use std::{
     fs,
     io::{BufRead, BufReader, Write},
     net::{TcpListener, TcpStream},
+    ops::ControlFlow,
     path::Path,
     sync::{Arc, Mutex},
     time::Duration,
@@ -13,7 +14,7 @@ use amc_association::{Target, set_association};
 use amc_project::{Module, Preferences, Project};
 use amc_report::{
     Error, Language, Mail, MailKind, MailState, Mailing, Mails, NotSentReason, Security, Server,
-    Settings, Smtp, mails, send,
+    Settings, Smtp, mails, send, send_test,
 };
 use rusqlite::Connection;
 use tempfile::TempDir;
@@ -109,7 +110,9 @@ impl Exam {
     }
 
     fn send(&self, server: &Server) -> Result<Mails, Error> {
-        send(&self.project, &self.mailing, server, self.mails(), |_| {})
+        send(&self.project, &self.mailing, server, self.mails(), |_| {
+            ControlFlow::Continue(())
+        })
     }
 
     fn report(&self) -> Connection {
@@ -306,6 +309,7 @@ fn stops_if_the_sheets_are_annotated_again() {
     let change = |_: &Mail| {
         let change = "UPDATE report_student SET timestamp=3000 WHERE student=1";
         exam.report().execute(change, []).unwrap();
+        ControlFlow::Continue(())
     };
     let (server, received) = server("nobody", usize::MAX);
     let mails = exam.mails();
@@ -583,4 +587,65 @@ fn sends_the_sheets_of_all_the_subjects() {
         );
     }
     assert!(exam.mails().mails.is_empty());
+}
+
+#[test]
+fn stops_when_asked() {
+    let exam = Exam::new();
+    let (server, _) = server("nobody", usize::MAX);
+    let stop = |_: &Mail| ControlFlow::Break(());
+    let result = send(&exam.project, &exam.mailing, &server, exam.mails(), stop).unwrap();
+    assert!(result.stopped.is_some());
+    assert_eq!(result.mails[0].state, MailState::Sent);
+    assert_eq!(result.mails[1].state, MailState::Ready);
+    // There is nothing to stop after the last one.
+    let result = send(&exam.project, &exam.mailing, &server, exam.mails(), stop).unwrap();
+    assert_eq!((result.stopped, result.mails.len()), (None, 1));
+}
+
+#[test]
+fn sends_a_test_to_the_sender_only() {
+    let mut exam = Exam::new();
+    exam.mailing.cc = "cc@example.org".into();
+    exam.mailing.bcc = "bcc@example.org".into();
+    let (server, received) = server("nobody", usize::MAX);
+    let before = exam.statuses();
+    let mails = exam.mails();
+    send_test(&exam.mailing, &server, &mails, &mails.mails[1]).unwrap();
+    let received = received.lock().unwrap();
+    let recipients = received.iter().filter(|line| line.starts_with("RCPT"));
+    let recipients: Vec<_> = recipients.collect();
+    assert_eq!(recipients, ["RCPT TO:<prof@example.org>"]);
+    let mail = received.iter().find(|text| text.contains("Subject:"));
+    let mail = mail.unwrap();
+    assert!(mail.contains("Subject: Exam: 13.33/20"), "{mail}");
+    assert!(!mail.contains("zoe@") && !mail.contains("cc@"), "{mail}");
+    assert_eq!(exam.statuses(), before);
+}
+
+#[test]
+fn leaves_out_the_students_with_several_sheets() {
+    let mut exam = Exam::new();
+    let capture = Connection::open(exam.project.database_path(Module::Capture)).unwrap();
+    let sql = "INSERT INTO capture_page (student,page,copy) VALUES (?,1,0)";
+    for sheet in 1..=6 {
+        capture.execute(sql, [sheet]).unwrap();
+    }
+    let association = exam.project.database_path(Module::Association);
+    let sql = "UPDATE association_association SET manual='5' WHERE student=1";
+    Connection::open(&association)
+        .unwrap()
+        .execute(sql, [])
+        .unwrap();
+    touch(&association, 1000);
+    let mails = exam.mails();
+    assert_eq!(mails.mails, []);
+    let several = mails.not_sent.iter();
+    let several = several.filter(|sheet| sheet.reason == NotSentReason::SeveralSheets);
+    let mut several: Vec<_> = several.map(|sheet| sheet.student).collect();
+    several.sort_unstable();
+    assert_eq!(several, [1, 5]);
+
+    exam.settings.students.several_sheets = true;
+    assert_eq!(exam.mails().mails.len(), 2);
 }

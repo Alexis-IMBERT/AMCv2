@@ -348,6 +348,10 @@ impl From<amc_latex::Error> for Failure {
             amc_latex::Error::SameSubject(_) => Some("same"),
             amc_latex::Error::AlreadyThere(_) => Some("there"),
             amc_latex::Error::InvalidName(_) => Some("name"),
+            amc_latex::Error::LargeArchive(_) => Some("large"),
+            amc_latex::Error::Archive { .. } => Some("archive"),
+            amc_latex::Error::SeveralSources(_) => Some("several"),
+            amc_latex::Error::NoSource => Some("source"),
             _ => None,
         };
         Self {

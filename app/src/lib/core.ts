@@ -175,9 +175,19 @@ export interface Prepared {
   strategy_error: string | null;
 }
 
+/** Why a project cannot be created. */
+export const creationErrors = ["there", "name", "large", "archive", "several", "source"] as const;
+
 /** Error that a choice of the user may solve. */
 export interface Failure {
-  code: "photocopies" | "commands" | "captured" | "previous" | "same" | "there" | "name" | null;
+  code:
+    | "photocopies"
+    | "commands"
+    | "captured"
+    | "previous"
+    | "same"
+    | (typeof creationErrors)[number]
+    | null;
   message: string;
 }
 
@@ -264,3 +274,78 @@ export const annotate = (project: string, language: string) =>
   invoke<Annotated>("annotate", { project, language });
 export const openResult = (file: string) => invoke<void>("open_result", { file });
 export const showResult = (file: string) => invoke<void>("show_result", { file });
+
+/** Who sends the emails. The password is not here. */
+export interface MailAccount {
+  sendmail: boolean;
+  host: string;
+  /** The usual one if it is absent. */
+  port: number | null;
+  security: "none" | "tls" | "starttls";
+  user: string;
+  sender: string;
+  cc: string;
+  bcc: string;
+  /** Seconds between two emails. */
+  delay: number;
+}
+
+export interface MailText {
+  /** The one with the most addresses if it is absent. */
+  column: string | null;
+  subject: string;
+  text: string;
+  html: boolean;
+}
+
+export interface MailDefaults {
+  account: MailAccount | null;
+  message: MailText;
+  columns: string[];
+}
+
+export type Mail = { state: "ready" | "sent" | "failed"; reason?: string } & {
+  student: number;
+  copy: number;
+  name: string;
+  to: string;
+  subject: string;
+  text: string;
+  file: string;
+};
+
+export interface NotSent {
+  student: number;
+  copy: number;
+  reason: string;
+  address?: string;
+}
+
+export interface Mails {
+  sender: string;
+  cc: string;
+  bcc: string;
+  column: string;
+  attachments: string[];
+  mails: Mail[];
+  not_sent: NotSent[];
+  stopped: string | null;
+}
+
+export const mailDefaults = (project: string, language: string) =>
+  invoke<MailDefaults>("mail_defaults", { project, language });
+/** Sends nothing. */
+export const prepareMails = (
+  project: string,
+  language: string,
+  choices: { account: MailAccount; message: MailText; again: boolean },
+) => invoke<Mails>("prepare_mails", { project, language, ...choices });
+/** Sends what was prepared last. */
+export function sendMails(project: string, password: string | null, sent: (mail: Mail) => void) {
+  const progress = new Channel<Mail>();
+  progress.onmessage = sent;
+  return invoke<Mails>("send_mails", { project, password, progress });
+}
+export const sendTestMail = (project: string, password: string | null, index: number) =>
+  invoke<void>("send_test_mail", { project, password, index });
+export const stopMails = () => invoke<void>("stop_mails");

@@ -132,14 +132,16 @@ impl Students {
 /// Whether two identifiers are the same, up to the leading zeros of numbers:
 /// a spreadsheet often removes them.
 pub fn same_identifier(a: &str, b: &str) -> bool {
-    fn short(text: &str) -> &str {
-        if text.bytes().all(|b| b.is_ascii_digit()) {
-            text.trim_start_matches('0')
-        } else {
-            text
-        }
+    same_number(a) == same_number(b)
+}
+
+/// An identifier, without its leading zeros if it is a number.
+pub(crate) fn same_number(text: &str) -> &str {
+    if text.bytes().all(|b| b.is_ascii_digit()) {
+        text.trim_start_matches('0')
+    } else {
+        text
     }
-    short(a) == short(b)
 }
 
 /// A list that is not in UTF-8, although it should be, is read as a file of

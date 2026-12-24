@@ -513,3 +513,29 @@ fn associates_the_sheets_of_all_the_subjects() {
         0
     );
 }
+
+#[test]
+fn counts_a_code_with_or_without_its_zeros() {
+    let (_directory, project, settings) = project(["5", "42", "05"]);
+    let report = associate(&project, &settings).unwrap();
+    assert_eq!(report.associated, 1);
+    let several = |code: &str| Problem::SeveralSheets {
+        code: code.into(),
+        sheets: 2,
+    };
+    assert_eq!(report.problems.len(), 2);
+    for code in ["5", "05"] {
+        assert!(report.problems.contains(&several(code)), "{code}");
+    }
+    assert_eq!(names(&project, &settings), some(["", "Bob", ""]));
+}
+
+#[test]
+fn does_not_count_an_empty_code_as_zero() {
+    let (directory, project, settings) = project(["000", "42", ""]);
+    let list = "id;name\n0;Ada\n42;Bob\n";
+    fs::write(directory.path().join("students.csv"), list).unwrap();
+    let report = associate(&project, &settings).unwrap();
+    assert_eq!((report.associated, report.problems), (2, vec![]));
+    assert_eq!(names(&project, &settings), some(["Ada", "Bob", ""]));
+}

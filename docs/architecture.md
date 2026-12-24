@@ -221,7 +221,7 @@ Pendant la compilation, l'extension LaTeX `automultiplechoice` écrit deux fichi
 Différences avec AMC :
 
 - la source est toujours copiée dans le projet ;
-- l'archive doit être en ZIP. Les chemins qui sortent du projet, les fichiers cachés et les liens sont écartés, et le contenu est limité à 1 Gio ;
+- l'archive doit être en ZIP. Les chemins qui sortent du projet, les fichiers cachés et les liens sont écartés, et le contenu est limité à 1 Gio. Une source que `options.xml` place hors du projet est ignorée ;
 - s'il y a plusieurs fichiers LaTeX, la source est le seul qui contient `\documentclass`. S'il y en a plusieurs, la création est refusée. AMC prend le dernier fichier `.tex` trouvé ;
 - les exemples ne sont pas convertis dans un autre encodage : ils restent en UTF-8.
 
@@ -466,6 +466,8 @@ amcv2 mail PROJET --send --from "Zoé <zoe@example.org>" --smtp smtp.example.org
 
 Sans `--send`, rien n'est envoyé. L'objet, le texte, les fichiers joints et la colonne des adresses sont ceux du projet, sinon ceux d'AMC par défaut. L'envoi passe par un serveur SMTP (STARTTLS par défaut, TLS ou sans chiffrement) ou par le programme `sendmail`. Le mot de passe est lu dans la variable `AMCV2_SMTP_PASSWORD` ou dans un fichier. L'état de chaque envoi est écrit dans la base du projet, où AMC le lit aussi.
 
+Dans l'application, l'onglet « Courriel » montre d'abord les courriels ; seuls ceux qui ont été montrés sont envoyés, après une confirmation, et l'envoi peut être arrêté. Un essai part vers l'expéditeur seulement et ne change pas le projet. Le compte et le message restent dans l'application, pas dans `options.xml` : changer ce fichier rendrait les copies annotées périmées. Le mot de passe n'est jamais enregistré ; celui d'AMC ne sert que pour le serveur des préférences d'AMC.
+
 Comparaison avec `AMC-mailing` sur 200 projets tirés au hasard et un serveur local (386 courriels reçus, 75 refusés) : mêmes destinataires, en-têtes, textes, fichiers joints et états dans la base.
 
 Différences voulues avec AMC :
@@ -475,6 +477,7 @@ Différences voulues avec AMC :
 - les copies sans adresse, sans étudiant ou sans fichier sont signalées ; AMC les passe sans le dire ;
 - le serveur et le mot de passe sont vérifiés avant le premier courriel, et l'envoi s'arrête si le serveur ne répond plus ou si les copies sont annotées à nouveau entre-temps ;
 - un fichier joint absent arrête la commande avant l'envoi ; `AMC-mailing` l'ignore ;
+- les copies d'un étudiant qui en a plusieurs ne sont pas envoyées, sauf si le projet le permet : l'une peut être celle de quelqu'un d'autre. AMC les envoie toutes. Pour la même raison, `associate` compte ensemble les codes `5` et `05`, qui désignent le même étudiant ;
 - le mot de passe n'est jamais envoyé sans chiffrement, sauf à un serveur du même ordinateur ;
 - le nom d'une copie dans la base ne peut pas désigner un fichier d'un autre dossier. Les fichiers joints du projet, eux, peuvent venir de n'importe où : les vérifier dans l'aperçu d'un projet reçu de quelqu'un.
 

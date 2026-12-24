@@ -320,7 +320,10 @@ fn does_not_send_a_file_that_changed() {
         security: Security::None,
         user: None,
     });
-    let result = send(&exam.project, &mailing, &server, ready, |_| {}).unwrap();
+    let result = send(&exam.project, &mailing, &server, ready, |_| {
+        std::ops::ControlFlow::Continue(())
+    })
+    .unwrap();
     assert!(result.stopped.is_some());
     assert!(
         result
