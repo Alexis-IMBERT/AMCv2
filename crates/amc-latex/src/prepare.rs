@@ -1,7 +1,7 @@
 //! Preparation of the documents of a project.
 
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, BTreeSet},
     fs,
     path::{Path, PathBuf},
     process::Stdio,
@@ -152,6 +152,9 @@ pub struct Prepared {
     pub layout: Layout,
     /// Names that some systems may change, because of their accents.
     pub unusual_names: Vec<String>,
+    /// Letters that are not printed in the subject, because its fonts do not
+    /// have them.
+    pub missing_letters: BTreeSet<String>,
     /// Values given by the source.
     pub variables: BTreeMap<String, String>,
     /// Options of the project that the source chooses.
@@ -418,6 +421,7 @@ pub fn prepare(
         variables.insert(format!("{OPTION}nombre_copies"), "0".to_owned());
     }
     variables.extend(output.package.map(|v| ("styversion".to_owned(), v)));
+    let missing_letters = output.missing_letters;
 
     if settings.solution {
         let output = builder.build(Document::Solution)?;
@@ -519,6 +523,7 @@ pub fn prepare(
             .collect(),
         layout,
         unusual_names,
+        missing_letters,
         variables,
         options,
         not_removed,

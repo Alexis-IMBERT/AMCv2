@@ -1,7 +1,7 @@
 //! Runs LaTeX.
 
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, BTreeSet},
     ffi::OsString,
     fmt, fs,
     io::{BufRead, BufReader},
@@ -247,6 +247,8 @@ pub(crate) struct Output {
     job: String,
     /// Version of the LaTeX package.
     pub package: Option<String>,
+    /// Letters that the fonts of the document do not have.
+    pub missing_letters: BTreeSet<String>,
 }
 
 impl Output {
@@ -269,6 +271,7 @@ struct Run {
     /// Path of the output, without its extension.
     output: Option<String>,
     package: Option<String>,
+    missing_letters: BTreeSet<String>,
 }
 
 impl Compiler<'_> {
@@ -306,6 +309,7 @@ impl Compiler<'_> {
             directory,
             job: self.job.clone(),
             package: run.package,
+            missing_letters: run.missing_letters,
         };
         if document != Document::Strategy {
             self.make_pdf(&output)?;
@@ -468,6 +472,11 @@ impl Parser {
             // With the option -file-line-error, errors do not start with `!`.
             ("error", r"^!|^[^\s:]+\.[a-zA-Z]+:[0-9]+: "),
             ("package", r"^AMC version: (.+)"),
+            // XeTeX adds the code of the letter.
+            (
+                "missing",
+                r"Missing character: There is no (.+) in font (.+)",
+            ),
         ];
         Self {
             expressions: expressions
@@ -487,6 +496,12 @@ impl Parser {
         run.rerun |= find("rerun").is_some();
         run.package = find("package").or(run.package.take());
         run.output = find("output").or_else(|| find("log")).or(run.output.take());
+        if let Some(missing) = self.expressions["missing"].captures(line)
+            // Drawings use this empty font on purpose.
+            && !missing[2].starts_with("nullfont")
+        {
+            run.missing_letters.insert(missing[1].to_owned());
+        }
         if self.error_lines > 0 {
             self.error_lines -= 1;
             if let Some(error) = run.errors.last_mut() {
@@ -590,6 +605,9 @@ mod tests {
             "LaTeX Warning: Label(s) may have changed. Rerun to get cross-references right.",
             "",
             "Output written on _build/job.pdf (3 pages, 12 bytes).",
+            "Missing character: There is no 中 (U+4E2D) in font Linux Libertine O/OT:script=latn;!",
+            "Missing character: There is no ^^e9 in font cmr10!",
+            "Missing character: There is no ; in font nullfont!",
         ] {
             parser.read(line, &mut run);
         }
@@ -597,6 +615,7 @@ mod tests {
         assert_eq!(run.output.as_deref(), Some("_build/job"));
         assert!(run.rerun && !run.latexmk);
         assert_eq!(run.errors.len(), 2);
+        assert!(run.missing_letters.iter().eq(["^^e9", "中 (U+4E2D)"]));
         assert!(run.errors[0].ends_with("\n! not a second error"));
     }
 }

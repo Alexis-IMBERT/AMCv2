@@ -72,6 +72,14 @@
     </div>
   {/if}
   {#if work.done}<p role="status">{t("prepared")}</p>{/if}
+  {#if work.missingLetters.length > 0}
+    <p class="error" role="alert">
+      {t("missing-letters", {
+        count: work.missingLetters.length,
+        letters: work.missingLetters.slice(0, 20).join(", "),
+      })}
+    </p>
+  {/if}
   {#if work.strategyError}
     <p class="error" role="alert">{t("strategy-error", { error: work.strategyError })}</p>
   {/if}

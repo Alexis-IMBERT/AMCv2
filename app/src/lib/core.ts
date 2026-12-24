@@ -173,6 +173,7 @@ export interface Annotated {
 export interface Prepared {
   subject: Subject;
   strategy_error: string | null;
+  missing_letters: string[];
 }
 
 /** Why a project cannot be created. */

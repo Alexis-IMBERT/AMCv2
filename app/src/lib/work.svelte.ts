@@ -33,6 +33,8 @@ export class Preparation {
   done = $state(false);
   error = $state("");
   strategyError = $state("");
+  /** Letters that are not printed in the subject. */
+  missingLetters = $state<string[]>([]);
   question = $state<"commands" | "captured" | "previous" | null>(null);
   /** Number of times so far: the pages that were read may be erased. */
   finished = $state(0);
@@ -66,13 +68,15 @@ export class Preparation {
     this.done = false;
     this.question = null;
     this.error = this.strategyError = "";
+    this.missingLetters = [];
     this.log = [];
     const line = (line: string) => (this.log = [...this.log.slice(1 - LINES), line]);
     try {
       const prepare = () => core.prepare(this.project, this.#choices, line);
-      const { subject, strategy_error } = await exclusive(this.project, prepare);
+      const { subject, strategy_error, missing_letters } = await exclusive(this.project, prepare);
       this.subject = subject;
       this.strategyError = strategy_error ?? "";
+      this.missingLetters = missing_letters;
       this.done = true;
       this.finished += 1;
     } catch (reason) {

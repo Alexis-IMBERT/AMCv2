@@ -503,6 +503,8 @@ pub struct Prepared {
     subject: Subject,
     /// Why the scoring strategy could not be read. The documents are there.
     strategy_error: Option<String>,
+    /// Letters that are not printed, because the fonts do not have them.
+    missing_letters: Vec<String>,
 }
 
 /// Makes the documents, reads the scoring strategy, and sends each line of
@@ -534,11 +536,12 @@ pub fn prepare(
         // The window may be closed.
         let _ = log.send(line.to_owned());
     };
-    amc_latex::prepare(&opened, &settings, &mut send)?;
+    let prepared = amc_latex::prepare(&opened, &settings, &mut send)?;
     let strategy = amc_latex::update_strategy(&opened, &settings, &mut send);
     Ok(Prepared {
         subject: subject(project)?,
         strategy_error: strategy.err().map(text),
+        missing_letters: prepared.missing_letters.into_iter().collect(),
     })
 }
 
