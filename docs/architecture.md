@@ -558,7 +558,7 @@ Un générateur comme Astro Starlight pourra être ajouté quand il y aura un mo
 
 - **Dependabot** suit GitHub Actions, Cargo et npm.
 - **release-please** prépare une pull request de version à partir des commits, avec une version unique pour tous les composants.
-- **Installateurs** : une compilation par système à chaque version. La signature pour macOS et Windows reste à décider ; sans elle, ces systèmes affichent un avertissement.
+- **Installateurs** : quand release-please crée une version, `installers.yml` fabrique un `.dmg` pour les deux sortes de Mac, un `.deb`, un `.rpm` et un `.AppImage` pour Linux, et un `.exe` pour Windows. Le `.dmg`, le `.deb` et le `.exe` sont installés et l'application doit rester ouverte 20 secondes avant l'envoi des fichiers, avec leurs empreintes SHA-256, dans la version. Ce workflow peut aussi être lancé à la main, sans rien publier. La signature pour macOS et Windows reste à décider : sans elle, ces systèmes affichent un avertissement à la première ouverture.
 
 ## 12. Suite : étape 2
 
