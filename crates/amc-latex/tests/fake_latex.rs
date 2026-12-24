@@ -83,6 +83,10 @@ fn main() {
         fs::write(output.with_extension("fls"), list).unwrap();
     }
     fs::write(output.with_extension("pdf"), &settings).unwrap();
+    let missing = source.get("missing").map(|letter| {
+        format!("Missing character: There is no {letter} (U+4E2D) in font Some Font!\n")
+    });
+    fs::write(output.with_extension("log"), missing.unwrap_or_default()).unwrap();
     let name = output.to_string_lossy().replace('\\', "/");
     println!("Output written on {name}.pdf (1 page, 1 byte).");
 }

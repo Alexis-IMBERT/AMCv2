@@ -271,7 +271,7 @@ La consigne du numéro d'étudiant, que la source peut omettre, est écrite dans
 
 Ces sources utilisent la police « Linux Libertine O », cherchée par son nom : XeTeX ne la trouve que si le système la connaît, ce qui est rare sur macOS et Windows, et AMC s'arrête alors sur une erreur. AMCv2 donne à `fontspec` un fichier `LinuxLibertineO.fontspec` : si le système n'a pas la police, elle est prise dans l'extension LaTeX `libertine` ; si elle n'y est pas non plus, Latin Modern la remplace, avec un avertissement dans le journal ; une lettre qu'elle n'a pas (grecque, cyrillique) arrête alors la fabrication, au lieu de manquer dans le sujet. Le LaTeX obtenu ne change pas.
 
-Avec n'importe quelle source, les lettres absentes de la police du sujet manquent dans le PDF, et LaTeX ne le dit que dans son journal. `prepare` les donne dans `missing_letters`, et l'application avertit de ne pas imprimer le sujet. La police vide de TikZ (`nullfont`) n'est pas comptée.
+Avec n'importe quelle source, les lettres absentes de la police du sujet manquent dans le PDF, et LaTeX ne le dit que dans son journal. `prepare` lit ce journal et donne ces lettres dans `missing_letters`. Elles sont gardées avec le sujet (`build:missingletters` dans `layout_variables`, qu'AMC ignore et efface quand il refait le sujet), et l'application avertit de ne pas l'imprimer. La police vide de TikZ (`nullfont`) n'est pas comptée.
 
 ### Sécurité
 

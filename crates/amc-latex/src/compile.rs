@@ -45,7 +45,7 @@ const PACKAGE: &str = include_str!("../tex/automultiplechoice.sty");
 const FONT: &str = include_str!("../tex/LinuxLibertineO.fontspec");
 const PDF_CONVERTERS: [&str; 4] = ["dvipdfmx", "dvipdfm", "xdvipdfmx", "dvipdf"];
 /// Files written by a compilation.
-pub(crate) const OUTPUTS: [&str; 6] = ["pdf", "dvi", "ps", "xy", "amc", "fls"];
+pub(crate) const OUTPUTS: [&str; 7] = ["pdf", "dvi", "ps", "xy", "amc", "fls", "log"];
 /// Lines kept to explain an error.
 const ERROR_LINES: usize = 3;
 
@@ -247,8 +247,6 @@ pub(crate) struct Output {
     job: String,
     /// Version of the LaTeX package.
     pub package: Option<String>,
-    /// Letters that the fonts of the document do not have.
-    pub missing_letters: BTreeSet<String>,
 }
 
 impl Output {
@@ -260,6 +258,50 @@ impl Output {
             Err(Error::NoOutput(path))
         }
     }
+
+    /// Letters that the fonts of the document do not have, from the log.
+    ///
+    /// Before 2021, or if the source says so, LaTeX does not show them.
+    pub fn missing_letters(&self) -> Result<BTreeSet<String>> {
+        let Ok(path) = self.file("log") else {
+            return Ok(BTreeSet::new());
+        };
+        let log = fs::read(&path).map_err(|source| Error::Read { path, source })?;
+        Ok(missing_letters(&log))
+    }
+}
+
+fn missing_letters(log: &[u8]) -> BTreeSet<String> {
+    let expression =
+        regex(r"Missing character: There is no (.+?)( \(U\+[0-9A-F]+\))? in font (.+)");
+    log.split(|byte| *byte == b'\n')
+        .filter_map(|line| {
+            let line = readable(line);
+            let missing = expression.captures(line.trim_end())?;
+            let font = missing[3].trim_end_matches('!');
+            // Drawings use this empty font on purpose.
+            if font == "nullfont" {
+                return None;
+            }
+            let code = missing.get(2).map(|code| code.as_str().to_owned());
+            // The options of the font follow its name.
+            let name = font.split(['/', ':']).next().unwrap_or(font);
+            let code = code.unwrap_or_else(|| format!(" ({})", name.trim_matches(['[', ']'])));
+            Some(format!("{}{code}", &missing[1]))
+        })
+        .collect()
+}
+
+/// The text, where a byte that is not UTF-8 is written as TeX does: `^^e9`.
+fn readable(line: &[u8]) -> String {
+    let mut text = String::new();
+    for chunk in line.utf8_chunks() {
+        text += chunk.valid();
+        for byte in chunk.invalid() {
+            text += &format!("^^{byte:02x}");
+        }
+    }
+    text
 }
 
 /// What one run of LaTeX says.
@@ -271,7 +313,6 @@ struct Run {
     /// Path of the output, without its extension.
     output: Option<String>,
     package: Option<String>,
-    missing_letters: BTreeSet<String>,
 }
 
 impl Compiler<'_> {
@@ -309,7 +350,6 @@ impl Compiler<'_> {
             directory,
             job: self.job.clone(),
             package: run.package,
-            missing_letters: run.missing_letters,
         };
         if document != Document::Strategy {
             self.make_pdf(&output)?;
@@ -472,11 +512,6 @@ impl Parser {
             // With the option -file-line-error, errors do not start with `!`.
             ("error", r"^!|^[^\s:]+\.[a-zA-Z]+:[0-9]+: "),
             ("package", r"^AMC version: (.+)"),
-            // XeTeX adds the code of the letter.
-            (
-                "missing",
-                r"Missing character: There is no (.+) in font (.+)",
-            ),
         ];
         Self {
             expressions: expressions
@@ -496,12 +531,6 @@ impl Parser {
         run.rerun |= find("rerun").is_some();
         run.package = find("package").or(run.package.take());
         run.output = find("output").or_else(|| find("log")).or(run.output.take());
-        if let Some(missing) = self.expressions["missing"].captures(line)
-            // Drawings use this empty font on purpose.
-            && !missing[2].starts_with("nullfont")
-        {
-            run.missing_letters.insert(missing[1].to_owned());
-        }
         if self.error_lines > 0 {
             self.error_lines -= 1;
             if let Some(error) = run.errors.last_mut() {
@@ -592,6 +621,26 @@ mod tests {
     }
 
     #[test]
+    fn reads_the_missing_letters() {
+        let log = [
+            "Missing character: There is no 中 (U+4E2D) in font Linux Libertine O/OT:script=latn;!",
+            "Missing character: There is no 文 in font [lmroman10-regular]:mapping=tex-text;!",
+            "Missing character: There is no 文 in font [lmroman10-regular]:mapping=tex-text;!",
+            "Missing character: There is no ^^80 in font cmr10!",
+            "Missing character: There is no ; in font nullfont!",
+        ];
+        let mut log = log.join("\r\n").into_bytes();
+        log.extend(b"\nMissing character: There is no \xe9 in font cmr10!");
+        let expected = [
+            "^^80 (cmr10)",
+            "^^e9 (cmr10)",
+            "中 (U+4E2D)",
+            "文 (lmroman10-regular)",
+        ];
+        assert!(missing_letters(&log).iter().eq(&expected));
+    }
+
+    #[test]
     fn reads_the_output_of_latex() {
         let mut run = Run::default();
         let mut parser = Parser::new();
@@ -605,9 +654,6 @@ mod tests {
             "LaTeX Warning: Label(s) may have changed. Rerun to get cross-references right.",
             "",
             "Output written on _build/job.pdf (3 pages, 12 bytes).",
-            "Missing character: There is no 中 (U+4E2D) in font Linux Libertine O/OT:script=latn;!",
-            "Missing character: There is no ^^e9 in font cmr10!",
-            "Missing character: There is no ; in font nullfont!",
         ] {
             parser.read(line, &mut run);
         }
@@ -615,7 +661,6 @@ mod tests {
         assert_eq!(run.output.as_deref(), Some("_build/job"));
         assert!(run.rerun && !run.latexmk);
         assert_eq!(run.errors.len(), 2);
-        assert!(run.missing_letters.iter().eq(["^^e9", "中 (U+4E2D)"]));
         assert!(run.errors[0].ends_with("\n! not a second error"));
     }
 }

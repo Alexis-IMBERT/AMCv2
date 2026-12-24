@@ -12,6 +12,7 @@
   }: { project: string; isKept: boolean; openProject: (path: string) => void } = $props();
 
   const work = untrack(() => preparation(project));
+  const letters = $derived(work.subject?.missing_letters ?? []);
   let openError = $state("");
 
   async function open(document: number | null) {
@@ -72,11 +73,11 @@
     </div>
   {/if}
   {#if work.done}<p role="status">{t("prepared")}</p>{/if}
-  {#if work.missingLetters.length > 0}
+  {#if letters.length > 0}
     <p class="error" role="alert">
       {t("missing-letters", {
-        count: work.missingLetters.length,
-        letters: work.missingLetters.slice(0, 20).join(", "),
+        count: letters.length,
+        letters: letters.slice(0, 20).join(", ") + (letters.length > 20 ? "…" : ""),
       })}
     </p>
   {/if}

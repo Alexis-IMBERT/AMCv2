@@ -90,6 +90,8 @@ export interface Subject {
   /** 0 if the source chooses it. */
   sheets: number;
   documents: { kind: string; exists: boolean }[];
+  /** Letters that are not printed, because the fonts do not have them. */
+  missing_letters: string[];
   /** Subjects that were replaced, and can still be marked. */
   kept: { number: number; directory: string; first_sheet: number; last_sheet: number }[];
 }
@@ -173,7 +175,6 @@ export interface Annotated {
 export interface Prepared {
   subject: Subject;
   strategy_error: string | null;
-  missing_letters: string[];
 }
 
 /** Why a project cannot be created. */
