@@ -26,6 +26,8 @@ pub enum Reason {
     Lost,
     /// An option or a length was dropped.
     Option,
+    /// The result is close, but not the same: random numbers, copied values.
+    Changed,
     /// A definition of the preamble was dropped. It matters only if it was used.
     Preamble,
     /// A file was not found.

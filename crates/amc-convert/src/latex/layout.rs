@@ -11,16 +11,60 @@ impl Converter<'_> {
             return;
         }
         let base = name.trim_end_matches('*');
+        self.draw_environment(name, base, out);
+        let has_lines = [
+            "center",
+            "flushleft",
+            "flushright",
+            "itemize",
+            "enumerate",
+            "description",
+            "quote",
+            "quotation",
+            "equation",
+            "displaymath",
+            "align",
+            "gather",
+            "multicols",
+        ];
+        let is_indented = self
+            .lengths
+            .get("parindent")
+            .is_none_or(|l| l != "0pt" && l != "0");
+        if has_lines.contains(&base)
+            && is_indented
+            && matches!(self.reader.peek_after_spaces(), Some(t) if *t != Tok::Par)
+        {
+            // The paragraph goes on.
+            self.reader.push(vec![Token {
+                tok: Tok::Cmd("noindent".into()),
+                line: self.reader.line,
+            }]);
+        }
+    }
+
+    fn draw_environment(&mut self, name: &str, base: &str, out: &mut Markup) {
         match base {
             "center" | "flushleft" | "flushright" => {
                 let tokens = self.reader.environment_body(name);
                 let inside = self.run(tokens);
-                let function = match base {
-                    "center" => "centered",
-                    "flushright" => "centered(to: right)",
-                    _ => "centered(to: left)",
+                let mut options = vec![];
+                match base {
+                    "center" => {}
+                    "flushright" => options.push("to: right".to_owned()),
+                    _ => options.push("to: left".to_owned()),
+                }
+                let size = self.size / self.document_size;
+                if size != 1. {
+                    // The space is that of the document.
+                    options.push(format!("space: {}em", length::number(0.8 / size)));
+                }
+                let options = if options.is_empty() {
+                    String::new()
+                } else {
+                    format!("({})", options.join(", "))
                 };
-                out.block(&format!("{function}{}", content(&inside)));
+                out.block(&format!("centered{options}{}", content(&inside)));
             }
             "itemize" | "enumerate" | "description" | "compactitem" | "compactenum" | "tasks" => {
                 self.list(name, out)
@@ -28,7 +72,12 @@ impl Converter<'_> {
             "quote" | "quotation" | "verse" => {
                 let tokens = self.reader.environment_body(name);
                 let inside = self.run(tokens);
-                out.block(&format!("pad(x: 2.5em, y: 0.8em){}", content(&inside)));
+                let space = if self.settings.has("french-lists") {
+                    "0.344em"
+                } else {
+                    "0.8em"
+                };
+                out.block(&format!("pad(x: 2.5em, y: {space}){}", content(&inside)));
             }
             "minipage" => {
                 let position = self
@@ -127,6 +176,8 @@ impl Converter<'_> {
         let body = self.reader.environment_body(name);
         // Cuts the body at its own \item.
         let mut items: Vec<Vec<Token>> = vec![];
+        // What comes before the first one: a style for all of them.
+        let mut start = vec![];
         let mut depth = 0;
         let mut braces = 0;
         for token in body {
@@ -141,8 +192,31 @@ impl Converter<'_> {
                 }
                 _ => {}
             }
-            if let Some(item) = items.last_mut() {
-                item.push(token);
+            match items.last_mut() {
+                Some(item) => item.push(token),
+                None => start.push(token),
+            }
+        }
+        let spacing = self.list_spacing(name, &options, &mut start);
+        if !start
+            .iter()
+            .all(|t| matches!(t.tok, Tok::Space(_) | Tok::Par | Tok::Comment(_)))
+        {
+            for item in &mut items {
+                // After its label.
+                let rest = self.reader.swap(std::mem::take(item));
+                let label = self.reader.optional();
+                *item = self.reader.swap(rest).into_iter().rev().collect();
+                item.splice(0..0, start.iter().cloned());
+                if let Some(label) = label {
+                    let line = self.reader.line;
+                    let char = |c| Token {
+                        tok: Tok::Char(c),
+                        line,
+                    };
+                    let label = [vec![char('[')], label, vec![char(']')]].concat();
+                    item.splice(0..0, label);
+                }
             }
         }
         self.list_depth += 1;
@@ -175,6 +249,18 @@ impl Converter<'_> {
         .iter()
         .find(|(n, _)| pattern.contains(&format!("\\{n}*")));
         let list = lines.join("\n");
+        let mut settings = String::new();
+        if let Some((spacing, is_tight)) = spacing {
+            let function = match name {
+                "enumerate" | "compactenum" => "enum",
+                "description" => "terms",
+                _ => "list",
+            };
+            settings = format!("  #set {function}(spacing: {spacing})\n");
+            if is_tight {
+                settings += &format!("  #show {function}: set block(above: 0pt, below: 0pt)\n");
+            }
+        }
         match kind {
             Some((n, letter)) if name == "enumerate" => {
                 let pattern = pattern
@@ -190,16 +276,94 @@ impl Converter<'_> {
                     format!("{letter})")
                 };
                 out.block(&format!(
-                    "[\n  #set enum(numbering: {})\n{}\n]",
+                    "[\n{settings}  #set enum(numbering: {})\n{}\n]",
                     string(&pattern),
                     indent(&list)
                 ));
+            }
+            _ if !settings.is_empty() => {
+                out.block(&format!("[\n{settings}{}\n]", indent(&list)));
             }
             _ => {
                 out.formula(&list);
                 out.line();
             }
         }
+    }
+
+    /// The space between the items of a list, if the source changes it, and whether
+    /// there is none around the list. Drops the lengths from the tokens before the
+    /// first item.
+    fn list_spacing(
+        &mut self,
+        name: &str,
+        options: &str,
+        start: &mut Vec<Token>,
+    ) -> Option<(String, bool)> {
+        let mut item = None;
+        let mut paragraph = None;
+        let mut out = vec![];
+        let rest = self.reader.swap(std::mem::take(start));
+        while let Some(tok) = self.reader.next() {
+            let line = self.reader.line;
+            let (command, value) = match &tok {
+                Tok::Cmd(name) if name == "setlength" => {
+                    let target = lex::source(&self.reader.argument());
+                    let value = lex::source(&self.reader.argument());
+                    (target.trim().trim_start_matches('\\').to_owned(), value)
+                }
+                Tok::Cmd(name) if ["itemsep", "parsep", "topsep"].contains(&name.as_str()) => {
+                    (name.clone(), self.length_tokens())
+                }
+                _ => {
+                    out.push(Token { tok, line });
+                    continue;
+                }
+            };
+            match command.as_str() {
+                "itemsep" => item = length::parse(&value),
+                "parsep" => paragraph = length::parse(&value),
+                // The space between the paragraphs of an item is that between items.
+                "parskip" => {}
+                _ => {
+                    self.note(
+                        Reason::Option,
+                        &format!("\\setlength{{\\{command}}}{{{value}}}"),
+                    );
+                }
+            }
+        }
+        self.reader.restore(rest);
+        *start = out;
+        if name.starts_with("compact") {
+            return Some(("0pt".into(), true));
+        }
+        for option in options.split(',').map(str::trim) {
+            match option.split_once('=') {
+                None if option == "nosep" => return Some(("0pt".into(), true)),
+                None if option == "noitemsep" => return Some(("0pt".into(), false)),
+                Some(("itemsep", value)) => item = length::parse(value),
+                Some(("parsep", value)) => paragraph = length::parse(value),
+                _ => {}
+            }
+        }
+        if item.is_none() && paragraph.is_none() {
+            return None;
+        }
+        let is_french = self.settings.has("french-lists");
+        let (usual_item, usual_paragraph) = match name {
+            "itemize" if is_french => ("0pt", "0pt"),
+            _ if is_french => ("0.172em", "0.172em"),
+            _ => ("0.4em", "0.4em"),
+        };
+        let item = item.unwrap_or(usual_item.into());
+        let paragraph = paragraph.unwrap_or(usual_paragraph.into());
+        let spacing = match (item.starts_with('0') && item.len() <= 3, paragraph.as_str()) {
+            (true, _) => paragraph,
+            (_, "0pt") => item,
+            _ => format!("{item} + {paragraph}"),
+        };
+        Some((spacing, false))
     }
 
     pub(super) fn table(&mut self, name: &str, out: &mut Markup) {
@@ -210,6 +374,8 @@ impl Converter<'_> {
         self.reader.optional();
         let columns = self.reader.argument();
         let body = self.reader.environment_body(name);
+        let is_flush = lex::source(&columns).trim().starts_with("@{}")
+            && lex::source(&columns).trim().ends_with("@{}");
         let latex = format!(
             "\\begin{{{name}}}{{{}}}{}\\end{{{name}}}",
             lex::source(&columns),
@@ -219,12 +385,18 @@ impl Converter<'_> {
             let figure = self.figure(latex);
             return out.markup(&figure);
         };
+        let body = self.table_body(body);
         let mut rows: Vec<Vec<String>> = vec![vec![]];
+        // Spaces below the rows.
+        let mut skips: Vec<String> = vec![];
         let mut lines = vec![];
         let mut cell = vec![];
         let mut depth = 0;
         let mut cells: Vec<Vec<Vec<Token>>> = vec![vec![]];
-        for token in body {
+        let rest = self.reader.swap(body);
+        while let Some(tok) = self.reader.next() {
+            let line = self.reader.line;
+            let token = Token { tok, line };
             match &token.tok {
                 Tok::Open => depth += 1,
                 Tok::Close => depth -= 1,
@@ -236,6 +408,12 @@ impl Converter<'_> {
                 }
                 Tok::Cmd(n) if (n == "\\" || n == "tabularnewline") && depth == 0 => {
                     cells.last_mut().unwrap().push(std::mem::take(&mut cell));
+                    self.reader.take_char('*');
+                    if let Some(length) = self.reader.optional() {
+                        let length = length::parse(&lex::source(&length));
+                        skips.resize(cells.len() - 1, "0pt".into());
+                        skips.push(length.unwrap_or("0pt".into()));
+                    }
                     cells.push(vec![]);
                     continue;
                 }
@@ -243,11 +421,16 @@ impl Converter<'_> {
             }
             cell.push(token);
         }
+        self.reader.restore(rest);
         cells.last_mut().unwrap().push(cell);
+        // How many rows below still belong to a cell, for each column.
+        let mut spans: HashMap<usize, usize> = HashMap::new();
         for row in cells {
             let index = rows.len() - 1;
             let mut column = 0;
+            let mut row_fill = None;
             for cell in row {
+                let mut fill = None;
                 let rest = self.reader.swap(cell);
                 loop {
                     self.reader.skip_blank();
@@ -272,9 +455,22 @@ impl Converter<'_> {
                             self.reader.next();
                             lines.push((index, Some(self.reader.text_argument())));
                         }
+                        Some(Tok::Cmd(n)) if n == "rowcolor" || n == "cellcolor" => {
+                            self.reader.next();
+                            let color = Some(self.color_argument());
+                            // What stays on the sides.
+                            self.reader.optional();
+                            self.reader.optional();
+                            if n == "rowcolor" {
+                                row_fill = color;
+                            } else {
+                                fill = color;
+                            }
+                        }
                         _ => break,
                     }
                 }
+                let fill = fill.or(row_fill.clone());
                 if self.reader.is_command("multicolumn") {
                     self.reader.next();
                     let count = self.reader.text_argument();
@@ -284,13 +480,38 @@ impl Converter<'_> {
                         .chars()
                         .find_map(|c| "lcr".find(c))
                         .map_or("center", |i| ["left", "center", "right"][i]);
+                    let fill = fill.map_or(String::new(), |fill| format!(", fill: {fill}"));
                     rows[index].push(format!(
-                        "table.cell(colspan: {count}, align: {align}){}",
+                        "table.cell(colspan: {count}, align: {align}{fill}){}",
                         content(&inside)
                     ));
                     column += count.parse().unwrap_or(1);
+                } else if self.reader.is_command("multirow") {
+                    self.reader.next();
+                    self.reader.optional();
+                    let count = self.reader.text_argument();
+                    let count = count.trim_start_matches('-').parse().unwrap_or(1);
+                    self.reader.optional();
+                    self.reader.argument();
+                    self.reader.optional();
+                    let inside = self.argument();
+                    let fill = fill.map_or(String::new(), |fill| format!(", fill: {fill}"));
+                    rows[index].push(format!(
+                        "table.cell(rowspan: {count}, align: {} + horizon{fill}){}",
+                        aligns.get(column).unwrap_or(&"left"),
+                        content(&inside)
+                    ));
+                    spans.insert(column, count);
+                    column += 1;
                 } else {
                     let inside = self.rest();
+                    if inside.trim().is_empty() && spans.get(&column).is_some_and(|n| *n > 0) {
+                        column += 1;
+                        self.reader.restore(rest);
+                        continue;
+                    }
+                    let fill =
+                        fill.map_or(String::new(), |fill| format!("table.cell(fill: {fill})"));
                     if !(inside.trim().is_empty()
                         && column == 0
                         && self.reader.is_empty()
@@ -298,13 +519,16 @@ impl Converter<'_> {
                         && rows[index].is_empty())
                         || !inside.trim().is_empty()
                     {
-                        rows[index].push(content(&inside));
+                        rows[index].push(fill + &content(&inside));
                     } else {
-                        rows[index].push("[]".into());
+                        rows[index].push(fill + "[]");
                     }
                     column += 1;
                 }
                 self.reader.restore(rest);
+            }
+            for left in spans.values_mut() {
+                *left = left.saturating_sub(1);
             }
             rows.push(vec![]);
         }
@@ -327,6 +551,23 @@ impl Converter<'_> {
             } else {
                 format!("align: ({},)", aligns.join(", "))
             });
+        }
+        if is_flush {
+            arguments.push("flush: true".into());
+        }
+        if !skips.is_empty() {
+            arguments.push(format!("skips: ({},)", skips.join(", ")));
+        }
+        let stretch = self.reader.macros.get("arraystretch");
+        let stretch = stretch.map(|found| lex::source(&found.body).trim().to_owned());
+        if let Some(stretch) = stretch.filter(|s| s.parse::<f64>().is_ok_and(|s| s != 1.)) {
+            arguments.push(format!("stretch: {stretch}"));
+        }
+        if let Some((first, [odd, even])) = &self.row_colors {
+            arguments.push(format!(
+                "fill: (_, y) => if y >= {} {{ if calc.even(y) {{ {odd} }} else {{ {even} }} }}",
+                first.saturating_sub(1)
+            ));
         }
         let all_bars = bars.len() == widths.len() + 1;
         let all_lines =
@@ -366,6 +607,58 @@ impl Converter<'_> {
             "tabular({width}{},\n{text})",
             arguments.join(", ")
         ));
+    }
+
+    /// The body of a table, where the rows that macros make are written.
+    fn table_body(&mut self, body: Vec<Token>) -> Vec<Token> {
+        let makes_cells = |tokens: &[Token]| {
+            tokens.iter().any(|t| match &t.tok {
+                Tok::Char(c) => *c == '&',
+                Tok::Cmd(name) => ["\\", "hline", "DTLforeach"].contains(&name.as_str()),
+                _ => false,
+            })
+        };
+        let rest = self.reader.swap(body);
+        let mut out = vec![];
+        let mut depth = 0;
+        while let Some(tok) = self.reader.peek().cloned() {
+            if let Tok::Cmd(name) = &tok
+                && depth == 0
+            {
+                let is_needed = |found: &Macro| makes_cells(&found.body);
+                if self.reader.macros.get(name).is_some_and(is_needed) && self.reader.expand() {
+                    continue;
+                }
+                if name == "DTLforeach" {
+                    self.reader.next();
+                    match self.rows_of_list() {
+                        Ok(tokens) => self.reader.push(tokens),
+                        Err(latex) => {
+                            // It cannot be read again: it is shown in a cell.
+                            let mut cell = Markup::default();
+                            self.lost(&latex, &mut cell);
+                            out.push(Token {
+                                tok: Tok::Verb(format!("\u{e005}{}", &cell.out[1..])),
+                                line: self.reader.line,
+                            });
+                        }
+                    }
+                    continue;
+                }
+            }
+            match &tok {
+                Tok::Open => depth += 1,
+                Tok::Close => depth -= 1,
+                Tok::Cmd(name) if name == "begin" => depth += 1,
+                Tok::Cmd(name) if name == "end" => depth -= 1,
+                _ => {}
+            }
+            self.reader.next();
+            let line = self.reader.line;
+            out.push(Token { tok, line });
+        }
+        self.reader.restore(rest);
+        out
     }
 
     /// Widths, alignments and vertical lines of a table.

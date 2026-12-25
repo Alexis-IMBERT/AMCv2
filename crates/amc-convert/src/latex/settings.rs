@@ -20,7 +20,10 @@ impl Converter<'_> {
                 for option in options.split(',').map(str::trim) {
                     match option {
                         "a4paper" | "10pt" | "" => {}
-                        "11pt" | "12pt" => self.settings.set("size", option),
+                        "11pt" | "12pt" => {
+                            self.points = if option == "11pt" { 11. } else { 12. };
+                            self.settings.set("size", option);
+                        }
                         "landscape" => self.settings.set("flipped", "true"),
                         _ if paper_name(option).is_some() => {
                             self.settings
@@ -30,7 +33,10 @@ impl Converter<'_> {
                             self.conditions.insert("@twoside".into(), true);
                         }
                         "french" | "francais" => self.is_french = true,
-                        "twocolumn" => self.note(Reason::Option, "\\documentclass[twocolumn]"),
+                        "twocolumn" => {
+                            self.has_columns = true;
+                            self.settings.set("columns", "2");
+                        }
                         _ => {}
                     }
                 }
@@ -250,7 +256,12 @@ impl Converter<'_> {
                     }
                 }
             }
-            "AMCBoxedAnswers" => self.settings.set("box-answers", "true"),
+            "AMCBoxedAnswers" => {
+                self.has_boxed_answers = true;
+                if self.depth == 0 && !self.has_exam {
+                    self.settings.set("boxed-answers", "true");
+                }
+            }
             "AMCbloc" => self.settings.set("box", "true"),
             "AMCnobloc" => self.settings.set("box", "false"),
             "AMCquestionNumberfalse" | "AMCquestionNumbertrue" => {
@@ -267,11 +278,32 @@ impl Converter<'_> {
             }
             "AtBeginDocument" => {
                 let tokens = self.reader.argument();
-                self.reader.push(tokens);
+                self.start.extend(tokens);
             }
-            "AtEndDocument" | "date" | "author" | "title" => {
-                self.reader.argument();
+            "AtEndDocument" => {
+                let tokens = self.reader.argument();
+                self.end.extend(tokens);
             }
+            "date" | "author" | "title" => {
+                self.reader.optional();
+                let text = self.reader.argument();
+                self.titles.insert(name.to_owned(), text);
+            }
+            "frenchsetup" | "frenchbsetup" => {
+                let options = lex::source(&self.reader.argument());
+                let has = |name: &str| {
+                    options
+                        .split(',')
+                        .map(|o| o.replace(' ', ""))
+                        .any(|o| o == name || o == format!("{name}=true"))
+                };
+                if has("StandardLists") || has("StandardLayout") {
+                    self.settings.remove("french-lists");
+                } else {
+                    self.note(Reason::Preamble, &format!("\\{name}{{{options}}}"));
+                }
+            }
+            "DTLloaddb" | "DTLloadrawdb" | "DTLsetseparator" | "DTLread" => self.list_file(name),
             "FPeval"
             | "FPset"
             | "pgfmathsetmacro"
@@ -327,6 +359,10 @@ impl Converter<'_> {
         };
         match expression::convert(&value, &self.variables, self.draws + 1) {
             Some(found) if name.chars().all(|c| c.is_ascii_alphabetic()) => {
+                if found.draws > 0 {
+                    // They are drawn in another way: the numbers are not the same.
+                    self.note(Reason::Changed, &format!("\\{command}\\{name}"));
+                }
                 self.draws += found.draws;
                 if !self.variables.contains(&name) {
                     self.variables.push(name.clone());
@@ -384,8 +420,22 @@ impl Converter<'_> {
                     let languages = lex::source(&options);
                     self.is_french |=
                         languages.contains("french") || languages.contains("francais");
+                    // Its last language, or its main one, decides.
+                    let main = languages.split("main=").nth(1).unwrap_or(&languages);
+                    let main = if languages.contains("main=") {
+                        main.split(',').next()
+                    } else {
+                        main.split(',').rfind(|l| !l.trim().is_empty())
+                    };
+                    let is_main = main.map_or(self.is_french, |l| {
+                        ["french", "francais", "frenchb", "acadian"].contains(&l.trim())
+                    });
+                    if is_main {
+                        self.settings.set("french-lists", "true");
+                    }
                 }
                 "geometry" => self.geometry(options.clone()),
+                "enumitem" | "paralist" => self.has_spaced_lists = true,
                 "libertine" | "libertinus" => self.settings.set("font", "\"Libertinus Serif\""),
                 "fancyhdr" | "times" | "mathptmx" | "helvet" | "lmodern" | "" => {}
                 _ => {}
@@ -412,8 +462,7 @@ impl Converter<'_> {
                 "automarks" => self.settings.set("auto-marks", "true"),
                 "asbox" => self.settings.set("sheet-box", "true"),
                 "answers" | "correc" | "indivanswers" | "correcindiv" | "init" | "calibration"
-                | "nowatermark" | "catalog" | "storebox" | "flat" | "keys" | "" | "draft"
-                | "textpos" => {}
+                | "catalog" | "" => {}
                 _ => self.note(
                     Reason::Option,
                     &format!("\\usepackage[{name}]{{automultiplechoice}}"),

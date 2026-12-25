@@ -160,6 +160,9 @@ impl Converter<'_> {
         } else if environment.ends_with("custom") || environment.ends_with("perso") {
             options.push("layout: \"custom\"".into());
         }
+        if self.has_boxed_answers && !environment.ends_with("horiz") {
+            options.push("boxed: true".into());
+        }
         let (answers, last) = self.answers(body);
         if !last.is_empty() {
             options.push(format!("last: (\n{},\n)", indent(&last.join(",\n"))));
@@ -626,6 +629,10 @@ impl Converter<'_> {
             .split(separator)
             .map(|c| c.trim().trim_matches('"').to_owned())
             .collect();
+        // The columns take the place of what the source has for the other documents.
+        for name in &names {
+            self.reader.macros.remove(name);
+        }
         // Names given by the source: `id=\number`.
         for (column, command) in self.keys(columns) {
             if let Some(Tok::Cmd(command)) = command.and_then(|c| c.first().map(|t| t.tok.clone()))

@@ -91,6 +91,16 @@ impl Reader {
             .find(|t| !matches!(t, Tok::Space(_)))
     }
 
+    /// Some of the next tokens, which are not read.
+    pub fn after_spaces(&self, count: usize) -> Vec<Token> {
+        let tokens = self.stack.iter().rev();
+        tokens
+            .skip_while(|t| matches!(t.tok, Tok::Space(_)))
+            .take(count)
+            .cloned()
+            .collect()
+    }
+
     pub fn next(&mut self) -> Option<Tok> {
         let token = self.stack.pop()?;
         self.line = token.line;

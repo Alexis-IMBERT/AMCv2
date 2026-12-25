@@ -2,6 +2,7 @@
 
 mod commands;
 mod layout;
+mod lists;
 mod questions;
 mod settings;
 mod write;
@@ -27,6 +28,8 @@ pub const FIGURE: [char; 2] = ['\u{e002}', '\u{e003}'];
 const INPUT_DEPTH: usize = 20;
 
 const EXAM: [char; 2] = ['\u{e006}', '\u{e007}'];
+
+type List = Vec<Vec<String>>;
 
 /// Something with boxes in a question.
 enum Answers {
@@ -76,6 +79,36 @@ fn paper_name(option: &str) -> Option<&'static str> {
         "executivepaper" => "us-executive",
         _ => return None,
     })
+}
+
+/// Cuts the text out of the sheets: definitions of groups and variables, which are for
+/// all of them, then what is drawn.
+fn definitions(text: &str) -> (String, Option<String>) {
+    const STARTS: &[&str] = &[
+        "//",
+        "#element(",
+        "#let ",
+        "#set ",
+        "#shuffle-group(",
+        "#group-mode(",
+        "#clear-group(",
+        "#copy-group(",
+        "#random-seed(",
+        "#scoring-message(",
+    ];
+    let mut parts = [String::new(), String::new()];
+    let mut current = 1;
+    let mut is_drawn = false;
+    for line in text.lines() {
+        let is_inside = line.is_empty() || line.starts_with([' ', ')', ']', '}']);
+        if !is_inside {
+            current = usize::from(!STARTS.iter().any(|start| line.starts_with(start)));
+            is_drawn |= current == 1 && !line.starts_with("#pagebreak");
+        }
+        parts[current] += &format!("{line}\n");
+    }
+    let [definitions, drawn] = parts;
+    (definitions, is_drawn.then_some(drawn))
 }
 
 /// Whether a blank line comes before the text of a question, which then starts below
@@ -153,11 +186,38 @@ pub struct Converter<'a> {
     /// Size of the text, compared to that of the document.
     size: f64,
     is_french: bool,
+    /// The text is in a typewriter font, where babel adds no space.
+    is_typewriter: bool,
+    /// `\AMCBoxedAnswers` was read in this group.
+    has_boxed_answers: bool,
+    /// Size of the text of the document, compared to that of its class.
+    document_size: f64,
+    /// A package keeps some space in the lists in French.
+    has_spaced_lists: bool,
+    /// Pages with two columns.
+    has_columns: bool,
+    /// Size of the text of the document in LaTeX.
+    points: f64,
+    /// Groups that are open.
+    depth: usize,
+    /// What `\AtBeginDocument` and `\AtEndDocument` keep.
+    start: Vec<Token>,
+    end: Vec<Token>,
+    /// Title, author and date.
+    titles: HashMap<String, Vec<Token>>,
+    /// Lists of `datatool`: names of the columns, then the rows.
+    lists: HashMap<String, List>,
+    list_separator: char,
+    /// `\rowcolors`: its first row, then the colors of odd and even rows.
+    row_colors: Option<(usize, [String; 2])>,
     has_exam: bool,
     /// Name of the variable for the columns of a list of students.
     student: Option<(String, Vec<String>)>,
     students: Option<String>,
     lengths: HashMap<String, String>,
+    /// The indent of the paragraphs after the current one, when a group that
+    /// changed it is over.
+    next_indent: Option<String>,
     list_depth: usize,
     /// Macros that the source computes.
     variables: Vec<String>,
@@ -195,17 +255,16 @@ const IGNORED: &[&str] = &[
     "frenchspacing",
     "selectfont",
     "leavevmode",
-    "bgroup",
     "egroup",
-    "begingroup",
     "endgroup",
     "nobreak",
     "allowbreak",
     "indent",
     "raggedright",
     "raggedbottom",
+    "raggedcolumns",
+    "flushcolumns",
     "flushbottom",
-    "maketitle",
     "makeatletter",
     "makeatother",
     "global",
@@ -222,8 +281,6 @@ const IGNORED: &[&str] = &[
     "AMCnoScoreZone",
     "tableofcontents",
     "FloatBarrier",
-    "sffamily",
-    "sf",
     "mathversion",
     "boldmath",
     "unboldmath",
@@ -253,8 +310,6 @@ const IGNORED_WITH: &[(&str, usize)] = &[
     ("lstset", 1),
     ("tikzset", 1),
     ("captionsetup", 1),
-    ("frenchsetup", 1),
-    ("frenchbsetup", 1),
     ("pgfplotsset", 1),
     ("setlist", 1),
     ("theoremstyle", 1),
@@ -309,10 +364,24 @@ impl<'a> Converter<'a> {
             conditions: HashMap::from([("true".into(), true), ("false".into(), false)]),
             size: 1.,
             is_french: false,
+            is_typewriter: false,
+            has_boxed_answers: false,
+            document_size: 1.,
+            has_spaced_lists: false,
+            has_columns: false,
+            points: 10.,
+            depth: 0,
+            start: vec![],
+            end: vec![],
+            titles: HashMap::new(),
+            lists: HashMap::new(),
+            list_separator: ',',
+            row_colors: None,
             has_exam: false,
             student: None,
             students: None,
             lengths: HashMap::new(),
+            next_indent: None,
             list_depth: 0,
             variables: vec![],
             draws: 0,
@@ -355,29 +424,13 @@ impl<'a> Converter<'a> {
         self.preamble += &added.concat();
         let total: u32 = self.exams.iter().map(|(count, _)| count).sum();
         self.settings.set("copies", total.max(1).to_string());
-        if self.has_common
-            && let Some(end) = body.find(EXAM[0])
-        {
-            // It is printed once, for all the answer sheets.
-            let rest = body.split_off(end);
-            body = format!(
-                "#common-subject{}\n\n{rest}",
-                content(&(body.trim().to_owned() + "\n"))
-            );
-        }
-        let mut first = 1;
-        for (i, (count, inside)) in std::mem::take(&mut self.exams).into_iter().enumerate() {
-            let inside = if count == total {
-                inside
-            } else {
-                format!(
-                    "#only-sheets(from: {first}, to: {})[\n{}\n]",
-                    first + count - 1,
-                    indent(&inside)
-                )
-            };
-            first += count;
-            body = body.replace(&format!("{}{i}{}", EXAM[0], EXAM[1]), &inside);
+        if self.students.is_some() {
+            // One sheet for each student: the text around it has its place already.
+            for (i, (_, inside)) in self.exams.iter().enumerate() {
+                body = body.replace(&format!("{}{i}{}", EXAM[0], EXAM[1]), inside);
+            }
+        } else if total > 0 {
+            body = self.sheets(&body, total);
         }
         // Without this option, AMC lets a question go on to the next page.
         if !self.settings.has("box") {
@@ -385,7 +438,8 @@ impl<'a> Converter<'a> {
         }
         // LaTeX starts its paragraphs with a space, unless it is told otherwise.
         if is_indented {
-            self.settings.set("indent", "1.5em");
+            let indent = if self.has_columns { "1em" } else { "1.5em" };
+            self.settings.set("indent", indent);
         }
         let mut out = String::from("#import \"amc.typ\": *\n\n");
         if let Some(students) = &self.students {
@@ -393,6 +447,11 @@ impl<'a> Converter<'a> {
             out += &body.replace("\u{e004}", &self.show_settings(Some(students)));
         } else {
             out += &format!("#show: exam{}\n\n", self.show_settings(None));
+            if self.document_size != 1. {
+                // The boxes and the spaces keep the size of the class.
+                let size = length::number(self.document_size);
+                out += &format!("#set text(size: {size}em)\n\n");
+            }
             out += body.trim_start_matches('\n');
         }
         let mut lines = 0;
@@ -406,6 +465,51 @@ impl<'a> Converter<'a> {
             })
             .collect();
         out.join("\n").trim_end().to_owned() + "\n"
+    }
+
+    /// Puts the content of each `\onecopy` at its place. LaTeX prints what is out of
+    /// them once.
+    fn sheets(&mut self, body: &str, total: u32) -> String {
+        let block = |function: &str, text: &str| {
+            format!(
+                "#{function}{}\n\n",
+                content(&(text.trim().to_owned() + "\n"))
+            )
+        };
+        let mut parts = body.split(EXAM[0]);
+        let before = parts.next().unwrap_or_default();
+        let mut out = if self.has_common {
+            block("common-subject", before)
+        } else {
+            let (definitions, drawn) = definitions(before);
+            let drawn = drawn.map_or(String::new(), |text| block("before-sheets", &text));
+            definitions + "\n" + &drawn
+        };
+        let mut first = 1;
+        let last = self.exams.len() - 1;
+        for (i, (count, inside)) in std::mem::take(&mut self.exams).into_iter().enumerate() {
+            out += &if count == total {
+                inside
+            } else {
+                block(
+                    &format!("only-sheets(from: {first}, to: {})", first + count - 1),
+                    &inside,
+                )
+            };
+            first += count;
+            let after = parts.next().and_then(|part| part.split_once(EXAM[1]));
+            let (definitions, drawn) = definitions(after.map_or("", |(_, text)| text));
+            out += &format!("\n\n{definitions}\n");
+            if let Some(text) = drawn {
+                // On the page of the sheet that comes next.
+                out += &if i == last {
+                    block("after-sheets", &text)
+                } else {
+                    block(&format!("only-sheets(from: {first}, to: {first})"), &text)
+                };
+            }
+        }
+        out
     }
 
     fn show_settings(&self, students: Option<&str>) -> String {
@@ -500,9 +604,27 @@ impl<'a> Converter<'a> {
         let tokens = self.reader.swap(vec![]);
         let tokens: Vec<_> = tokens.into_iter().rev().collect();
         self.reader.push(tokens);
+        body.append(&mut self.start);
         body.extend(self.reader.environment_body("document"));
+        body.append(&mut self.end);
         self.reader.restore(vec![]);
         self.read_definitions(&body);
+        if self.has_spaced_lists && self.settings.has("french-lists") {
+            self.settings.set("french-lists", "\"spaced\"");
+        }
+        let has_title = body
+            .iter()
+            .any(|t| matches!(&t.tok, Tok::Cmd(name) if name == "maketitle"));
+        if !has_title {
+            let mut titles: Vec<_> = std::mem::take(&mut self.titles).into_iter().collect();
+            titles.sort_by(|a, b| a.0.cmp(&b.0));
+            for (name, text) in titles {
+                self.note(
+                    Reason::Preamble,
+                    &format!("\\{name}{{{}}}", lex::source(&text)),
+                );
+            }
+        }
         self.reader.push(body);
     }
 

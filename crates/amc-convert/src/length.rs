@@ -46,6 +46,25 @@ pub fn parse(source: &str) -> Option<String> {
     Some(format!("{}{unit}", number(factor)))
 }
 
+/// Points of a size such as `8`, `8pt` or `3mm`.
+pub fn points(source: &str) -> Option<f64> {
+    let source = source.trim();
+    if let Ok(points) = source.parse() {
+        return Some(points);
+    }
+    let length = parse(source)?;
+    let end = length.find(|c: char| c.is_ascii_alphabetic())?;
+    let factor: f64 = length[..end].parse().ok()?;
+    let unit = match &length[end..] {
+        "pt" => 1.,
+        "mm" => 72.27 / 25.4,
+        "cm" => 72.27 / 2.54,
+        "in" => 72.27,
+        _ => return None,
+    };
+    Some(factor * unit)
+}
+
 pub fn number(value: f64) -> String {
     let value = (value * 1000.).round() / 1000.;
     if value == 0. {

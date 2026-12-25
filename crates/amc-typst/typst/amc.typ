@@ -103,12 +103,14 @@
 /// - layout: "list", "horizontal", or a function that receives the box and the text
 /// - columns: number of columns, read from left to right, or from top to bottom if
 ///   `down` is true
+/// - boxed: whether the answers are not cut between two pages, or two columns, and
+///   are closer to each other
 /// - last: answers that stay at the end, in their order
 #let choices(
-  ..answers, shuffle: true, layout: "list", columns: 1, down: false, last: (),
+  ..answers, shuffle: true, layout: "list", columns: 1, down: false, last: (), boxed: auto,
 ) = _item(
   kind: "choices", answers: answers.pos(), last: last, shuffle: shuffle, layout: layout,
-  columns: columns, down: down,
+  columns: columns, down: down, boxed: boxed,
 )
 
 #let _one-line(name) = {
@@ -128,13 +130,15 @@
   name, ..answers, body,
   multiple: false, symbol: auto, survey: false, scoring: none, explanation: none,
   shuffle: true, layout: "list", columns: 1, down: false, last: (), numbered: true,
-  complete: auto, scan: true, retick: false, annotate: true,
+  complete: auto, scan: true, retick: false, annotate: true, boxed: auto,
 ) = _item(
   kind: "question", name: _one-line(name), multiple: multiple, symbol: symbol, survey: survey,
   scoring: scoring, numbered: numbered, explanation: explanation, complete: complete,
   scan: scan, retick: retick, annotate: annotate,
   body: body + if answers.pos().len() + last.len() > 0 {
-    choices(..answers, shuffle: shuffle, layout: layout, columns: columns, down: down, last: last)
+    choices(
+      ..answers, shuffle: shuffle, layout: layout, columns: columns, down: down, last: last, boxed: boxed,
+    )
   },
 )
 
@@ -162,7 +166,10 @@
     },
     pad(top: -raise, block(
       width: 100%, stroke: if frame { 0.4 * _pt }, inset: inset,
-      pad(top: -0.13em, bottom: -0.3em, { set par(first-line-indent: 0pt); body }),
+      pad(top: -0.13em, bottom: -0.3em, {
+        set par(first-line-indent: 0pt, justify: true)
+        std.align(start, body)
+      }),
     )),
   )
 }
@@ -174,7 +181,7 @@
 )
 
 /// Lines with a space above and below.
-#let centered(to: center, body) = block(width: 100%, above: 0.8em, below: 0.8em, {
+#let centered(to: center, space: 0.8em, body) = block(width: 100%, above: space, below: space, {
   set par(first-line-indent: 0pt, justify: false)
   set text(hyphenate: false)
   std.align(to, body)
@@ -213,12 +220,17 @@
 #let typewriter(body) = text(font: "DejaVu Sans Mono", size: 0.872em, body)
 
 /// A table in a line, or alone.
-#let tabular(..arguments) = {
-  let options = arguments.named()
-  let width = options.remove("width", default: auto)
-  std.box(width: width, baseline: _centred, table(
-    inset: (x: 6 * _pt, y: 0pt), ..options, ..arguments.pos(),
-  ))
+///
+/// - width: that of the table
+/// - stretch: how much higher than the text the rows are
+/// - skips: spaces below the rows
+/// - flush: whether there is no space before the first column and after the last one
+#let tabular(width: auto, stretch: 1, skips: (), flush: false, ..arguments) = {
+  let more = 1.2em * (stretch - 1)
+  let inset(_, y) = (x: 6 * _pt, top: 0.7 * more, bottom: 0.3 * more + skips.at(y, default: 0pt))
+  std.box(width: width, baseline: _centred, pad(x: if flush { -6 * _pt } else { 0pt }, table(
+    inset: inset, align: left, ..arguments.named(), ..arguments.pos(),
+  )))
 }
 
 /// A picture on the line. `scale` is that of its own size.
@@ -350,6 +362,10 @@
 /// A part that is printed once, before the sheets, whose questions are on the answer
 /// sheet of each student.
 #let common-subject(body) = _item(kind: "common", body: body)
+/// A text that is printed once, at the start of the first sheet.
+#let before-sheets(body) = _item(kind: "before", body: body)
+/// A text that is printed once, after all the sheets, such as notes for the teacher.
+#let after-sheets(body) = _item(kind: "after", body: body)
 /// Shuffles a group.
 #let shuffle-group(group, from: 1, to: none) = _item(kind: "shuffle", group: group, from: from, to: to)
 /// Mode of a group, or of the next new ones: "fixed", "cyclic", "with-replacement",
@@ -656,6 +672,8 @@
       if item.from <= plan.copy and (item.to == none or plan.copy <= item.to) {
         (plan, state) = _plan(conf, state, plan, _walk(item.body), path)
       }
+    } else if kind == "before" {
+      if plan.copy == conf.first-copy { (plan, state) = _plan(conf, state, plan, _walk(item.body), path) }
     } else if kind == "parity" {
       let body = if calc.odd(plan.copy) { item.odd } else { item.even }
       (plan, state) = _plan(conf, state, plan, _walk(body), path)
@@ -746,6 +764,72 @@
   if answer.scoring != none { _message("B=" + answer.scoring) }
 }
 
+// Puts pieces in columns whose highest one is as low as it can be.
+#let _balance(pieces, heights, count, gap: 0pt) = {
+  let fill-columns(limit) = {
+    let columns = ((),)
+    let used = 0pt
+    for (piece, height) in pieces.zip(heights) {
+      let next = if columns.last() == () { height } else { used + gap + height }
+      if columns.last() != () and next > limit + 0.01pt {
+        columns.push(())
+        next = height
+      }
+      columns.last().push(piece)
+      used = next
+    }
+    columns
+  }
+  let low = calc.max(0pt, ..heights)
+  let high = heights.sum(default: 0pt) + gap * pieces.len()
+  for _ in range(20) {
+    let middle = (low + high) / 2
+    if fill-columns(middle).len() <= count { high = middle } else { low = middle }
+  }
+  (fill-columns(high), high)
+}
+
+// Answers one below the other, in columns or in a line.
+#let _list-choices(conf, boxes, item) = {
+  let space = conf.spacing
+  let style = conf.box-style
+  let is-boxed = if item.boxed == auto { conf.boxed-answers } else { item.boxed }
+  // Where the text is small, the boxes decide of the height of the lines.
+  let line = 1.2 * text.size
+  let height = style.height + 2 * style.rule
+  let more = if height > line { height + 1 * _pt - line } else { 0pt }
+  let entry((square, body)) = block(width: 100%, breakable: not is-boxed, inset: (left: conf.indent, y: more / 2), {
+    box(width: 0pt, place(top + left, dx: -conf.label-space - style.width - 2 * style.rule, square))
+    sym.wj
+    body
+  })
+  // The French lists do not change these ones.
+  let list-space = if item.layout == "horizontal" { conf.size } else if is-boxed { 0pt } else { conf.list-space }
+  let is-balanced = item.columns > 1 and item.down
+  v(if is-balanced { 1.1 * conf.size } else { list-space }, weak: list-space > 0pt)
+  let gap = if is-boxed { space.boxed-answer } else { conf.item-space + space.answer }
+  if item.layout == "horizontal" {
+    align(center, par(justify: false, boxes.map(((square, body)) => std.box[#square#h(space.after-box)#body]).join(h(space.between-answers, weak: true))))
+  } else if item.columns == 1 {
+    grid(columns: 100%, row-gutter: gap, ..boxes.map(entry))
+  } else {
+    let shared = (columns: (1fr,) * item.columns, column-gutter: space.columns)
+    if item.down {
+      std.layout(size => {
+        let width = (size.width - space.columns * (item.columns - 1)) / item.columns
+        let heights = boxes.map(b => measure(block(width: width, entry(b))).height)
+        let (columns, _) = _balance(boxes, heights, item.columns, gap: gap)
+        grid(..shared, ..columns.map(boxes => grid(columns: 100%, row-gutter: gap, ..boxes.map(entry))))
+      })
+    } else {
+      grid(..shared, row-gutter: gap, ..boxes.map(entry))
+    }
+  }
+  if not conf.box {
+    v(if item.layout == "horizontal" { 0.8 * conf.size } else { list-space })
+  } else if item.layout == "horizontal" { v(0.16 * conf.size) }
+}
+
 #let _draw-choices(cx, name, drawn, item) = {
   let conf = cx.conf
   let boxes = drawn.shown.enumerate(start: 1).map(((i, answer)) => (
@@ -754,32 +838,10 @@
   _answer-messages(drawn)
   let layout = if item.layout == "custom" { conf.answer-format } else { item.layout }
   if type(layout) == function {
-    return boxes.map(((square, body)) => layout(square, body)).join()
-  }
-  let space = conf.spacing
-  let style = conf.box-style
-  let entry((square, body)) = block(width: 100%, inset: (left: conf.indent), {
-    box(width: 0pt, place(top + left, dx: -conf.label-space - style.width - 2 * style.rule, square))
-    sym.wj
-    body
-  })
-  v(conf.list-space + if item.layout == "horizontal" { 0.2 * conf.size } else { 0pt })
-  let gap = conf.item-space + space.answer
-  if item.layout == "horizontal" {
-    align(center, par(justify: false, boxes.map(((square, body)) => std.box[#square#h(space.after-box)#body]).join(h(space.between-answers, weak: true))))
-  } else if item.columns == 1 {
-    grid(columns: 100%, row-gutter: gap, ..boxes.map(entry))
+    boxes.map(((square, body)) => layout(square, body)).join()
   } else {
-    let shared = (columns: (1fr,) * item.columns, column-gutter: space.columns)
-    if item.down {
-      let size = calc.ceil(boxes.len() / item.columns)
-      let column(boxes) = grid(columns: 100%, row-gutter: gap, ..boxes.map(entry))
-      grid(..shared, ..boxes.chunks(size).map(column))
-    } else {
-      grid(..shared, row-gutter: gap, ..boxes.map(entry))
-    }
+    context _list-choices(conf, boxes, item)
   }
-  if not conf.box { v(conf.list-space) } else if item.layout == "horizontal" { v(0.16 * conf.size) }
 }
 
 #let _open-options = (
@@ -1269,7 +1331,7 @@
         (conf.texts.question)(number)
         if symbol != none [ #symbol]
         // With the spaces that LaTeX keeps around it.
-        h(1em + if symbol == none { 2 } else { 1 } * 0.333em)
+        h(1em + if symbol == none { 0.333em } else { 0em })
       } else {
         (conf.question-format)(number, symbol)
       }
@@ -1324,19 +1386,25 @@
       columns: columns.len(), column-gutter: conf.spacing.code-column, ..columns,
     ))
   } else {
-    grid(columns: 1, row-gutter: conf.spacing.code-row, ..columns)
+    let rows = grid(columns: 1, row-gutter: conf.spacing.code-row, ..columns)
+    if item.top { box(baseline: (at: top, shift: -conf.above), rows) } else { rows }
   }
 }
 
 // ---------------------------------------------------------------------------
 // Answer sheet
 
+// The questions and the titles that an answer sheet shows.
+#let _sheet-entries(cx, item) = cx.plan.memory.filter(entry => (
+  (item.only == none or entry.category in item.only) and entry.category not in item.except
+))
+
 #let _draw-sheet(cx, item) = {
   let conf = cx.conf
   if not conf.separate { return }
-  let entries = cx.plan.memory.filter(entry => (
-    (item.only == none or entry.category in item.only) and entry.category not in item.except
-  ))
+  let entries = _sheet-entries(cx, item)
+  // One of them, in columns.
+  if "entry" in item { entries = (entries.at(item.entry),) }
   let table = if item.table == none { none } else if type(item.table) == dictionary { item.table } else { (:) }
   let space = conf.spacing.sheet-answer
   let answers(name, plan) = {
@@ -1451,7 +1519,7 @@
 #let _background(cx, page-width, page-height) = context {
   let conf = cx.conf
   let (left, top, right, bottom) = conf.margin
-  let start = query(label("amc-start-" + str(cx.copy)))
+  let start = query(label("amc-start-" + str(cx.counted)))
   if start.len() == 0 { return }
   let absolute = here().page()
   let page = absolute - start.first().location().page() + 1
@@ -1507,12 +1575,15 @@
   for child in parts.intersperse(([#parbreak()],)).flatten() {
     let is-item = child.func() == metadata and child.at("label", default: none) == <amc-item>
     let kind = if is-item { child.value.kind }
-    if child.func() == parbreak or kind in ("question", "insert") {
+    let is-sheet = kind == "sheet" and child.value.table == none and cx.conf.separate
+    if child.func() == parbreak or kind in ("question", "insert") or is-sheet {
       pieces.push(current.join())
       current = ()
     }
     if kind == "question" {
       pieces.push(child)
+    } else if is-sheet {
+      pieces += range(_sheet-entries(cx, child.value).len()).map(i => _item(..child.value, entry: i))
     } else if kind == "insert" {
       let key = path + "/" + str(position)
       position += 1
@@ -1540,27 +1611,7 @@
     let inserted = counter("amc-insert-" + str(cx.copy) + path).get().first()
     let pieces = _pieces(cx, (item.body,), path, inserted)
     let heights = pieces.map(p => measure(block(width: width, p)).height)
-    // The lowest height where all the pieces are in the columns.
-    let fill-columns(limit) = {
-      let columns = ((),)
-      let used = 0pt
-      for (piece, height) in pieces.zip(heights) {
-        if used > 0pt and used + height > limit + 0.01pt {
-          columns.push(())
-          used = 0pt
-        }
-        columns.last().push(piece)
-        used += height
-      }
-      columns
-    }
-    let low = calc.max(0pt, ..heights)
-    let high = heights.sum(default: 0pt)
-    for _ in range(20) {
-      let middle = (low + high) / 2
-      if fill-columns(middle).len() <= item.count { high = middle } else { low = middle }
-    }
-    let columns = fill-columns(high)
+    let (columns, high) = _balance(pieces, heights, item.count)
     if high <= size.height {
       grid(
         columns: (1fr,) * item.count, column-gutter: gutter,
@@ -1612,6 +1663,9 @@
   } else if kind == "sheets" {
     show <amc-item>: it => _draw(cx, it.value, path)
     if item.from <= cx.copy and (item.to == none or cx.copy <= item.to) { item.body }
+  } else if kind == "before" {
+    show <amc-item>: it => _draw(cx, it.value, path)
+    if cx.copy == conf.first-copy { item.body }
   } else if kind in ("insert", "randomized") {
     let position = counter("amc-insert-" + str(cx.copy) + path)
     context {
@@ -1698,7 +1752,7 @@
 
 // The spaces that a subject may change. An x is 0.43em high.
 #let _spacing = (
-  paragraph: 0pt, answer: 0pt, boxed-answer: 0pt, question: 3 * _ex * 1em, loose-question: 0pt,
+  paragraph: 0pt, answer: 0pt, boxed-answer: 0.5 * _ex * 1em, question: 3 * _ex * 1em, loose-question: 0pt,
   after-open: 7mm, after-numeric: 1.5 * _ex * 1em, between-answers: 3em, after-box: 1em,
   sheet-answer: 0.3em, sheet-question: 1.2 * _ex * 1em, code-column: 0.5em, code-row: 0.5em, columns: 10 * _pt,
 )
@@ -1710,6 +1764,11 @@
 /// - scoring: default strategies, `(single: "b=1", multiple: "mz=1")`
 /// - shuffle: whether the answers are shuffled
 /// - box: whether each question stays on one page
+/// - boxed-answers: whether each answer does (see `choices`)
+/// - columns: number of columns of the pages
+/// - french-lists: whether the lists and the answers are close to each other, with
+///   dashes, as LaTeX does in French; "spaced" is what it does with enumitem or
+///   paralist
 /// - complete-multiple: adds “None of these answers are correct”
 /// - inside-box, outside-box: where the letters of the boxes are
 /// - paper: "a3", "a4", "a5", "us-letter", "us-legal", or a width and a height
@@ -1724,7 +1783,7 @@
   body,
   copies: 1, seed: 1515, separate: false, scoring: (:), lang: none,
   shuffle: true, shuffle-groups: true, full-groups: false, group-mode: "fixed",
-  box: true, complete-multiple: false, inside-box: false, outside-box: false, letters: "A",
+  box: true, boxed-answers: false, columns: 1, french-lists: false, complete-multiple: false, inside-box: false, outside-box: false, letters: "A",
   postcorrect: false, auto-marks: false, sheet-box: false, symbol: $suit.club.filled$,
   size: 10pt, font: "New Computer Modern", paper: "a4", flipped: false, indent: 0pt,
   margin: (:), head-space: 0.3cm, foot-space: 1cm, id-position: "side", footer: none,
@@ -1764,16 +1823,25 @@
     ((k): v)
   }).join()
   let absolute(value) = if type(value) == length { value.abs + value.em * size } else { value }
+  // LaTeX has narrower margins in columns.
+  let left-margin = if columns > 1 { 2 * size } else { 2.5 * size }
+  let paragraph-indent = if type(indent) == length { absolute(indent) } else { 0pt }
+  // Where the lists start in French.
+  let list-indent = if paragraph-indent == 0pt { 1.5 * size } else { paragraph-indent }
+  let (item-space, list-space) = if french-lists == true { (0pt, 0pt) } else if french-lists == "spaced" {
+    (0.4 * ex, 0.8 * ex)
+  } else { (0.4 * size, 0.8 * size) }
   let spacing = (_spacing + spacing).pairs().map(((k, v)) => ((k): absolute(v))).join()
   let conf = (
     separate: separate, shuffle: shuffle and not is-catalog, shuffle-groups: shuffle-groups and not is-catalog,
-    full-groups: full-groups or is-catalog, box: box, complete-multiple: complete-multiple,
+    full-groups: full-groups or is-catalog, box: box, boxed-answers: boxed-answers, first-copy: first-copy, complete-multiple: complete-multiple,
     inside-box: inside-box, outside-box: outside-box, letters: letters, postcorrect: postcorrect,
     auto-marks: auto-marks, sheet-box: sheet-box, letter-format: letter-format, outside-format: outside-format,
     answer-format: answer-format, notes: notes,
-    paragraph-indent: if type(indent) == length { absolute(indent) } else { 0pt }, symbol: symbol, texts: texts, shows-solution: shows-solution,
+    paragraph-indent: paragraph-indent, symbol: symbol, texts: texts, shows-solution: shows-solution,
     size: size, above: 0.7 * line, below: 0.3 * line,
-    indent: 2.5 * size, label-space: 0.5 * size, item-space: 0.4 * size, list-space: 0.8 * size,
+    indent: if french-lists == true { list-indent + calc.max(size, style.width + 2 * style.rule) + 0.5 * size } else { left-margin },
+    label-space: 0.5 * size, item-space: item-space, list-space: list-space,
     question-space: spacing.question + 1 * _pt + 0.915 * size - line, spacing: spacing,
     margin: page-margin, text-top: page-margin.top + size - 0.7 * line, head-space: head-space, foot-space: foot-space, id-position: id-position,
     footer: footer, head: if is-catalog { texts.catalog } else { texts.solution },
@@ -1819,12 +1887,31 @@
     first-line-indent: if type(indent) == length { (amount: indent, all: true) } else { indent },
   )
   set block(spacing: 0pt)
-  set list(indent: 1.1em, body-indent: 0.5em, spacing: 0.8em, marker: ([•], [–], [∗], [·]))
-  set enum(indent: 0.9em, body-indent: 0.5em, spacing: 0.8em)
+  set list(indent: left-margin - 1.4 * size, body-indent: 0.5em, spacing: 0.8em, marker: ([•], [–], [∗], [·]))
+  set enum(indent: left-margin - 1.6 * size, body-indent: 0.5em, spacing: 0.8em)
   show std.list: set block(above: 0.8em, below: 0.8em)
   show enum: set block(above: 0.8em, below: 0.8em)
+  let is-close = french-lists == true
+  let is-french = french-lists != false
+  let french-space = 0.8 * _ex * 1em
+  set list(spacing: if is-close { 0pt } else { french-space }, marker: [—]) if is-french
+  set list(indent: list-indent) if is-close
+  set enum(spacing: french-space) if is-french
+  set enum(indent: list-indent + 0.2 * size) if is-close
+  // The lists in a list start with its text.
+  let nested(it) = {
+    set std.list(indent: 0pt) if is-close
+    set enum(indent: 0.2 * size) if is-close
+    it
+  }
+  show std.list: nested
+  show enum: nested
+  show std.list: set block(above: list-space, below: list-space) if is-french
+  show enum: set block(above: french-space, below: french-space) if is-french
   show terms: set block(above: 0.8em, below: 0.8em)
   show math.equation.where(block: true): set block(above: 0.7em, below: 0.7em)
+  // French has a thin space before these signs.
+  show regex("\u{a0}[;!?]"): it => if lang == "fr" [#sym.wj#std.h(0.167em)#sym.wj#it.text.last()] else { it }
   show heading: set block(above: 1.5em, below: 1em)
   show heading.where(level: 1): set text(size: 1.44em / 1.4)
   show heading.where(level: 2): set text(size: 1.2em / 1.2)
@@ -1846,16 +1933,17 @@
   let draw-sheet(plan, content) = {
     let copy = plan.copy
     let cx = (
-      conf: conf, copy: copy, plan: plan, positions: positions, is-catalog: is-catalog,
+      conf: conf, copy: copy, counted: plan.at("counted", default: copy), plan: plan, positions: positions, is-catalog: is-catalog,
       has-marks: not is-solution, draw: _draw,
     )
     // As in LaTeX, the first line of a page is lower and the last one may go below the
     // margin.
     let text-margin = page-margin + (top: conf.text-top, bottom: page-margin.bottom - if conf.box { 0.95 } else { 0.3 } * line)
-    set page(width: width, height: height, margin: text-margin, background: _background(cx, width, height))
-    [#metadata(none)#label("amc-start-" + str(copy))]
+    set page(width: width, height: height, margin: text-margin, background: _background(cx, width, height), columns: columns)
+    set std.columns(gutter: spacing.columns)
+    if cx.counted == copy { [#metadata(none)#label("amc-start-" + str(copy))] }
     counter(heading).update(0)
-    if copy > 0 {
+    if copy > 0 and cx.counted == copy {
       _message("ETU=" + str(copy))
       // The marks need the questions of the part that is printed once.
       if common != none { _message("BR=0") }
@@ -1880,5 +1968,13 @@
     (plan, state) = _plan(conf, state, plan, if items == none { _walk(content) } else { items }, "")
     state.first = type(body) != content-type
     draw-sheet(plan, content)
+  }
+  if items != none {
+    // On pages that follow those of the last sheet, with the number of a sheet that
+    // does not exist: nobody writes on them.
+    let last = first-copy + copies - 1
+    for item in items.filter(i => i.kind == "after") {
+      draw-sheet(fresh + (copy: last + 1, counted: last), item.body)
+    }
   }
 }

@@ -2,13 +2,33 @@
 
 use super::*;
 
+/// Commands and environments that start a line of text.
+const STARTS_TEXT: &[&str] = &[
+    "emph",
+    "underline",
+    "fbox",
+    "framebox",
+    "makebox",
+    "parbox",
+    "includegraphics",
+    "bf",
+    "it",
+    "em",
+    "bfseries",
+    "itshape",
+    "\\begin{minipage}",
+    "\\begin{tabular}",
+];
+
 impl Converter<'_> {
     /// Converts these tokens, that make a group.
     pub(super) fn run(&mut self, tokens: Vec<Token>) -> String {
         let rest = self.reader.swap(tokens);
-        let size = self.size;
+        let state = (self.size, self.is_typewriter, self.has_boxed_answers);
+        self.depth += 1;
         let out = self.rest();
-        self.size = size;
+        self.depth -= 1;
+        (self.size, self.is_typewriter, self.has_boxed_answers) = state;
         self.reader.restore(rest);
         out
     }
@@ -30,7 +50,10 @@ impl Converter<'_> {
         };
         match tok {
             Tok::Space(end) => out.space(end),
-            Tok::Par => out.paragraph(),
+            Tok::Par => {
+                out.paragraph();
+                self.restore_indent(out);
+            }
             Tok::Char(c) => self.char(c, out),
             Tok::Param(n) => out.str(&format!("#{n}")),
             Tok::Close | Tok::Open if tok == Tok::Close => {}
@@ -41,11 +64,27 @@ impl Converter<'_> {
                     .iter()
                     .any(|t| matches!(&t.tok, Tok::Cmd(name) if name == "global"));
                 let conditions = self.conditions.clone();
+                let indent = self.lengths.get("parindent").cloned();
+                let ends_paragraph = tokens
+                    .iter()
+                    .rfind(|t| !matches!(t.tok, Tok::Space(_) | Tok::Comment(_)))
+                    .is_some_and(|t| t.tok == Tok::Par || t.tok == Tok::Cmd("par".into()));
                 let inside = self.run(tokens);
                 if !is_global {
                     self.conditions = conditions;
+                    if self.has_exam && self.lengths.get("parindent") != indent.as_ref() {
+                        let normal = if self.has_columns { "1em" } else { "1.5em" };
+                        self.next_indent = Some(indent.clone().unwrap_or(normal.into()));
+                        match indent {
+                            Some(indent) => self.lengths.insert("parindent".into(), indent),
+                            None => self.lengths.remove("parindent"),
+                        };
+                    }
                 }
                 out.markup(&inside);
+                if ends_paragraph {
+                    self.restore_indent(out);
+                }
             }
             Tok::Dollar(is_display) => self.formula(is_display, out),
             Tok::Comment(comment) => {
@@ -58,6 +97,12 @@ impl Converter<'_> {
             Tok::Raw(name, body) => self.raw_environment(&name, &body, out),
             Tok::Cmd(name) => self.command(&name, out),
             Tok::Close => {}
+        }
+    }
+
+    fn restore_indent(&mut self, out: &mut Markup) {
+        if let Some(indent) = self.next_indent.take() {
+            out.block(&format!("set par(first-line-indent: {indent})"));
         }
     }
 
@@ -87,7 +132,9 @@ impl Converter<'_> {
                 out.str("\u{a0}»");
             }
             // The French typography of babel.
-            (':' | ';' | '!' | '?', next) if self.is_french && !matches!(next, Some('/')) => {
+            (':' | ';' | '!' | '?', next)
+                if self.is_french && !self.is_typewriter && !matches!(next, Some('/')) =>
+            {
                 out.trim_spaces();
                 if !out.is_empty() && !out.out.ends_with(['~', '!', '?', '(', '\n']) {
                     out.space_char('~');
@@ -268,9 +315,26 @@ impl Converter<'_> {
         if self.amc_command(name, out) {
             return;
         }
-        if let Some((_, size)) = SIZES.iter().find(|(n, _)| *n == name) {
+        let size = SIZES
+            .iter()
+            .find(|(n, _)| *n == name)
+            .map(|(_, size)| *size);
+        let size = size.or_else(|| {
+            (name == "fontsize").then(|| {
+                let points = self.reader.text_argument();
+                self.reader.argument();
+                length::points(&points).map_or(self.size, |points| points / self.points)
+            })
+        });
+        if let Some(size) = size {
+            if self.depth == 0 && !self.has_exam {
+                // For the whole document.
+                self.size = size;
+                self.document_size = size;
+                return;
+            }
             let relative = size / self.size;
-            let old = std::mem::replace(&mut self.size, *size);
+            let old = std::mem::replace(&mut self.size, size);
             let rest = self.rest();
             self.size = old;
             let is_same = (relative - 1.).abs() < 1e-6;
@@ -294,11 +358,26 @@ impl Converter<'_> {
             }
             "bf" | "bfseries" => self.switch("strong", out),
             "it" | "itshape" | "em" | "sl" | "slshape" => self.switch("emph", out),
-            "tt" | "ttfamily" => self.switch("typewriter", out),
+            "tt" | "ttfamily" => {
+                self.is_typewriter = true;
+                self.switch("typewriter", out);
+            }
+            "begingroup" | "bgroup" => {
+                let tokens = self.group_of_commands();
+                self.reader.push(tokens);
+            }
             "sc" | "scshape" => self.switch("smallcaps", out),
             "centering" | "center" => self.switch("align(center)", out),
             "raggedleft" => self.switch("align(right)", out),
             "rm" | "rmfamily" | "normalfont" | "mdseries" | "upshape" | "md" | "up" => {}
+            "sffamily" | "sf" | "textsf" => {
+                self.note(Reason::Changed, &format!("\\{name}"));
+                if name == "textsf" {
+                    let inside = self.argument();
+                    out.markup(&inside);
+                }
+            }
+            "maketitle" => self.title(out),
             "color" => {
                 let color = self.color_argument();
                 self.switch(&format!("text(fill: {color})"), out);
@@ -306,7 +385,11 @@ impl Converter<'_> {
             "textbf" => self.function("strong", out),
             "emph" | "textit" | "textsl" => self.function("emph", out),
             "underline" | "uline" | "ul" => self.function("underline", out),
-            "texttt" => self.function("typewriter", out),
+            "texttt" => {
+                let is_typewriter = std::mem::replace(&mut self.is_typewriter, true);
+                self.function("typewriter", out);
+                self.is_typewriter = is_typewriter;
+            }
             "textsc" => self.function("smallcaps", out),
             "sout" | "st" => self.function("strike", out),
             "textsuperscript" | "up@" | "fup" => self.function("super", out),
@@ -338,7 +421,7 @@ impl Converter<'_> {
                     out,
                 );
             }
-            "textrm" | "textnormal" | "textup" | "textmd" | "textsf" | "mbox" | "hbox" | "text" => {
+            "textrm" | "textnormal" | "textup" | "textmd" | "mbox" | "hbox" | "text" => {
                 let inside = self.argument();
                 if name.ends_with("box") && inside.trim().contains(' ') && !inside.contains('\n') {
                     out.code(&format!("box[{}]", inside.trim()));
@@ -350,6 +433,13 @@ impl Converter<'_> {
                 let inside = self.argument();
                 if name.ends_with("phantom") {
                     out.code(&format!("hide{}", content(&inside)));
+                } else if name == "vtop" && inside.trim().starts_with("#student-code(") {
+                    // Its first line is on the line of the text, not its last one.
+                    out.markup(&inside.replacen(
+                        ", vertical: false)",
+                        ", vertical: false, top: true)",
+                        1,
+                    ));
                 } else {
                     out.markup(&inside);
                 }
@@ -414,7 +504,11 @@ impl Converter<'_> {
                 if let Some(length) = self.reader.optional() {
                     let length = length::parse(&lex::source(&length)).unwrap_or("0pt".into());
                     self.vertical(&length, out);
-                } else if !matches!(self.reader.peek_after_spaces(), Some(Tok::Par) | None) {
+                } else if self.reader.peek_after_spaces() == Some(&Tok::Par) {
+                    // An empty line, then a paragraph.
+                    out.trim_spaces();
+                    out.formula(" \\\n~");
+                } else if self.reader.peek_after_spaces().is_some() {
                     out.trim_spaces();
                     out.formula(" \\");
                     out.line();
@@ -425,11 +519,21 @@ impl Converter<'_> {
             "noindent" => {
                 if self.questions.is_empty() && self.list_depth == 0 {
                     out.line();
-                    if self
-                        .reader
-                        .peek_after_spaces()
-                        .is_some_and(|t| matches!(t, Tok::Char(_) | Tok::Dollar(_) | Tok::Open))
-                    {
+                    let next = self.reader.peek_after_spaces();
+                    let is_text = match next {
+                        Some(Tok::Char(_) | Tok::Dollar(_) | Tok::Open) => true,
+                        Some(Tok::Cmd(name)) if name == "begin" => {
+                            let latex = lex::source(&self.reader.after_spaces(20));
+                            STARTS_TEXT.iter().any(|start| latex.starts_with(start))
+                        }
+                        Some(Tok::Cmd(name)) => {
+                            name.starts_with("text")
+                                || STARTS_TEXT.contains(&&name[..])
+                                || SIZES.iter().any(|(size, _)| size == name)
+                        }
+                        _ => false,
+                    };
+                    if is_text {
                         out.code("no-indent");
                         out.space(false);
                     }
@@ -492,6 +596,10 @@ impl Converter<'_> {
                     }
                     out.block("line(length: 100%, stroke: 0.4pt)");
                 }
+            }
+            "newpage" | "pagebreak" if self.has_columns => {
+                self.reader.optional();
+                out.block("colbreak(weak: true)");
             }
             "newpage" | "clearpage" | "pagebreak" => {
                 self.reader.optional();
@@ -627,6 +735,22 @@ impl Converter<'_> {
                 }
             }
             "foreach" if self.each() => {}
+            "DTLforeach" => self.each_row(out),
+            "DTLdisplaydb" | "DTLdisplaylongdb" => self.show_list(out),
+            "rowcolors" => {
+                self.reader.take_char('*');
+                self.reader.optional();
+                let first = self.reader.text_argument().parse().unwrap_or(1);
+                let mut color = || {
+                    let name = self.reader.text_argument();
+                    if name.is_empty() {
+                        "none".into()
+                    } else {
+                        self.color(&name)
+                    }
+                };
+                self.row_colors = Some((first, [color(), color()]));
+            }
             "foreach" | "multido" | "loop" | "whiledo" => {
                 let latex = self.unknown_source(name);
                 self.lost(&latex, out);
@@ -680,6 +804,69 @@ impl Converter<'_> {
                 out.markup(&figure);
             }
         }
+    }
+
+    /// The tokens up to `\endgroup`, as a group.
+    fn group_of_commands(&mut self) -> Vec<Token> {
+        let mut depth = 0;
+        let mut inside = vec![];
+        let line = self.reader.line;
+        while let Some(tok) = self.reader.next() {
+            if let Tok::Cmd(name) = &tok {
+                match name.as_str() {
+                    "begingroup" | "bgroup" => depth += 1,
+                    "endgroup" | "egroup" if depth == 0 => break,
+                    "endgroup" | "egroup" => depth -= 1,
+                    _ => {}
+                }
+            }
+            inside.push(Token {
+                tok,
+                line: self.reader.line,
+            });
+        }
+        let brace = |tok| vec![Token { tok, line }];
+        [brace(Tok::Open), inside, brace(Tok::Close)].concat()
+    }
+
+    /// `\maketitle`, as the class article draws it.
+    fn title(&mut self, out: &mut Markup) {
+        let mut lines = vec![];
+        for (name, size, space) in [
+            ("title", 1.728, "1.5em"),
+            ("author", 1.2, "1em"),
+            ("date", 1.2, "1.5em"),
+        ] {
+            let text = match self.titles.remove(name) {
+                Some(mut text) => {
+                    // Several authors.
+                    for token in &mut text {
+                        if token.tok == Tok::Cmd("and".into()) {
+                            token.tok = Tok::Cmd("quad".into());
+                        }
+                    }
+                    self.run(text)
+                }
+                None if name == "date" => "#today".into(),
+                None => continue,
+            };
+            let text = text.trim();
+            if !text.is_empty() {
+                lines.push(format!(
+                    "#text(size: {}em){}",
+                    length::number(size / self.size),
+                    content(text)
+                ));
+            }
+            lines.push(format!("#v({space})"));
+        }
+        out.paragraph();
+        out.block("v(2em)");
+        out.block(&format!(
+            "centered{}",
+            content(&(lines.join("\n\n") + "\n"))
+        ));
+        out.paragraph();
     }
 
     /// Whether a command that is not known only changes settings.

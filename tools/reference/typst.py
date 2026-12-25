@@ -5,9 +5,11 @@
 
 Each source is compiled as it is, then translated and compiled with Typst. The two
 subjects must have the same boxes on the same pages. With --marks, the same boxes are
-ticked on simulated scans of both, which must get the same marks.
+ticked on simulated scans of both, which must get the same marks. The words that are
+not in both are shown: formulas and drawings are not read the same way, so this is for
+a person to look at.
 
-It needs pdftoppm, Pillow and numpy.
+It needs pdftoppm, pdftotext, Pillow and numpy.
 """
 
 import argparse
@@ -20,6 +22,8 @@ import sqlite3
 import statistics
 import subprocess
 import tempfile
+import unicodedata
+from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -80,6 +84,17 @@ class Project:
 
     def pages(self):
         return sorted(self.rows("layout", "SELECT student, page FROM layout_page"))
+
+    def words(self):
+        """The words of the subject, with what touches them. An indent is not a word."""
+        subject = self.folder / "DOC-sujet.pdf"
+        done = subprocess.run(["pdftotext", "-enc", "UTF-8", "-nopgbrk", subject, "-"], capture_output=True)
+        text = unicodedata.normalize("NFKC", done.stdout.decode(errors="replace").replace("\u2060", ""))
+        # Hyphens at the end of a line, and the narrow spaces of French.
+        text = re.sub(r"-\n(?=[a-zà-ÿ])| +(?=[;!?])", "", text)
+        words = re.sub(r"[^\w:;!?()=]+", " ", text).split()
+        # LaTeX draws the marks of the corners with this letter.
+        return Counter(word for word in words if word != "y")
 
     def strategies(self):
         sql = """SELECT q.title, a.answer, a.correct, a.strategy, q2.type, q2.strategy
@@ -175,7 +190,9 @@ def compare(source, arguments, work):
         only = len(first.keys() - second.keys()), len(second.keys() - first.keys())
         differences.append(f"{only[0]} boxes only in the original, {only[1]} only in Typst")
     gaps = [max(map(abs, map(float.__sub__, first[k], second[k]))) for k in first.keys() & second.keys()]
-    notes = [note for note in converted["notes"] if note["reason"] != "preamble"]
+    notes = converted["notes"]
+    words = original.words(), typst.words()
+    lost, added = words[0] - words[1], words[1] - words[0]
     line = f"{len(first)} boxes, {statistics.median(gaps or [0]):.1f} pt apart (at most {max(gaps, default=0):.1f})"
     line += f", {len(notes)} notes" if notes else ""
     if arguments.marks:
@@ -191,6 +208,9 @@ def compare(source, arguments, work):
         if scores != others:
             differences.append(f"{wrong} scores out of {len(scores[0])} differ")
         line += f", {len(scores[1])} marks"
+    for name, others in ("lost", lost), ("added", added):
+        if others:
+            line += f", {others.total()} words {name} ({' '.join(list(others)[:12])})"
     return differences, line
 
 
