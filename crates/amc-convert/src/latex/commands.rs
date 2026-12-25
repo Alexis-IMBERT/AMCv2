@@ -22,7 +22,7 @@ const STARTS_TEXT: &[&str] = &[
 
 /// How many groups and switches may contain each other: each one takes room on
 /// the stack, which would otherwise overflow and stop the whole program.
-const MOST_NESTED: usize = 300;
+const MOST_NESTED: usize = 100;
 
 impl Converter<'_> {
     /// Converts these tokens, that make a group.
@@ -40,20 +40,26 @@ impl Converter<'_> {
     /// Converts all that is left in the current group.
     pub(super) fn rest(&mut self) -> String {
         let mut out = Markup::default();
+        self.rest_into(&mut out);
+        out.out
+    }
+
+    /// The same, but it stops where a switch around this ends.
+    pub(super) fn rest_into(&mut self, out: &mut Markup) {
+        if self.reader.is_empty() || self.switches.is_ending() {
+            return;
+        }
         if self.nested == MOST_NESTED {
-            let mut rest = self.reader.swap(vec![]);
-            rest.reverse();
-            self.lost(&lex::source(&rest), &mut out);
-            return out.out;
+            let rest = self.reader.take();
+            return self.lost(&lex::source(&rest), out);
         }
         self.nested += 1;
-        while !self.reader.is_empty() {
+        while !self.reader.is_empty() && !self.switches.is_ending() {
             if !self.reader.expand() {
-                self.step(&mut out);
+                self.step(out);
             }
         }
         self.nested -= 1;
-        out.out
     }
 
     pub(super) fn step(&mut self, out: &mut Markup) {
@@ -264,12 +270,6 @@ impl Converter<'_> {
         }
     }
 
-    /// Applies a switch, such as `\bf`, to all that is left in the group.
-    pub(super) fn switch(&mut self, function: &str, out: &mut Markup) {
-        let rest = self.rest();
-        self.wrapped(&rest, function, out);
-    }
-
     pub(super) fn wrapped(&mut self, markup: &str, function: &str, out: &mut Markup) {
         // Settings and definitions are not text.
         out.markup(&wrap(markup, function));
@@ -345,20 +345,10 @@ impl Converter<'_> {
                 self.document_size = size;
                 return;
             }
-            let relative = size / self.size;
-            let old = std::mem::replace(&mut self.size, size);
-            let rest = self.rest();
-            self.size = old;
-            let is_same = (relative - 1.).abs() < 1e-6;
-            return if is_same {
-                out.markup(&rest);
-            } else {
-                self.wrapped(
-                    &rest,
-                    &format!("text(size: {}em)", length::number(relative)),
-                    out,
-                );
-            };
+            return self.switch(switches::Switch::Size(size), out);
+        }
+        if self.is_switch(name, out) {
+            return;
         }
         match name {
             "begin" => {
@@ -368,32 +358,16 @@ impl Converter<'_> {
             "end" => {
                 self.reader.argument();
             }
-            "bf" | "bfseries" => self.switch("strong", out),
-            "it" | "itshape" | "em" | "sl" | "slshape" => self.switch("emph", out),
-            "tt" | "ttfamily" => {
-                self.is_typewriter = true;
-                self.switch("typewriter", out);
-            }
             "begingroup" | "bgroup" => {
                 let tokens = self.group_of_commands();
                 self.reader.push(tokens);
             }
-            "sc" | "scshape" => self.switch("smallcaps", out),
-            "centering" | "center" => self.switch("align(center)", out),
-            "raggedleft" => self.switch("align(right)", out),
-            "rm" | "rmfamily" | "normalfont" | "mdseries" | "upshape" | "md" | "up" => {}
-            "sffamily" | "sf" | "textsf" => {
-                self.note(Reason::Changed, &format!("\\{name}"));
-                if name == "textsf" {
-                    let inside = self.argument();
-                    out.markup(&inside);
-                }
+            "textsf" => {
+                self.note(Reason::Changed, "\\textsf");
+                let inside = self.argument();
+                out.markup(&inside);
             }
             "maketitle" => self.title(out),
-            "color" => {
-                let color = self.color_argument();
-                self.switch(&format!("text(fill: {color})"), out);
-            }
             "textbf" => self.function("strong", out),
             "emph" | "textit" | "textsl" => self.function("emph", out),
             "underline" | "uline" | "ul" => self.function("underline", out),
