@@ -45,6 +45,12 @@ Les sujets `exam` et `odd` ont été écrits pour ces tests.
 perl tools/reference/text.pl crates/amc-txt/tests/fixtures/*.txt
 ```
 
+`typst.py` compare des sujets LaTeX ou AMC-TXT avec leur traduction en Typst : pages, cases, barèmes et, avec `--marks`, notes de scans simulés. Il faut LaTeX, `pdftoppm`, Pillow et numpy, et `amcv2` compilé en `--release`.
+
+```sh
+python3 tools/reference/typst.py --marks --sheets 2 crates/amc-latex/models/*/*/*.tex
+```
+
 ## Association et export
 
 `students.sh` associe les copies du projet `exam` de `amc-report`, puis exporte ses notes avec plusieurs réglages, en CSV et en ODS. `cells.py` liste les cellules des fichiers ODS pour les comparer. `students.sh` a besoin d'AMC installé, de `libopenoffice-oodoc-perl` et de la langue `fr_FR.UTF-8`.

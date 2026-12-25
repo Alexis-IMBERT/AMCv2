@@ -1,0 +1,153 @@
+//! Whole subjects, from LaTeX to Typst.
+
+use amc_convert::{Conversion, Reason, convert, outcomes};
+
+const SUBJECT: &str = r"\documentclass[12pt]{article}
+\usepackage[francais,bloc,completemulti]{automultiplechoice}
+\usepackage{tikz}
+\newcommand{\eau}[1]{H$_2$O (#1)}
+\begin{document}
+\element{chimie}{
+  \begin{questionmult}{eau}\bareme{b=2}
+    Que dire de \eau{liquide} ?
+    \begin{reponses}
+      \bonne{Elle bout à $100$ °C.}\bareme{b=3}
+      \mauvaise{Elle brûle.}
+    \end{reponses}
+  \end{questionmult}
+}
+\exemplaire{4}{
+  \begin{tikzpicture}\draw (0,0) -- (1,1);\end{tikzpicture}
+  \foreach \i in {1,...,3}{\textbf{\i} }
+  \input{suite}
+  \shufflegroup{chimie}\insertgroup[2]{chimie}
+  \zzz{a}
+}
+\end{document}
+";
+
+const TRANSLATION: &str = r##"#import "amc.typ": *
+
+#show: exam.with(
+  paper: "us-letter",
+  size: 12pt,
+  lang: "fr",
+  box: true,
+  complete-multiple: true,
+  copies: 4,
+  indent: 1.5em,
+)
+
+#element("chimie")[
+  #question("eau", multiple: true, scoring: "b=2",
+    good(scoring: "b=3")[Elle bout à $100$ °C.],
+    bad[Elle brûle.],
+  )[
+    Que dire de H$""_2$O (liquide) ?
+  ]
+]
+
+#latex-figure("exam.figures.pdf", 1, 72.00pt, 9.96pt, 1.99pt)
+*1* *2* *3*
+Merci.
+#shuffle-group("chimie")
+#insert-group("chimie", count: 2)
+#todo("\\zzz{a}")
+"##;
+
+/// The translation of the body of an exam with a sheet.
+fn body(latex: &str) -> Conversion {
+    let source = format!(
+        "\\documentclass{{article}}\\usepackage[lang=EN]{{automultiplechoice}}\\parindent=0pt\n\
+         \\begin{{document}}\n\\onecopy{{1}}{{\n{latex}\n}}\\end{{document}}"
+    );
+    let mut conversion = convert(&source, &|_| None);
+    let (_, body) = conversion.typst.split_once("#show: exam").unwrap();
+    let (_, body) = body.split_once("\n\n").unwrap();
+    conversion.typst = body.trim().to_owned();
+    conversion
+}
+
+#[test]
+fn a_whole_subject() {
+    let load = |name: &str| (name == "suite.tex").then(|| "Merci.".to_owned());
+    let mut conversion = convert(SUBJECT, &load);
+    let lines: Vec<_> = conversion
+        .notes
+        .iter()
+        .map(|n| (n.line, n.reason))
+        .collect();
+    assert_eq!(lines, [(16, Reason::Figure), (20, Reason::Figure)]);
+
+    // LaTeX has drawn the first figure, and does not know the macro of the second one.
+    let source = conversion.figures_source(&[0, 1]);
+    assert!(source.starts_with(SUBJECT.split("\\begin{document}").next().unwrap()));
+    assert!(source.contains("\\AMCfigure{1}{%\n\\zzz{a}%\n}"));
+    let log = "AMCv2-figure:0\nAMCv2-figure:0:1:72.27pt:10.0pt:2.0pt:0\n\
+               AMCv2-figure:1\n! Undefined control sequence.\nAMCv2-figure:1:0:0.0pt:0.0pt:0.0pt:0\n";
+    conversion.place_figures("exam.figures.pdf", &outcomes(log));
+    assert_eq!(conversion.typst.trim_end(), TRANSLATION.trim_end());
+    let reasons: Vec<_> = conversion.notes.iter().map(|n| n.reason).collect();
+    assert_eq!(reasons, [Reason::Figure, Reason::Lost]);
+}
+
+#[test]
+fn a_question_is_never_a_picture() {
+    // The marks say that the figure has a question: its boxes could not be read.
+    let mut conversion = body(r"\begin{unknown}\answer{1}\end{unknown}");
+    let log = "AMCv2-figure:0\nAMCv2-figure:0:1:72.27pt:10.0pt:2.0pt:1\n";
+    conversion.place_figures("exam.figures.pdf", &outcomes(log));
+    assert!(conversion.typst.contains("#todo("), "{}", conversion.typst);
+    assert_eq!(conversion.notes[0].reason, Reason::Lost);
+}
+
+#[test]
+fn macros_may_come_after_the_elements_that_use_them() {
+    let source = r"\documentclass{article}\usepackage{automultiplechoice}
+\begin{document}
+\element{a}{\later}
+\def\later{Here.}
+\onecopy{1}{\insertgroup{a}}
+\end{document}";
+    let conversion = convert(source, &|_| None);
+    assert!(conversion.notes.is_empty(), "{:?}", conversion.notes);
+    assert!(
+        conversion.typst.contains("#element(\"a\")[Here.]"),
+        "{}",
+        conversion.typst
+    );
+}
+
+#[test]
+fn passages() {
+    for (latex, typst) in [
+        (r"\AMCcode{id}{8}", r#"#student-code("id", digits: 8)"#),
+        (r"\namefield{\fbox{Name}}", "#name-field[#frame[Name]]"),
+        (
+            r"\AMCformFilter{\AMCifcategory{plain} || \AMCifcategory{open}}",
+            r#"#answer-sheet(only: ("plain", "open",))"#,
+        ),
+        (
+            r"\AMCformFilter{!(\AMCifcategory{plain} || \AMCifcategory{open})}",
+            r#"#answer-sheet(except: ("plain", "open",))"#,
+        ),
+        (
+            r"\begin{questionmultx}{n}Two?\AMCnumericChoices{2}{digits=1,sign=false}\end{questionmultx}",
+            "#numeric(\"n\", 2, digits: 1, sign: false)[\n  Two?\n]",
+        ),
+        ("Answer: -{}2 or -3", r"Answer: \-2 or \-3"),
+        (r"5\,\textdollar", "5\u{202f}\\$"),
+        (
+            "\\begin{SaveVerbatim}{code}\na = [1]\n\\end{SaveVerbatim}\n\\UseVerbatim{code}",
+            "```\na = [1]\n```",
+        ),
+    ] {
+        let conversion = body(latex);
+        assert_eq!(conversion.typst, typst, "{latex}");
+        assert!(
+            conversion.notes.is_empty(),
+            "{latex}: {:?}",
+            conversion.notes
+        );
+    }
+}

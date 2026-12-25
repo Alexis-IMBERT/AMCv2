@@ -10,6 +10,7 @@ publish = false
 autotests = false
 
 [dependencies]
+amc-convert.workspace = true
 amc-project.workspace = true
 amc-txt.workspace = true
 amc-typst.workspace = true

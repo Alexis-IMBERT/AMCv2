@@ -10,6 +10,7 @@ license = "GPL-3.0-or-later"
 repository = "https://github.com/Alexis-IMBERT/AMCv2"
 
 [workspace.dependencies]
+amc-convert = { path = "crates/amc-convert" }
 amc-association = { path = "crates/amc-association" }
 amc-latex = { path = "crates/amc-latex" }
 amc-omr = { path = "crates/amc-omr" }

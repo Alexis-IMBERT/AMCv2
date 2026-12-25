@@ -61,6 +61,41 @@ Le nom `amc.typ` désigne la bibliothèque d'AMCv2, depuis n'importe quel dossie
 
 Les barèmes s'écrivent comme avec AMC. Avec la même graine, les questions et les réponses sont dans le même ordre qu'avec le paquet LaTeX. Les commentaires de [`amc.typ`](../crates/amc-typst/typst/amc.typ) décrivent toutes les fonctions et leurs options.
 
+## Traduire un sujet LaTeX ou AMC-TXT
+
+```sh
+amcv2 convert PROJET
+```
+
+La commande écrit un fichier `.typ` à côté de la source, qui ne change pas, et donne la liste des passages à relire. Pour utiliser la traduction, mettre son nom dans `texsrc`.
+
+**Les copies déjà imprimées doivent être lues avec le sujet d'origine** : la mise en page de la traduction est proche, pas identique, et les cases peuvent être déplacées de plusieurs millimètres.
+
+Rien n'est perdu sans le dire. Chaque note indique la ligne et la raison :
+
+- `figure` : LaTeX a dessiné le passage (TikZ, `\includegraphics` d'un fichier EPS, commande inconnue), et la traduction montre ce dessin, gardé dans `SUJET.figures.pdf` ;
+- `lost` : passage à réécrire. Il apparaît encadré en rouge dans le sujet. C'est le cas quand LaTeX n'est pas installé, ou quand le passage contient des questions : un dessin n'aurait pas de cases à lire ;
+- `option` : une option ou une longueur est ignorée ;
+- `preamble` : une définition du préambule est ignorée ;
+- `file` : un fichier n'a pas été trouvé.
+
+Ce qui reste à refaire à la main : les boucles et calculs écrits en TeX (`\loop`, `\tikzmath`), le code Lua ou Python, les questions construites par un autre paquet, les en-têtes redéfinis.
+
 ## Comparaison avec LaTeX
 
-Le sujet `crates/amc-latex/tests/fixtures/exam` existe en LaTeX et en Typst. Un test vérifie que la version en Typst donne les mêmes questions, le même ordre, les mêmes barèmes et les mêmes cases sur les mêmes pages que ceux qu'AMC a enregistrés avec LaTeX. Les cases sont à moins de 2 mm de celles de LaTeX.
+`tools/reference/typst.py` fabrique le sujet d'origine et sa traduction, compare leurs pages, leurs cases et leurs barèmes, puis noircit les mêmes cases sur des scans simulés (rotation, flou, bruit, JPEG) et compare les notes. Sur les 18 modèles et les sources de la suite de tests d'AMC, avec deux copies par sujet :
+
+| Résultat | Sujets |
+|---|---|
+| Mêmes pages, mêmes cases, mêmes barèmes, mêmes notes | 82 |
+| L'original ne se compile pas ici (paquet, police ou fichier absent, réglage propre au test) | 12 |
+| Différent | 9 |
+
+Les neuf différences :
+
+- `fp`, `numeric` : LaTeX tire au hasard les nombres des énoncés ; ceux de Typst sont autres, avec des barèmes justes pour ces nombres ;
+- `answersloop`, `horizo-scoring`, `survey` : questions construites par des boucles TikZ ou TeX, signalées ;
+- `multicode`, `npages`, `version-id` : numéros de page et en-têtes calculés en TeX, signalés ;
+- `pdfform-pages` : LaTeX laisse une page vide à la fin de certaines copies.
+
+Dans ces 82 sujets, l'écart médian entre les cases des deux versions est de 5 points (1,9 mm) ; il atteint 27 points dans le pire sujet. Il vient des polices et des espaces entre les blocs.

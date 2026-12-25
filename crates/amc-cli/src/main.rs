@@ -119,6 +119,15 @@ enum Command {
         #[command(flatten)]
         options: LatexOptions,
     },
+    /// Write the source in Typst, next to the original one, which does not change.
+    ///
+    /// The result lists the passages to read again. The sheets of the new subject
+    /// have another layout: those that were printed must be read with the original one.
+    Convert {
+        project: PathBuf,
+        #[command(flatten)]
+        options: LatexOptions,
+    },
     /// Read the scoring strategies again, after a change in the source
     UpdateStrategy {
         project: PathBuf,
@@ -966,6 +975,12 @@ fn run(user: &User, command: Command) -> Result<serde_json::Value, Box<dyn std::
             settings.keep_previous = keep_previous;
             let log = &mut |line: &str| eprintln!("{line}");
             serde_json::json!(amc_latex::prepare(&project, &settings, log)?)
+        }
+        Command::Convert { project, options } => {
+            let project = user.open(&project)?;
+            let settings = options.settings(&project)?;
+            let log = &mut |line: &str| eprintln!("{line}");
+            serde_json::json!(amc_latex::convert(&project, &settings, log)?)
         }
         Command::UpdateStrategy { project, options } => {
             let project = user.open(&project)?;

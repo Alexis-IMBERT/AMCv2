@@ -93,9 +93,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "amc-convert"
+version = "0.1.0"
+dependencies = [
+ "serde",
+]
+
+[[package]]
 name = "amc-latex"
 version = "0.1.0"
 dependencies = [
+ "amc-convert",
  "amc-project",
  "amc-txt",
  "amc-typst",
