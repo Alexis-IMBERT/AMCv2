@@ -6,7 +6,7 @@ Réécriture d'[Auto Multiple Choice](https://gitlab.com/auto-multiple-choice/au
 
 **[Télécharger pour macOS, Windows ou Linux](https://alexis-imbert.github.io/AMCv2/#telechargement)**, avec l'aide au premier lancement (l'application n'est pas signée). Les fichiers sont aussi dans la [dernière version](https://github.com/Alexis-IMBERT/AMCv2/releases/latest).
 
-> **Premières versions.** Travaillez sur une copie de vos projets. LaTeX est nécessaire pour créer un sujet.
+> **Premières versions.** Travaillez sur une copie de vos projets. LaTeX est nécessaire pour créer un sujet, sauf s'il est écrit en Typst (à partir de la version 0.2.0).
 
 ![L'application montre une copie scannée, avec les cases lues comme cochées en rouge](site/images/pages-fr.webp)
 
@@ -34,7 +34,7 @@ La méthode, les écarts et les cas exclus sont dans la [documentation technique
 | Avec AMC | Avec AMCv2 |
 |---|---|
 | Environ 80 pages lues en 3,6 s (150 ppp, 4 cœurs) | 0,65 s |
-| Perl, OpenCV, ImageMagick, poppler, Ghostscript… sont nécessaires | rien de tout cela, sauf Ghostscript pour le PostScript ; LaTeX reste nécessaire pour créer un sujet |
+| Perl, OpenCV, ImageMagick, poppler, Ghostscript… sont nécessaires | rien de tout cela, sauf Ghostscript pour le PostScript ; LaTeX reste nécessaire pour créer un sujet, sauf en Typst |
 | Une formule `X*2` dont la variable n'a pas de valeur fausse les notes suivantes | les autres notes restent justes |
 | Les anciens documents sont supprimés avant la compilation | ils ne sont remplacés qu'une fois tout compilé |
 | Après un guillemet jamais fermé, l'association automatique ignore les étudiants suivants | la liste est refusée, avec le numéro de la ligne |
@@ -48,7 +48,7 @@ La méthode, les écarts et les cas exclus sont dans la [documentation technique
 - **Dans l'application** : créer ou ouvrir un projet, fabriquer le sujet, importer les scans, corriger les cases, noter, associer les étudiants, annoter les copies, exporter les notes, imprimer, envoyer les courriels, changer les réglages.
 - **En ligne de commande seulement** : copies anonymes et scores externes, pages réunies par code.
 - **Installateurs** : macOS, Linux et Windows, non signés, joints à chaque [version](https://github.com/Alexis-IMBERT/AMCv2/releases). Ils contiennent l'application, pas la ligne de commande.
-- **Nouveau, en ligne de commande** : [sujets écrits en Typst](docs/typst.md), sans installer LaTeX, et traduction des sujets LaTeX ou AMC-TXT (`amcv2 convert`). Bientôt dans l'application.
+- **À partir de la version 0.2.0** : [sujets écrits en Typst](docs/typst.md), sans installer LaTeX, et traduction des sujets LaTeX ou AMC-TXT, dans l'application ou avec `amcv2 convert`.
 
 Limites connues :
 
@@ -73,6 +73,7 @@ amcv2 info PROJET                            # décrit un projet sans le modifie
 amcv2 upgrade PROJET                         # met ses bases à niveau, après sauvegarde
 amcv2 prepare PROJET                         # crée le sujet et le corrigé, avec LaTeX ou Typst
 amcv2 convert PROJET                         # traduit le sujet LaTeX en Typst, à côté de l'original
+amcv2 use-source PROJET sujet.typ            # utilise cette traduction pour les prochains documents
 amcv2 mark PROJET                            # calcule les notes, avec les réglages du projet
 amcv2 import PROJET copies.pdf               # lit des scans ou des formulaires (PDF, TIFF, images)
 amcv2 capture PROJET copies/*.png            # lit des scans sur place, une page par fichier

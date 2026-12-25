@@ -467,6 +467,10 @@ pub fn import_scans(
 #[derive(Serialize)]
 pub struct Subject {
     source: PathBuf,
+    /// Whether it is written in Typst.
+    typst: bool,
+    /// Names of the other files that could be the source.
+    others: Vec<String>,
     sheets: u32,
     documents: Vec<Document>,
     /// Whether the source changed since the subject was made.
@@ -530,7 +534,10 @@ pub fn subject(project: PathBuf) -> Result<Subject> {
     });
     Ok(Subject {
         documents: documents.into(),
-        outdated: made.is_some_and(|made| time(&settings.source).is_some_and(|time| time > made)),
+        outdated: made.is_some_and(|made| time(&settings.source).is_some_and(|time| time > made))
+            || amc_latex::is_other_language(&project, &settings).map_err(text)?,
+        typst: settings.is_typst(),
+        others: amc_latex::other_sources(&project, &settings).map_err(text)?,
         missing_letters: amc_latex::missing_letters(&project).map_err(text)?,
         sheets: settings.sheets,
         source: settings.source,
@@ -582,6 +589,47 @@ pub fn prepare(
     })
 }
 
+/// A source in Typst made from that of the project.
+#[derive(Serialize)]
+pub struct Converted {
+    /// Name of the new file, in the folder of the original one.
+    name: String,
+    /// What must be read again.
+    notes: Vec<amc_latex::Note>,
+    subject: Subject,
+}
+
+/// Translates the source to Typst. The project keeps the original one.
+#[tauri::command(async)]
+pub fn convert_source(
+    project: PathBuf,
+    allow_commands: bool,
+    log: Channel<String>,
+) -> std::result::Result<Converted, Failure> {
+    let opened = open(&project)?;
+    let mut settings = amc_latex::Settings::from_project(&opened)?;
+    settings.allow_commands = allow_commands;
+    let mut send = |line: &str| {
+        // The window may be closed.
+        let _ = log.send(line.to_owned());
+    };
+    let converted = amc_latex::convert(&opened, &settings, &mut send)?;
+    let name = converted.source.file_name().unwrap_or_default();
+    Ok(Converted {
+        name: name.to_string_lossy().into_owned(),
+        notes: converted.notes,
+        subject: subject(project)?,
+    })
+}
+
+/// Makes another file of the project its source. Nothing else changes.
+#[tauri::command(async)]
+pub fn use_source(project: PathBuf, name: &str) -> Result<Subject> {
+    let mut opened = open(&project)?;
+    amc_latex::use_source(&mut opened, name).map_err(text)?;
+    subject(project)
+}
+
 /// Opens a document, or the source if none is given, with the usual program of
 /// the system.
 #[tauri::command(async)]
@@ -589,7 +637,7 @@ pub fn open_document(project: PathBuf, document: Option<usize>) -> Result<()> {
     let project = open(&project)?;
     let settings = amc_latex::Settings::from_project(&project).map_err(text)?;
     let Some(index) = document else {
-        return open_file(&settings.source, &["tex", "txt"]);
+        return open_file(&settings.source, &["tex", "txt", "typ"]);
     };
     let kind = DOCUMENTS.get(index).ok_or("unknown document")?;
     let path = settings.document(*kind);

@@ -9,7 +9,7 @@ from-example = An example
 from-file = One of my files
 example = Example
 choose-source = Choose the file
-source-hint = A LaTeX (.tex) or AMC-TXT (.txt) file, or a ZIP archive if the source needs images or other files. It is copied to the project.
+source-hint = A LaTeX (.tex), Typst (.typ) or AMC-TXT (.txt) file, or a ZIP archive if the source needs images or other files. It is copied to the project.
 create-project = Create the project
 cancel = Cancel
 created-in = The project will be in { $path }.
@@ -18,7 +18,7 @@ error-name = A project cannot have this name. Avoid / \ : * ? " < > |, a dot at 
 error-large = This archive is too large: its content must not exceed 1 GiB.
 error-archive = This ZIP archive cannot be read. { $error }
 error-several = Several files can be the source: leave only one at the first level of the archive. { $error }
-error-source = This archive has no source: the .tex or .txt file must be at the first level, not in a subfolder.
+error-source = This archive has no source: the .tex, .typ or .txt file must be at the first level, not in a subfolder.
 recent-projects = Recent projects
 close-project = Close
 language = Language
@@ -59,6 +59,38 @@ cancel = Cancel
 
 source = Source file
 open-source = Open the source
+convert = Translate to Typst
+convert-hint = With Typst, LaTeX is no longer needed to make the subject. The translation is a new file, and the original one stays.
+converting = Translating…
+converted = Translation written in { $name }. Read the subject that it makes before you print it.
+note-lost = { $count ->
+    [one] One passage to write again, framed in red in the subject
+   *[other] { $count } passages to write again, framed in red in the subject
+}
+note-file = { $count ->
+    [one] One file was not found
+   *[other] { $count } files were not found
+}
+note-figure = { $count ->
+    [one] One passage drawn by LaTeX: it is a picture in the subject
+   *[other] { $count } passages drawn by LaTeX: they are pictures in the subject
+}
+note-option = { $count ->
+    [one] One setting was ignored
+   *[other] { $count } settings were ignored
+}
+note-changed = { $count ->
+    [one] One passage does not give quite the same result
+   *[other] { $count } passages do not give quite the same result
+}
+note-preamble = { $count ->
+    [one] One definition of the preamble was ignored
+   *[other] { $count } definitions of the preamble were ignored
+}
+note-line = line { $line }:
+other-sources = Other sources of the project
+other-sources-hint = Another source changes neither the subject that is already made, nor its scans and marks, until you make the documents again.
+use-source = Use
 sheets-count = { $count ->
     [0] The number of sheets is written in the source.
     [one] 1 sheet
@@ -72,7 +104,7 @@ document-catalog = Catalog of the questions
 document-missing = not made yet
 open = Open
 prepare = Make the documents
-preparing = LaTeX is running…
+preparing = Making the documents…
 strategy-error = The documents are made, but their scoring could not be read: { $error }
 prepared = The documents are ready.
 missing-letters = { $count ->
@@ -82,7 +114,7 @@ missing-letters = { $count ->
         [one] it
        *[other] them
     }: { $letters }. Do not print it before you change the font or the text.
-log = Output of LaTeX
+log = Output of the compiler
 commands-question = This source needs to run other programs on your computer. Accept only if you trust the person who wrote it.
 commands-yes = Run these programs
 previous-question = There is already a subject. If students received it, keep it: their sheets can still be marked, and the new sheets get other numbers.
@@ -122,7 +154,7 @@ next = Next page
 
 compute-marks = Compute the marks
 read-strategy = Read the scoring from the source again
-read-strategy-hint = Reading the scoring again runs LaTeX, then computes the marks. It is useful if you changed the scoring after the exam.
+read-strategy-hint = Reading the scoring again compiles the source, then computes the marks. It is useful if you changed the scoring after the exam.
 computing = Computing…
 marks-stale = Boxes, sheets or settings changed since these marks: compute them again.
 marks-unchecked = It is not known whether these marks are up to date: { $error }
@@ -631,7 +663,7 @@ guide-overview-again = You can also go from one step to another here, and go bac
 guide-subject-start = Step 1. Here, the source of the exam becomes documents to print: the subject and its solution.
 guide-subject-source = The source contains the questions and the marking scale. It opens in your editor; save it before you make the documents.
 guide-subject-sheets = Each sheet has another order of the questions and answers, and its own number. Plan at least one sheet for each student.
-guide-subject-make = LaTeX makes the documents. If there is already a subject, the application asks whether students received it: if so, keep it, and it can still be marked.
+guide-subject-make = Makes the documents, with LaTeX or Typst depending on the source. If there is already a subject, the application asks whether students received it: if so, keep it, and it can still be marked.
 guide-subject-print = Check the preview, then print at the real size. Do not change the subject anymore once it is handed out.
 guide-subject-settings = The wheel opens the settings of the step where you are.
 guide-subject-next = When this is ready, “Next” opens the following step. If it is gray, the reason is written beside it.

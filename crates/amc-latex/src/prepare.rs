@@ -27,6 +27,9 @@ const PREVIOUS: &str = "previous-";
 /// Name of the variable with the letters that the subject misses.
 const MISSING_LETTERS: &str = "build:missingletters";
 
+/// Name of the variable of the subjects that were not made with LaTeX.
+const MADE_IN_TYPST: &str = "build:typst";
+
 /// Start of the names of the variables that are options of the project.
 const OPTION: &str = "project:";
 /// Options that the LaTeX package or the source may give. The others
@@ -552,6 +555,12 @@ pub fn prepare(
             )?;
         }
         write_missing_letters(db, &missing_letters)?;
+        if settings.is_typst() {
+            db.execute(
+                "INSERT INTO layout_variables (name,value) VALUES (?,'1')",
+                [MADE_IN_TYPST],
+            )?;
+        }
         annotations_outdated(db)?;
         for (document, path) in &settings.documents {
             replaced.replace(path, files.get(document).map(PathBuf::as_path))?;
@@ -634,6 +643,20 @@ pub fn missing_letters(project: &Project) -> Result<Vec<String>> {
     Ok(letters.lines().map(str::to_owned).collect())
 }
 
+/// Whether the current subject was made in Typst and the source is not, or the
+/// opposite.
+pub fn is_other_language(project: &Project, settings: &Settings) -> Result<bool> {
+    let db = match project.database(Module::Layout) {
+        Err(amc_project::Error::Missing(_)) => return Ok(false),
+        db => db?,
+    };
+    let sql = "SELECT EXISTS (SELECT * FROM layout_variables WHERE name=?),
+                      EXISTS (SELECT * FROM layout_page)";
+    let read = |row: &rusqlite::Row| Ok((row.get::<_, bool>(0)?, row.get::<_, bool>(1)?));
+    let (typst, has_sheets) = db.query_row(sql, [MADE_IN_TYPST], read)?;
+    Ok(has_sheets && typst != settings.is_typst())
+}
+
 /// Options that the source gives to the project, chosen as AMC does.
 fn project_options(variables: &BTreeMap<String, String>) -> BTreeMap<String, String> {
     let is_set = |name: &str| {
@@ -694,6 +717,11 @@ pub fn update_strategy(
     settings: &Settings,
     log: &mut dyn FnMut(&str),
 ) -> Result<Strategy> {
+    // The translation of a source may not have the same questions.
+    if is_other_language(project, settings)? {
+        let typst = settings.is_typst();
+        return Err(Error::OtherLanguage { typst });
+    }
     let mut settings = settings.clone();
     // The code boxes and the number of sheets must be those of the subject.
     let mut digits = String::from("dot");

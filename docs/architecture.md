@@ -220,7 +220,7 @@ Pendant la compilation, l'extension LaTeX `automultiplechoice` écrit deux fichi
 
 ### Créer un projet
 
-`amcv2 create`, ou « Nouveau projet » dans l'application, part d'un des 18 exemples d'AMC en français et en anglais (copiés dans `crates/amc-latex/models`), d'un fichier `.tex` ou `.txt`, ou d'une archive ZIP. Le projet a les mêmes dossiers et le même `options.xml` qu'avec AMC. Il est préparé dans un dossier temporaire, puis renommé : une erreur ne laisse rien.
+`amcv2 create`, ou « Nouveau projet » dans l'application, part d'un des 18 exemples d'AMC en français et en anglais (copiés dans `crates/amc-latex/models`), d'un exemple en Typst, d'un fichier `.tex`, `.typ` ou `.txt`, ou d'une archive ZIP. Le projet a les mêmes dossiers et le même `options.xml` qu'avec AMC. Il est préparé dans un dossier temporaire, puis renommé : une erreur ne laisse rien.
 
 Différences avec AMC :
 

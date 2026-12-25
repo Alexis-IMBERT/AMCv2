@@ -22,6 +22,8 @@ use tempfile::TempDir;
 use crate::{
     Error, Result, Settings,
     files::{modified, read},
+    prepare::is_other_language,
+    sources::{Language, other_sources, subjects},
 };
 
 /// Files of the source of the current subject, and the positions made from it.
@@ -182,7 +184,7 @@ pub(crate) fn store(project: &Project, settings: &Settings) -> Result<Kept> {
         .map_err(Error::write(&versions))?;
 
     let data = project.data_directory();
-    let source = in_version(project, &settings.source);
+    let source = made_from(project, settings)?;
     copy_folder(project.directory(), new.path(), &|path| {
         let name = path.file_name().unwrap_or_default().to_string_lossy();
         path == versions
@@ -208,6 +210,11 @@ pub(crate) fn store(project: &Project, settings: &Settings) -> Result<Kept> {
 
     move_options(project, new.path())?;
     let mut options = vec![("data", "%PROJET/data".to_owned())];
+    if source != in_version(project, &settings.source)
+        && let Some(language) = Language::of(&source)
+    {
+        options.push(("filter", language.filter().to_owned()));
+    }
     let source = Path::new("%PROJET").join(source);
     options.push(("texsrc", source.to_string_lossy().replace('\\', "/")));
     let reports = project.report_directory();
@@ -341,16 +348,67 @@ pub(crate) fn remove_annotated(project: &Project, kept: &Kept) -> Result<()> {
     Ok(())
 }
 
+/// Path in the copies of the source of the current subject. The project may already
+/// have another one, such as its translation.
+fn made_from(project: &Project, settings: &Settings) -> Result<PathBuf> {
+    let source = in_version(project, &settings.source);
+    if let Some(files) = remembered(project, settings) {
+        if files.join(&source).is_file() {
+            return Ok(source);
+        }
+        if let Some(name) = subjects(&files, settings)?
+            .first()
+            .and_then(|p| p.file_name())
+        {
+            return Ok(name.into());
+        }
+    } else if is_other_language(project, settings)? {
+        // Made by AMC.
+        let unchanged = |name: &String| {
+            let path = project.directory().join(name);
+            Language::of(&path).is_some_and(|l| (l == Language::Typst) != settings.is_typst())
+                && modified(&path) < modified(&settings.positions)
+        };
+        let mut others = other_sources(project, settings)?;
+        others.retain(unchanged);
+        if others.len() > 1 {
+            // A translation has the name of the original source, sometimes with a number.
+            let name = settings
+                .source
+                .file_stem()
+                .unwrap_or_default()
+                .to_string_lossy();
+            let stem = |other: &str| {
+                other
+                    .rsplit_once('.')
+                    .map_or("", |(stem, _)| stem)
+                    .to_owned()
+            };
+            others.retain(|other| name.starts_with(&stem(other)));
+        }
+        if let [other] = others.as_slice() {
+            return Ok(other.into());
+        }
+    }
+    Ok(source)
+}
+
+/// Files of the source that made the current subject, if they are known.
+fn remembered(project: &Project, settings: &Settings) -> Option<PathBuf> {
+    let directory = project.versions_directory().join(SOURCE);
+    let same = fs::read(directory.join(POSITIONS)).ok()? == fs::read(&settings.positions).ok()?;
+    same.then(|| directory.join(FILES))
+}
+
 /// Copies the source of the current subject. If it is not known, the version
 /// has none: another source would give wrong strategies.
 fn copy_source(project: &Project, settings: &Settings, source: &Path, to: &Path) -> Result<()> {
-    let remembered = project.versions_directory().join(SOURCE);
-    let same = |path: &Path| Some(fs::read(path).ok()? == fs::read(&settings.positions).ok()?);
-    if same(&remembered.join(POSITIONS)) == Some(true) {
-        return copy_folder(&remembered.join(FILES), to, &|_| false);
+    if let Some(files) = remembered(project, settings) {
+        return copy_folder(&files, to, &|_| false);
     }
     // Made by AMC, or by an older version of this program.
-    let unchanged = settings.source.is_file()
+    let unchanged = in_version(project, &settings.source) == source
+        && settings.source.is_file()
         && settings.positions.is_file()
         && modified(&settings.source) < modified(&settings.positions);
     if unchanged {

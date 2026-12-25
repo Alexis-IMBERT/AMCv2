@@ -34,6 +34,10 @@ export class Preparation {
   error = $state("");
   strategyError = $state("");
   question = $state<"commands" | "captured" | "previous" | null>(null);
+  converting = $state(false);
+  /** Whether the translation needs programs that the user has not allowed. */
+  convertQuestion = $state(false);
+  converted = $state.raw<core.Converted | null>(null);
   /** Number of times so far: the pages that were read may be erased. */
   finished = $state(0);
   log = $state.raw<string[]>([]);
@@ -60,6 +64,39 @@ export class Preparation {
     this.#choices.previous = previous;
     return this.#prepare();
   }
+  /** Translates the source, which does not change, to Typst. */
+  async convert(allowCommands = false) {
+    if (this.converting) return;
+    this.converting = true;
+    this.convertQuestion = this.done = false;
+    this.converted = null;
+    this.error = "";
+    this.log = [];
+    try {
+      const convert = () => core.convertSource(this.project, allowCommands, this.#line);
+      this.converted = await exclusive(this.project, convert);
+      this.subject = this.converted.subject;
+    } catch (reason) {
+      const { code, message } = core.failure(reason);
+      if (code === "commands") this.convertQuestion = true;
+      else this.error = message;
+    } finally {
+      this.converting = false;
+    }
+  }
+  async useSource(name: string) {
+    this.error = "";
+    this.done = false;
+    try {
+      const use = () => core.useSource(this.project, name);
+      this.subject = await exclusive(this.project, use);
+    } catch (reason) {
+      this.error = String(reason);
+    }
+  }
+  #line = (line: string) => {
+    this.log = [...this.log.slice(1 - LINES), line];
+  };
   async #prepare() {
     if (this.busy) return;
     this.busy = true;
@@ -67,9 +104,8 @@ export class Preparation {
     this.question = null;
     this.error = this.strategyError = "";
     this.log = [];
-    const line = (line: string) => (this.log = [...this.log.slice(1 - LINES), line]);
     try {
-      const prepare = () => core.prepare(this.project, this.#choices, line);
+      const prepare = () => core.prepare(this.project, this.#choices, this.#line);
       const { subject, strategy_error } = await exclusive(this.project, prepare);
       this.subject = subject;
       this.strategyError = strategy_error ?? "";

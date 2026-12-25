@@ -5,7 +5,7 @@ mod common;
 
 use std::{collections::BTreeMap, fs, path::Path};
 
-use amc_latex::{Settings, convert, prepare, update_strategy};
+use amc_latex::{Error, Settings, convert, other_sources, prepare, update_strategy, use_source};
 use amc_project::Project;
 use common::{case, rows};
 use serde_json::{Map, Value as Json};
@@ -177,4 +177,68 @@ fn a_mistake_has_its_place_in_the_source() {
     let error = prepare(&project, &settings, &mut |_| {}).unwrap_err();
     assert_eq!(error.to_string(), "exam.typ:5: unknown variable: god");
     assert!(!folder.path().join("DOC-sujet.pdf").exists());
+}
+
+#[test]
+fn another_source_changes_nothing_until_the_subject_is_made_again() {
+    let folder = tempfile::tempdir().unwrap();
+    let file = |name: &str, content: &str| fs::write(folder.path().join(name), content).unwrap();
+    file(
+        "exam.typ",
+        "#import \"amc.typ\": *\n#exam[#question(\"q\", good[1], bad[2])[?]]",
+    );
+    file(
+        "exam.tex",
+        "\\documentclass{article}\\usepackage{automultiplechoice}\\begin{document}\\onecopy{1}{\
+         \\begin{question}{q}?\\begin{choices}\\correctchoice{1}\\wrongchoice{2}\\end{choices}\
+         \\end{question}}\\end{document}",
+    );
+    file("part.tex", "\\section{One}");
+    file("students.txt", "id:name\n12:Ada");
+    file("questions.txt", "* One?\n+ Yes\n- No\n");
+    write_options(folder.path(), "exam.typ");
+    let mut project = Project::open(folder.path()).unwrap();
+    let settings = Settings::from_project(&project).unwrap();
+    assert_eq!(
+        other_sources(&project, &settings).unwrap(),
+        ["exam.tex", "questions.txt"]
+    );
+    prepare(&project, &settings, &mut |_| {}).unwrap();
+    update_strategy(&project, &settings, &mut |_| {}).unwrap();
+
+    use_source(&mut project, "exam.tex").unwrap();
+    assert_eq!(project.options().text("filter"), Some("latex"));
+    let settings = Settings::from_project(&project).unwrap();
+    assert_eq!(
+        other_sources(&project, &settings).unwrap(),
+        ["exam.typ", "questions.txt"]
+    );
+    // The scoring of the sheets is that of the source that made them.
+    let error = update_strategy(&project, &settings, &mut |_| {}).unwrap_err();
+    assert!(
+        matches!(error, Error::OtherLanguage { typst: false }),
+        "{error}"
+    );
+
+    for name in ["part.tex", "students.txt", "../exam.typ", "missing.tex"] {
+        assert!(use_source(&mut project, name).is_err(), "{name}");
+    }
+    use_source(&mut project, "exam.typ").unwrap();
+    let settings = Settings::from_project(&project).unwrap();
+    update_strategy(&project, &settings, &mut |_| {}).unwrap();
+
+    // A subject that was handed out keeps its own source. AMC does not remember it.
+    for (number, new, old) in [(1, "exam.tex", "exam.typ"), (2, "exam.typ", "exam.tex")] {
+        use_source(&mut project, new).unwrap();
+        let mut settings = Settings::from_project(&project).unwrap();
+        settings.keep_previous = true;
+        if number == 2 {
+            fs::remove_dir_all(folder.path().join("versions/source")).unwrap();
+        }
+        prepare(&project, &settings, &mut |_| {}).unwrap();
+        let kept = Project::open(&folder.path().join(format!("versions/{number}"))).unwrap();
+        let settings = Settings::from_project(&kept).unwrap();
+        assert_eq!(settings.source, kept.directory().join(old));
+        update_strategy(&kept, &settings, &mut |_| {}).unwrap();
+    }
 }

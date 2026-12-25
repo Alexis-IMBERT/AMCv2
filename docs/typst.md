@@ -37,7 +37,7 @@ Un sujet peut être écrit en [Typst](https://typst.app/docs) au lieu de LaTeX. 
 #open("relief", scores: (0, 1, 2), lines: 4)[Décrire le relief du Jura.]
 ```
 
-Dans `options.xml`, `texsrc` désigne le fichier `.typ` et `filter` vaut `typst`. `amcv2 create` et `amcv2 prepare` acceptent ces sources. Une source ne lit que les fichiers du projet, et ne lance aucun programme. Les paquets de Typst Universe ne sont pas encore acceptés.
+Dans `options.xml`, `texsrc` désigne le fichier `.typ` et `filter` vaut `typst`. `amcv2 create` et `amcv2 prepare` acceptent ces sources. Une source ne lit que les fichiers du projet, et ne lance aucun programme. « Nouveau projet » propose un exemple. Les paquets de Typst Universe ne sont pas encore acceptés.
 
 Le nom `amc.typ` désigne la bibliothèque d'AMCv2, depuis n'importe quel dossier du projet. Un fichier de ce nom dans le projet passe avant elle, par exemple pour garder une version de la bibliothèque avec un sujet.
 
@@ -72,7 +72,7 @@ Les barèmes s'écrivent comme avec AMC. Avec la même graine, les questions et 
 amcv2 convert PROJET
 ```
 
-La commande écrit un fichier `.typ` à côté de la source, qui ne change pas, et donne la liste des passages à relire. Pour utiliser la traduction, mettre son nom dans `texsrc`.
+La commande écrit un fichier `.typ` à côté de la source, qui ne change pas, et donne la liste des passages à relire. `amcv2 use-source PROJET SUJET.typ` utilise la traduction pour les prochains documents, et `amcv2 use-source PROJET SUJET.tex` revient à l'original. Dans l'application, ces deux actions sont dans l'étape « Sujet ».
 
 **Les copies déjà imprimées doivent être lues avec le sujet d'origine** : la mise en page de la traduction est proche, pas identique, et les cases peuvent être déplacées de plusieurs millimètres.
 

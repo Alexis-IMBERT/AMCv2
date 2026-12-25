@@ -113,8 +113,24 @@ export interface Imported {
   problems: string[];
 }
 
+/** What must be read again in a translated source. */
+export interface Note {
+  line: number;
+  reason: "figure" | "lost" | "option" | "changed" | "preamble" | "file";
+  latex: string;
+}
+
+export interface Converted {
+  name: string;
+  notes: Note[];
+  subject: Subject;
+}
+
 export interface Subject {
   source: string;
+  typst: boolean;
+  /** Names of the other files that could be the source. */
+  others: string[];
   /** 0 if the source chooses it. */
   sheets: number;
   documents: { kind: string; exists: boolean }[];
@@ -281,6 +297,17 @@ export function prepare(
   log.onmessage = line;
   return invoke<Prepared>("prepare", { project, ...choices, log });
 }
+export function convertSource(
+  project: string,
+  allowCommands: boolean,
+  line: (line: string) => void,
+) {
+  const log = new Channel<string>();
+  log.onmessage = line;
+  return invoke<Converted>("convert_source", { project, allowCommands, log });
+}
+export const useSource = (project: string, name: string) =>
+  invoke<Subject>("use_source", { project, name });
 /** Without an index, opens the source. */
 export const openDocument = (project: string, document: number | null) =>
   invoke<void>("open_document", { project, document });
