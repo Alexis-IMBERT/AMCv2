@@ -12,13 +12,16 @@ mod results;
 mod settings;
 mod stopping;
 mod students;
+mod updates;
 
 fn main() {
     tauri::Builder::default()
         .manage(stopping::Stopping::default())
         .manage(mail::Outbox::default())
         .manage(journal::Journal::default())
+        .manage(updates::Updates::default())
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .invoke_handler(tauri::generate_handler![
             commands::overview,
             commands::models,
@@ -68,6 +71,10 @@ fn main() {
             results::show_result,
             settings::settings,
             settings::save_settings,
+            updates::look_for_update,
+            updates::download_update,
+            updates::install_update,
+            updates::open_release,
         ])
         .run(tauri::generate_context!())
         .expect("the application cannot start");

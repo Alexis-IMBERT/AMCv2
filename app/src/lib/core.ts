@@ -492,3 +492,20 @@ export function printSheets(
   progress.onmessage = printed;
   return invoke<Printed>("print_sheets", { project, work, language, ...choices, progress });
 }
+
+export interface NewVersion {
+  version: string;
+  /** Otherwise the user must download it, or use a package manager. */
+  can_install: boolean;
+}
+
+/** Asks GitHub whether there is a newer version. */
+export const lookForUpdate = () => invoke<NewVersion | null>("look_for_update");
+export function downloadUpdate(advance: (part: number) => void) {
+  const progress = new Channel<number>();
+  progress.onmessage = advance;
+  return invoke<void>("download_update", { progress });
+}
+/** The application stops, and the new one starts. */
+export const installUpdate = () => invoke<void>("install_update");
+export const openRelease = () => invoke<void>("open_release");
