@@ -27,6 +27,8 @@ pub enum Error {
     Source(#[from] amc_txt::Error),
     #[error(transparent)]
     Typst(#[from] amc_typst::Error),
+    #[error("the source is already in Typst")]
+    AlreadyTypst,
     #[error("the project has no source file")]
     NoSource,
     #[error("the source file {} does not exist", .0.display())]

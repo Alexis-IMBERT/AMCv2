@@ -58,9 +58,50 @@ Le nom `amc.typ` désigne la bibliothèque d'AMCv2, depuis n'importe quel dossie
 | `\AMCassociation`, `csvreader` | `association`, `exam(students: csv(…), student => […])` |
 | `\baremeDefautS`, `\baremeDefautM` | `scoring: (single: …, multiple: …)` |
 | `\AMCrandomseed` | `seed` |
+| `\AMCBoxedAnswers` | `boxed: true` dans une question, ou `boxed-answers: true` pour toutes |
+| texte avant ou après `\exemplaire` | `before-sheets[…]`, `after-sheets[…]` : imprimé une seule fois |
+| `\documentclass[twocolumn]` | `columns: 2` |
+| `[french]{babel}` | `french-lists: true` : listes serrées, avec des tirets |
+| `datatool` (`\DTLforeach`) | les lignes du fichier CSV, écrites dans la traduction |
 
 Les barèmes s'écrivent comme avec AMC. Avec la même graine, les questions et les réponses sont dans le même ordre qu'avec le paquet LaTeX. Les commentaires de [`amc.typ`](../crates/amc-typst/typst/amc.typ) décrivent toutes les fonctions et leurs options.
 
+## Traduire un sujet LaTeX ou AMC-TXT
+
+```sh
+amcv2 convert PROJET
+```
+
+La commande écrit un fichier `.typ` à côté de la source, qui ne change pas, et donne la liste des passages à relire. Pour utiliser la traduction, mettre son nom dans `texsrc`.
+
+**Les copies déjà imprimées doivent être lues avec le sujet d'origine** : la mise en page de la traduction est proche, pas identique, et les cases peuvent être déplacées de plusieurs millimètres.
+
+Rien n'est perdu sans le dire. Chaque note indique la ligne et la raison :
+
+- `figure` : LaTeX a dessiné le passage (TikZ, `\includegraphics` d'un fichier EPS, commande inconnue), et la traduction montre ce dessin, gardé dans `SUJET.figures.pdf` ;
+- `lost` : passage à réécrire. Il apparaît encadré en rouge dans le sujet. C'est le cas quand LaTeX n'est pas installé, ou quand le passage contient des questions : un dessin n'aurait pas de cases à lire ;
+- `option` : une option ou une longueur est ignorée ;
+- `changed` : le résultat est proche, mais pas identique. Les nombres tirés au hasard sont autres, les valeurs d'un fichier CSV lu par `datatool` sont copiées (la traduction ne suit plus ce fichier), une police sans empattement est remplacée ;
+- `preamble` : une définition du préambule est ignorée ;
+- `file` : un fichier n'a pas été trouvé.
+
+Ce qui reste à refaire à la main : les boucles et calculs écrits en TeX (`\loop`, `\tikzmath`), le code Lua ou Python, les questions construites par un autre paquet, les en-têtes redéfinis.
+
 ## Comparaison avec LaTeX
 
-Le sujet `crates/amc-latex/tests/fixtures/exam` existe en LaTeX et en Typst. Un test vérifie que la version en Typst donne les mêmes questions, le même ordre, les mêmes barèmes et les mêmes cases sur les mêmes pages que ceux qu'AMC a enregistrés avec LaTeX. Les cases sont à moins de 2 mm de celles de LaTeX.
+`tools/reference/typst.py` fabrique le sujet d'origine et sa traduction, compare leurs pages, leurs cases et leurs barèmes, montre les mots qui ne sont pas dans les deux PDF, puis noircit les mêmes cases sur des scans simulés (rotation, flou, bruit, JPEG) et compare les notes. Sur les 18 modèles et les sources de la suite de tests d'AMC, avec deux copies par sujet :
+
+| Résultat | Sujets |
+|---|---|
+| Mêmes pages, mêmes cases, mêmes barèmes, mêmes notes | 83 |
+| L'original ne se compile pas ici (paquet, police ou fichier absent, réglage propre au test) | 12 |
+| Différent | 8 |
+
+Les huit différences :
+
+- `fp`, `numeric` : LaTeX tire au hasard les nombres des énoncés ; ceux de Typst sont autres, avec des barèmes justes pour ces nombres ;
+- `answersloop`, `survey` : questions construites par des boucles TikZ ou TeX, signalées ;
+- `multicode`, `npages`, `version-id` : numéros de page et en-têtes calculés en TeX, signalés ;
+- `pdfform-pages` : LaTeX laisse une page vide à la fin de certaines copies.
+
+Dans ces 83 sujets, l'écart médian entre les cases des deux versions est de 5 points (1,8 mm). Il dépasse 30 points (1 cm) dans un seul sujet, `base2decimals`, où il atteint 59 points : LaTeX étire les espaces entre ses questions et leurs grandes grilles. Ailleurs, il vient des polices et des espaces entre les blocs.

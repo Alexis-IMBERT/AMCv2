@@ -6,6 +6,7 @@
 
 mod check;
 mod compile;
+mod convert;
 mod create;
 mod defects;
 mod error;
@@ -19,6 +20,7 @@ mod versions;
 pub use amc_txt::Language;
 pub use check::{Mistake, check};
 pub use compile::{Document, Engine};
+pub use convert::{Converted, Note, Reason, convert};
 pub use create::{Model, Origin, create, is_portable, models};
 pub use defects::{Defect, Page, defects};
 pub use error::{Error, Result};

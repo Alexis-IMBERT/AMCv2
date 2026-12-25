@@ -21,6 +21,7 @@ flowchart LR
   L[LaTeX] --> F[Format commun]
   T[AMC-TXT] --> L
   Y[Typst] --> F
+  L -. traduction .-> Y
   F --> D[(Projet AMC)]
   S[Scans] --> O[Lecture optique] --> D
   D --> N[Notation et association] --> D
@@ -33,7 +34,7 @@ flowchart LR
 | `amc-project` | options, SQLite, migrations, chemins | `Data`, `DataModule`, `Config` |
 | `amc-source` | interface des langages et format commun | aucun équivalent direct |
 | `amc-latex`, `amc-txt` | compilation LaTeX, lecture des fichiers `.xy` et `.amc`, conversion AMC-TXT | `AMC-prepare`, `AMC-meptex`, `Filter` |
-| `amc-typst` | sujets en Typst | aucun équivalent |
+| `amc-typst`, `amc-convert` | sujets en Typst, traduction des sources LaTeX | aucun équivalent |
 | `amc-omr` | import des scans, repérage, mesure des cases | `AMC-getimages`, `AMC-analyse`, `AMC-detect` |
 | `amc-scoring` | barèmes, formules | `Scoring`, `ScoringEnv` |
 | `amc-association` | liste d'étudiants, association des copies | `NamesFile`, `AMC-association` |
@@ -256,12 +257,13 @@ Limites :
 
 ### Sources Typst
 
-La syntaxe est dans [typst.md](typst.md). Choix techniques :
+La syntaxe, la traduction depuis LaTeX et les comparaisons sont dans [typst.md](typst.md). Choix techniques :
 
 - `exam` parcourt d'abord le contenu, tire au hasard et numérote toutes les copies, puis les dessine. Il n'utilise pas les états de Typst, qui demanderaient plusieurs passes ;
 - le générateur aléatoire est celui de pgf, que le paquet LaTeX utilise : même graine, même ordre ;
 - les polices viennent du programme, puis du système. Une source sans police particulière donne donc le même sujet sur tous les ordinateurs ;
-- le compilateur ne lit que le dossier du projet, liens symboliques compris, et ne télécharge rien.
+- le compilateur ne lit que le dossier du projet, liens symboliques compris, et ne télécharge rien ;
+- `amc-convert` lit le LaTeX sans l'exécuter : il connaît les commandes d'AMC et les plus courantes, et développe les macros simples de la source. Les autres passages sont dessinés par LaTeX, une seule fois, avec le préambule de la source.
 
 ### Sources AMC-TXT
 

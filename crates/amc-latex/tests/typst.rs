@@ -5,7 +5,7 @@ mod common;
 
 use std::{collections::BTreeMap, fs, path::Path};
 
-use amc_latex::{Settings, prepare, update_strategy};
+use amc_latex::{Settings, convert, prepare, update_strategy};
 use amc_project::Project;
 use common::{case, rows};
 use serde_json::{Map, Value as Json};
@@ -116,6 +116,25 @@ const NAMED: &str = r#"#import "amc.typ": *
   #question("q", good[Yes], bad[No])[Is it you?]
 ])
 "#;
+
+#[test]
+fn a_subject_in_latex_becomes_one_in_typst() {
+    let folder = tempfile::tempdir().unwrap();
+    let original = case("exam").join("subject.tex");
+    fs::copy(&original, folder.path().join("subject.tex")).unwrap();
+    write_options(folder.path(), "subject.tex");
+    let project = Project::open(folder.path()).unwrap();
+    let settings = Settings::from_project(&project).unwrap();
+    let converted = convert(&project, &settings, &mut |_| {}).unwrap();
+    assert_eq!(converted.source, project.directory().join("subject.typ"));
+    assert!(converted.figures.is_none());
+    assert!(converted.notes.is_empty(), "{:?}", converted.notes);
+    let text = |path: &Path| fs::read_to_string(path).unwrap().replace("\r\n", "\n");
+    let expected = text(&case("exam").join("subject.typ"));
+    assert_eq!(text(&converted.source).trim_end(), expected.trim_end());
+    let unchanged = text(&folder.path().join("subject.tex"));
+    assert_eq!(unchanged, text(&original));
+}
 
 #[test]
 fn a_new_subject_starts_again_with_the_first_student() {

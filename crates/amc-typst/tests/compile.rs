@@ -98,3 +98,22 @@ fn the_same_seed_gives_the_same_sheets() {
     // The questions are on the sheet, then their boxes on the answer sheet.
     assert_eq!(sheet.matches("REP=").count(), 2 * 4 * 3);
 }
+
+#[test]
+fn a_text_out_of_the_sheets_is_printed_once() {
+    let folder = tempfile::tempdir().unwrap();
+    let source = "#import \"amc.typ\": *\n#show: exam.with(columns: 2, french-lists: true)\n\
+                  #before-sheets[#mark(\"start\")Read this.]\n\
+                  #question(\"a\", boxed: true, columns: 2, down: true, good[1], bad[2], bad[3])[?]\n\
+                  #after-sheets[For the teacher.]";
+    let output = make(folder.path(), source, Kind::Subject).unwrap();
+    assert_eq!(output.description.matches("ETU=").count(), 2);
+    assert_eq!(output.description.matches("REP=").count(), 2 * 3);
+    // On a page after those of the last sheet, whose number is not that of a sheet.
+    let pages: Vec<_> = output
+        .positions
+        .lines()
+        .filter_map(|line| line.strip_prefix("\\page{")?.split('}').next())
+        .collect();
+    assert_eq!(pages, ["1/1/60", "2/1/59", "3/2/58"]);
+}

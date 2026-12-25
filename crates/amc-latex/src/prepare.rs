@@ -131,7 +131,7 @@ impl Settings {
 }
 
 /// Whether this file has the usual extension of the sources in Typst.
-fn is_typst(source: &Path) -> bool {
+pub(crate) fn is_typst(source: &Path) -> bool {
     source
         .extension()
         .is_some_and(|extension| extension.eq_ignore_ascii_case("typ"))
@@ -255,10 +255,10 @@ impl Header {
 }
 
 /// Compiles the documents that a project needs.
-struct Builder<'a> {
+pub(crate) struct Builder<'a> {
     settings: &'a Settings,
     header: Header,
-    compiler: Compiler<'a>,
+    pub(crate) compiler: Compiler<'a>,
     /// Folder whose files a source in Typst can read.
     root: PathBuf,
     /// Whether the file that LaTeX compiles is ready.
@@ -266,7 +266,7 @@ struct Builder<'a> {
 }
 
 impl<'a> Builder<'a> {
-    fn new(
+    pub(crate) fn new(
         project: &Project,
         settings: &'a Settings,
         log: &'a mut dyn FnMut(&str),
@@ -372,7 +372,12 @@ impl<'a> Builder<'a> {
         compiler.write(&files)
     }
 
-    /// Writes the file that LaTeX compiles.
+    /// The file that LaTeX compiles.
+    pub(crate) fn latex_source(&mut self) -> Result<PathBuf> {
+        self.write_source()?;
+        Ok(self.compiler.directory.join(&self.compiler.source))
+    }
+
     fn write_source(&mut self) -> Result<()> {
         if !self.preprocessed || self.header.each_document {
             if let Some(latex) = &self.header.translation {
