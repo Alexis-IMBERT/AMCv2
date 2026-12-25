@@ -170,7 +170,7 @@ pub(crate) fn format_number(number: f64) -> String {
 }
 
 /// C's `%.*g`.
-fn significant(number: f64, digits: usize) -> String {
+pub(crate) fn significant(number: f64, digits: usize) -> String {
     let digits = digits.max(1);
     if number == 0.0 {
         return "0".into();

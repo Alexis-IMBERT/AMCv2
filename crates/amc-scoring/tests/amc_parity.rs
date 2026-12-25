@@ -216,7 +216,7 @@ fn marks(project: &Project) -> Vec<String> {
 
 #[test]
 fn an_unsupported_formula_changes_nothing() {
-    let (_directory, project) = small_project("formula=N x 2", true);
+    let (_directory, project) = small_project("formula=N & 2", true);
     let before = marks(&project);
     let error = mark(&project, &Settings::default()).unwrap_err();
     assert!(matches!(error, Error::Unsupported { .. }), "{error}");
@@ -340,7 +340,7 @@ fn marks_the_sheets_of_all_the_subjects() {
     assert!(amc_scoring::is_outdated(&project, &settings).unwrap());
 
     db(Module::Scoring)
-        .execute("UPDATE scoring_question SET strategy='formula=N x 2'", [])
+        .execute("UPDATE scoring_question SET strategy='formula=N & 2'", [])
         .unwrap();
     let error = mark(&project, &settings).unwrap_err();
     assert!(

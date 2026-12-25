@@ -521,7 +521,7 @@ fn reports_what_is_missing() {
     let mut exam = Exam::new();
     fs::write(exam.directory.path().join("scans/1.png"), "not an image").unwrap();
     fs::remove_file(exam.directory.path().join("DOC-sujet.pdf")).unwrap();
-    exam.annotation.question_verdict = "join('/', %s, %m)".into();
+    exam.annotation.question_verdict = "rindex('/', %s)".into();
     let result = exam.annotate();
     let state = |student| {
         let mut sheets = result.sheets.iter();

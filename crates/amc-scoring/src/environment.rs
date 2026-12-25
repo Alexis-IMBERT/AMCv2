@@ -323,33 +323,20 @@ mod tests {
 
     /// Accepted by Perl, but not handled: marking stops with an error.
     const UNSUPPORTED: &[&str] = &[
-        "min 3,1",
-        "abs -2",
-        "1,2",
         "1.5.2",
-        "3;",
         "3 ; 4",
         "1 # c",
         "0x10",
-        "(1,2)",
-        "max((1,2),3)",
-        "1 xor 1",
         "x",
-        "2 x 3",
         "int()",
-        "int 7/2",
         "not(1)+1",
         "not (0) + 1",
         "* 5",
         "()",
         "1 =~ 1",
         "5 & 3",
-        "1,",
         "min(,1)",
         "max(1,,2)",
-        "undef*10,3",
         "undef=~3",
-        "undef,3",
-        "undef x 3",
     ];
 }

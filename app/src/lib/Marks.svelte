@@ -106,9 +106,10 @@
     <p class="notice">{t("marks-unchecked", { error: result.check_error })}</p>
   {/if}
   {#if result?.outdated}<p class="notice">{t("marks-stale")}</p>{/if}
-  {#if error}<ErrorText text={error} />{/if}
+  {#if error}<div id="marks-error"><ErrorText text={error} /></div>{/if}
   {#if isMissing}
     <button
+      aria-describedby="marks-error"
       disabled={busy !== null || isBusy(project)}
       onclick={() => run("strategy", (name) => core.updateStrategy(name, true))}
       >{t("missing-source-yes")}</button

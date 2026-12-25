@@ -65,6 +65,8 @@ pub(super) fn binary(operator: &str, left: &Value, right: &Value) -> Result<Valu
         "%" => modulus(left, right)?,
         "**" => power(integers, a.powf(b)),
         "." => Value::Text(format!("{left}{right}")),
+        "x" => repeat(left, b)?,
+        "xor" => (left.is_true() != right.is_true()).into(),
         "==" => (compare() == Some(Ordering::Equal)).into(),
         "!=" => (compare() != Some(Ordering::Equal)).into(),
         "<" => (compare() == Some(Ordering::Less)).into(),
@@ -81,6 +83,19 @@ pub(super) fn binary(operator: &str, left: &Value, right: &Value) -> Result<Valu
         "cmp" => order(texts()),
         _ => return Err(Unsupported(format!("operator {operator}"))),
     })
+}
+
+/// Longest text that an operator or a function makes.
+pub(super) const LONGEST: usize = 100_000;
+
+fn repeat(text: &Value, times: f64) -> Result<Value> {
+    let text = text.to_string();
+    // Also without any for a negative or infinite number, or for what is not one.
+    let times = if times.is_finite() { times as usize } else { 0 };
+    if text.len().saturating_mul(times) > LONGEST {
+        return Err(Unsupported("very long text".into()));
+    }
+    Ok(Value::Text(text.repeat(times)))
 }
 
 fn order(ordering: Ordering) -> Value {
