@@ -117,3 +117,24 @@ fn a_text_out_of_the_sheets_is_printed_once() {
         .collect();
     assert_eq!(pages, ["1/1/60", "2/1/59", "3/2/58"]);
 }
+
+#[test]
+fn the_boxes_of_a_digit_are_on_one_line() {
+    let folder = tempfile::tempdir().unwrap();
+    let source = "#import \"amc.typ\": *\n#show: exam.with()\n\
+                  #minipage(3cm)[#student-code(\"id\", digits: 2, vertical: false)]\n\
+                  #question(\"a\", good[1], bad[2])[?]";
+    let output = make(folder.path(), source, Kind::Subject).unwrap();
+    let mut rows: Vec<_> = output
+        .positions
+        .lines()
+        .filter(|line| line.contains(":case:id["))
+        .filter_map(|line| line.split("}{").nth(2))
+        .collect();
+    // Two corners for each of the 20 boxes of both sheets, then two heights
+    // for each digit.
+    assert_eq!(rows.len(), 2 * 2 * 2 * 10);
+    rows.sort_unstable();
+    rows.dedup();
+    assert_eq!(rows.len(), 2 * 2, "{rows:?}");
+}

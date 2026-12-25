@@ -360,6 +360,7 @@ fn the_text_after_a_list_with_a_style() {
 #[test]
 fn spaces_where_latex_drops_or_moves_them() {
     assert_eq!(body("a\\\\\n\\hspace{2em}b").typst, "a \\\nb");
+    assert_eq!(body("a\\\\\\hskip 2em b").typst, "a \\\nb");
     assert!(body("a\\\\\n\\hspace*{2em}b").typst.contains("#h(2em)b"));
     // Both rows of dots are on the same line.
     let dots = "\\vspace*{1cm}\\dotfill\n";

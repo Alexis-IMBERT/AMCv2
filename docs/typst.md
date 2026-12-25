@@ -105,3 +105,5 @@ Les huit différences :
 - `pdfform-pages` : LaTeX laisse une page vide à la fin de certaines copies.
 
 Dans ces 83 sujets, l'écart médian entre les cases des deux versions est de 5 points (1,8 mm). Il dépasse 30 points (1 cm) dans un seul sujet, `base2decimals`, où il atteint 59 points : LaTeX étire les espaces entre ses questions et leurs grandes grilles. Ailleurs, il vient des polices et des espaces entre les blocs.
+
+**Sujets sur deux colonnes** (`\documentclass[twocolumn]`) : LaTeX étire les espaces pour que chaque colonne pleine descende jusqu'en bas de la page ; la traduction ne le fait pas. Les cases peuvent donc être décalées de quelques centimètres, et une question proche du bas d'une colonne peut passer dans l'autre.
