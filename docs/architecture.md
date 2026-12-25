@@ -574,7 +574,7 @@ La fenêtre n'a accès ni au réseau ni aux fichiers : elle passe par les comman
 
 Le dossier `site/` contient une page en français et la même en anglais (`site/en/`), en HTML et CSS. `.github/workflows/site.yml` les publie sur GitHub Pages quand ces fichiers changent sur `main`, et après chaque version, une fois ses installateurs ajoutés.
 
-Les boutons de téléchargement mènent directement aux fichiers de la version. `tools/site.py` met leurs adresses, leurs tailles et le numéro de version dans une copie des pages, à partir de la dernière version qui a tous ses fichiers : pendant la fabrication des installateurs, le site garde donc les liens de la précédente. S'il n'y en a aucune, rien n'est publié. Dans le navigateur, `download.js` met en avant le fichier du système utilisé. Sans JavaScript, sur un téléphone ou sur un système inconnu, tous sont au même niveau.
+Les boutons de téléchargement mènent directement aux fichiers de la version. `tools/site.py` met leurs adresses, leurs tailles et le numéro de version dans une copie des pages, à partir de la dernière version qui a tous ses fichiers : pendant la fabrication des installateurs, le site garde donc les liens de la précédente. S'il n'y en a aucune, ou si l'API de GitHub ne répond pas, rien n'est publié et le site en ligne reste tel quel. Dans le navigateur, `download.js` met en avant le fichier du système utilisé. Sans JavaScript, sur un téléphone ou sur un système inconnu, tous sont au même niveau.
 
 ```sh
 python3 tools/site.py /tmp/site   # le site tel qu'il sera publié

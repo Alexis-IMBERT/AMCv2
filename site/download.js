@@ -7,7 +7,7 @@
     ? "windows"
     : /Macintosh/.test(agent) && navigator.maxTouchPoints < 2
       ? "macos"
-      : /Linux (x86_64|i686)/.test(agent) && !/Android/.test(agent)
+      : /Linux x86_64/.test(agent) && !/Android/.test(agent)
         ? "linux"
         : null;
   const card = document.querySelector(`.downloads [data-system="${system}"]`);
