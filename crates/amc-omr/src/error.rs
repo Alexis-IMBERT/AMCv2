@@ -27,6 +27,8 @@ pub enum Error {
     PhotocopyUnknown,
     #[error("page {}/{} is not in the subject", .0.student, .0.page)]
     NotInSubject(Page),
+    #[error("page {}/{} was not read yet", .0.student, .0.page)]
+    NotRead(Page),
     #[error("this page has no box {question}.{answer} to tick")]
     UnknownBox { question: i64, answer: i64 },
     #[error("sheet {0} was photocopied: give the number of the photocopy, from 1")]

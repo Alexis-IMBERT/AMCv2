@@ -1,6 +1,6 @@
 //! Programs and servers that send the emails.
 
-use std::{path::PathBuf, time::Duration};
+use std::{net::ToSocketAddrs, path::PathBuf, sync::mpsc, thread, time::Duration};
 
 use lettre::{
     Message, SendmailTransport, SmtpTransport, Transport as _,
@@ -16,6 +16,8 @@ use serde::{Deserialize, Serialize};
 use crate::{Error, Result};
 
 const TIMEOUT: Duration = Duration::from_secs(30);
+/// Without the network, some systems look for a name for a long time.
+const NAME_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// What sends the emails.
 #[derive(Debug, Clone)]
@@ -193,10 +195,26 @@ impl Smtp {
         })
     }
 
+    /// Looks for the address of the server, to tell this error from the others.
+    fn find(&self) -> Result<()> {
+        let (sender, receiver) = mpsc::channel();
+        let (host, port) = (self.host.clone(), self.port());
+        // The system cannot be interrupted: the thread ends when it answers.
+        thread::spawn(move || {
+            let found = (host, port).to_socket_addrs();
+            let _ = sender.send(found.is_ok_and(|mut found| found.next().is_some()));
+        });
+        match receiver.recv_timeout(NAME_TIMEOUT) {
+            Ok(true) => Ok(()),
+            _ => Err(Error::UnknownHost(self.host.clone())),
+        }
+    }
+
     fn transport(&self) -> Result<SmtpTransport> {
         if self.shows_password() {
             return Err(Error::VisiblePassword);
         }
+        self.find()?;
         let tls = || {
             let tls = TlsParameters::new(self.host.clone());
             tls.map_err(|error| Error::Mail(reason(error)))

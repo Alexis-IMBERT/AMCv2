@@ -21,6 +21,7 @@ static KINDS: Mutex<VecDeque<(String, String)>> = Mutex::new(VecDeque::new());
 const KEPT: usize = 50;
 
 /// Variants whose only value is another error, of this program or of rusqlite.
+/// The kind stops at anything else, even if its value is an error.
 const WRAPPERS: [&str; 4] = ["Project", "Association", "Source", "Sql"];
 
 /// Names of the type and of the variants of an error, without their values.

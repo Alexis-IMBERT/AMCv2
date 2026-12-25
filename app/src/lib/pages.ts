@@ -1,12 +1,14 @@
 import type { PageId, Point, Reading } from "./core";
 
-export type Filter = "all" | "check" | "corrected" | "missing";
+export type Filter = "all" | "check" | "corrected" | "missing" | "verified" | "unverified";
 export type Order = "sheet" | "doubt";
 
 /** Line of the list of pages. */
 export interface Entry extends PageId {
   /** A page is doubtful until somebody corrects it. */
   status: "corrected" | "doubtful" | "missing" | null;
+  /** Whether somebody accepted the page. */
+  verified: boolean;
   /** How close a box is to a threshold: 10 if it is on it, as in AMC. */
   sensitivity: number | null;
   /** How far the corner marks are from their places, as in AMC. */
@@ -23,17 +25,18 @@ const part = (value: number | null, limit: number) =>
  * on the corrections, so that a page does not move when it is corrected. */
 export function entries(reading: Reading, order: Order = "sheet"): Entry[] {
   const read = reading.pages.map((page): Entry => {
-    const { student, copy, sensitivity, error } = page;
+    const { student, copy, sensitivity, error, verified } = page;
     const doubt = Math.max(
       part(sensitivity, reading.sensitivity_limit),
       part(error, reading.error_limit),
     );
     const status = page.corrected_at !== null ? "corrected" : doubt > 1 ? "doubtful" : null;
-    return { student, page: page.page, copy, status, sensitivity, error, doubt };
+    return { student, page: page.page, copy, status, verified, sensitivity, error, doubt };
   });
   const missing = reading.missing.map((page): Entry => ({
     ...page,
     status: "missing",
+    verified: false,
     sensitivity: null,
     error: null,
     doubt: 0,
@@ -51,11 +54,15 @@ export function matches(entry: Entry, filter: Filter): boolean {
     case "all":
       return true;
     case "check":
-      return entry.status === "doubtful";
+      return entry.status === "doubtful" && !entry.verified;
     case "corrected":
       return entry.status === "corrected";
     case "missing":
       return entry.status === "missing";
+    case "verified":
+      return entry.verified;
+    case "unverified":
+      return !entry.verified && entry.status !== "missing";
   }
 }
 

@@ -36,15 +36,9 @@ tab-results = Results
 
 outdated = This project was made with an older version of AMC. It must be upgraded before anything else. A backup is made first. Older versions of AMC may then no longer open it.
 upgrade = Upgrade the project
-sheets = Sheets of the subject
-questions = Questions
-pages-read = Pages read
-scans-unrecognized = Scans not recognized
-marks-computed = Marks computed
-students-associated = Sheets with a student
 
 filter-all = All
-filter-check = To check
+filter-check = Doubtful
 filter-corrected = Corrected
 filter-missing = Missing
 import-scans = Import scans
@@ -92,8 +86,8 @@ log = Output of LaTeX
 commands-question = This source needs to run other programs on your computer. Accept only if you trust the person who wrote it.
 commands-yes = Run these programs
 previous-question = There is already a subject. If students received it, keep it: their sheets can still be marked, and the new sheets get other numbers.
-previous-yes = Replace it, no student has it
-keep-subject = Keep it, students have it
+previous-yes = Nobody received it: replace it
+keep-subject = Students received it: keep it
 captured-question = Scans were already read for this subject. Keep it with its scans and its marks, or erase them. The databases are saved before they are erased.
 captured-yes = Erase the scans and the marks
 same-subject =
@@ -110,7 +104,7 @@ no-scan = No scan was read yet.
 sheet = Sheet { $sheet }
 page = page { $page }
 state-corrected = corrected
-state-doubtful = to check
+state-doubtful = doubtful
 state-missing = missing
 unrecognized-title = { $count ->
     [one] 1 scan not recognized
@@ -354,7 +348,6 @@ set-note_null = Mark for a score of 0
 set-note_min = Lowest mark
 set-note_min-hint = Leave empty for no limit.
 set-note_grain = Marks are multiples of
-set-note_grain-hint = 0 to never round.
 set-note_arrondi = Rounding
 set-note_arrondi-down = down
 set-note_arrondi-nearest = to the nearest
@@ -367,7 +360,6 @@ set-subject = Exam and subject
 set-nom_examen = Name of the exam
 set-code_examen = Short name of the exam
 set-nombre_copies = Number of sheets
-set-nombre_copies-hint = 0 to use the number of the source. Applies when the subject is prepared.
 set-moteur_latex_b = LaTeX command
 set-encodage_liste = Encoding of the student list
 set-scans = Scans
@@ -469,7 +461,7 @@ set-export_pagesize-letter = Letter
 set-export_pagesize-legal = Legal
 
 close = Close
-step-settings = Settings of this step
+step-settings = Settings: { $step }
 order = Order
 order-hint = Least sure first: to check first the pages whose reading is the least certain.
 order-sheet = sheet number
@@ -545,3 +537,77 @@ feedback-opened = The issue is open in your browser. Read it again, then publish
 feedback-too-long = The text is too long to be filled in. It is copied: paste it in the issue that is open in your browser.
 feedback-not-copied = The text could not be copied. Select it and copy it by hand.
 marks-no-subject = Make the documents first, in “Subject”: the marks need the questions and the marking scale.
+
+need-documents = First make the documents of the subject.
+need-scans = First import scans.
+need-marks = First compute the marks.
+need-students = First associate the sheets with the students.
+need-annotated = First annotate the sheets, in “Results”.
+todo-subject = Choose the number of sheets, then make and print the documents.
+todo-pages = Import the scanned sheets and check how they were read.
+todo-marks = Compute the marks with the scale of the source.
+todo-students = Find the student of each sheet.
+todo-results = Export the marks and annotate the sheets.
+todo-mail = Send each student the annotated sheet.
+step-do = Continue here
+step-locked = “{ $step }” cannot be opened yet. { $reason }
+step-previous = Previous
+step-next = Next: { $step }
+overview-subject = { $sheets ->
+    [one] { $sheets } sheet
+   *[other] { $sheets } sheets
+}, { $questions ->
+    [one] { $questions } question
+   *[other] { $questions } questions
+}
+overview-pages = { $count ->
+    [one] { $count } page read
+   *[other] { $count } pages read
+}
+overview-unrecognized = { $count ->
+    [one] { $count } scan not recognized
+   *[other] { $count } scans not recognized
+}
+overview-doubtful = { $count ->
+    [one] { $count } doubtful page is not verified.
+   *[other] { $count } doubtful pages are not verified.
+}
+overview-marks = { $count ->
+    [one] { $count } mark computed
+   *[other] { $count } marks computed
+}
+overview-students = { $count ->
+    [one] { $count } sheet with a student
+   *[other] { $count } sheets with a student
+}
+overview-results = { $count ->
+    [one] { $count } annotated sheet
+   *[other] { $count } annotated sheets
+}
+overview-mail = { $count ->
+    [one] { $count } email sent
+   *[other] { $count } emails sent
+}
+kept-warning = You are in the previous subject { $number }, not in the project. To mark its sheets, import their scans in the project instead: it gathers all the subjects.
+kept-subjects-hint = There is no need to open them to mark: the scans of their sheets are imported in this project, with the others.
+sheets-hint = Leave empty to use the number written in the source.
+sheets-changed = { $count ->
+    [one] The current documents have { $count } sheet: make them again.
+   *[other] The current documents have { $count } sheets: make them again.
+}
+settings-in-pages = The number of sheets and the rounding of the marks are chosen directly in “Subject” and “Marks”.
+filter-verified = Verified
+filter-unverified = Not verified
+state-verified = verified
+verified-count = { $done ->
+    [one] { $done } page verified out of { $count }
+   *[other] { $done } pages verified out of { $count }
+}
+verify = Page verified
+unverify = Not verified anymore
+pages-keys = Arrows: previous or next page. V: page verified, then the next one to verify. Page Up and Page Down (fn ↑ and fn ↓ on a Mac): scroll. Tab then Space: tick a box.
+mail-keys = ↑ and ↓ change the email.
+mail-password-amc = that of AMC
+mail-testing-server = Sending the test through { $host }… A server that does not answer is given up after 30 seconds.
+mail-unknown-host = The server { $host } is not found. Check its name and your connection; the server of an institution may need its VPN.
+feedback-opened-not-copied = The issue is open in your browser, but the text is too long to be filled in and could not be copied. Select it here and copy it by hand.

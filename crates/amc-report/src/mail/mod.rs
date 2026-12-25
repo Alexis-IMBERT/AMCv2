@@ -50,6 +50,20 @@ const CHANGED: &str = "the files of the project changed during the sending";
 /// Digits of the marks in the texts.
 const DIGITS: Option<usize> = Some(4);
 
+/// How many annotated sheets were sent, for all the subjects of the project.
+pub fn sent_sheets(project: &Project) -> Result<i64> {
+    let mut count = 0;
+    for subject in project.captured_subjects()? {
+        if subject.module(Module::Report)?.is_some() {
+            let sql = "SELECT COUNT(*) FROM report_student WHERE type=? AND mail_status=?";
+            let key = [report_type(MailKind::Annotated), SENT];
+            let db = subject.current(Module::Report)?;
+            count += db.query_row(sql, key, |row| row.get::<_, i64>(0))?;
+        }
+    }
+    Ok(count)
+}
+
 /// Emails to send, or the result of [`send`].
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Mails {

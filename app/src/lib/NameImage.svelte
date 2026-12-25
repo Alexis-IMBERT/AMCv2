@@ -33,6 +33,7 @@
 
 <style>
   img {
+    display: block;
     align-self: start;
     max-width: 100%;
     max-height: 40vh;

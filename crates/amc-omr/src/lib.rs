@@ -23,6 +23,7 @@ mod scan;
 mod settings;
 mod store;
 mod tiff_file;
+mod verified;
 
 pub use capture::{Outcome, Read, Reading, capture};
 pub use error::{Error, GroupingError, Problem, Result};
@@ -39,3 +40,4 @@ pub use review::{
 };
 pub use scan::open as open_scan;
 pub use settings::{Grouping, Settings};
+pub use verified::set_verified;

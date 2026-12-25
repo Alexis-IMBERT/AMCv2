@@ -5,7 +5,6 @@
   import ImportScans from "./ImportScans.svelte";
   import Page from "./Page.svelte";
   import { entries, key, matches, sheetName, type Filter, type Order } from "./pages";
-  import StepSettings from "./StepSettings.svelte";
   import { preparation, projectSettings, scanImport } from "./work.svelte";
 
   let { project }: { project: string } = $props();
@@ -14,7 +13,7 @@
   const scans = untrack(() => scanImport(project));
   const documents = untrack(() => preparation(project));
   const settings = untrack(() => projectSettings(project));
-  const filters: Filter[] = ["all", "check", "corrected", "missing"];
+  const filters: Filter[] = ["all", "check", "unverified", "verified", "corrected", "missing"];
   let reading = $state.raw<core.Reading | null>(null);
   let error = $state("");
   let filter = $state<Filter>("all");
@@ -46,6 +45,11 @@
     selected = key(next);
     document.getElementById(`page-${selected}`)?.scrollIntoView({ block: "nearest" });
   }
+  /** After a page was verified. */
+  function moveToUnverified() {
+    const next = shown.slice(position + 1).findIndex((entry) => matches(entry, "unverified"));
+    if (next >= 0) move(next + 1);
+  }
   const count = (filter: Filter) => all.filter((entry) => matches(entry, filter)).length;
   async function refresh() {
     await load();
@@ -67,7 +71,6 @@
     <aside>
       <div class="import">
         <ImportScans {project} />
-        <StepSettings {project} groups={["reading", "scans"]} />
       </div>
       <div class="filters">
         {#each filters as name (name)}
@@ -83,6 +86,12 @@
           </select>
         </label>
       </div>
+      <p class="progress muted" role="status">
+        {t("verified-count", {
+          done: count("verified"),
+          count: count("verified") + count("unverified"),
+        })}
+      </p>
       <ul>
         {#each shown as entry (key(entry))}
           <li id={`page-${key(entry)}`}>
@@ -111,7 +120,9 @@
                   </small>
                 {/if}
               </span>
-              {#if entry.status}
+              {#if entry.verified}
+                <span class="state verified">✓ {t("state-verified")}</span>
+              {:else if entry.status}
                 <span class={["state", entry.status]}>{t(`state-${entry.status}`)}</span>
               {/if}
             </button>
@@ -140,6 +151,7 @@
           changed={load}
           previous={position > 0 ? () => move(-1) : undefined}
           next={position < shown.length - 1 ? () => move(1) : undefined}
+          verified={moveToUnverified}
         />
       {/key}
     {:else}
@@ -161,7 +173,7 @@
   }
   .pages {
     display: grid;
-    grid-template-columns: 18rem minmax(0, 1fr);
+    grid-template-columns: 20rem minmax(0, 1fr);
     height: 100%;
   }
   aside {
@@ -177,6 +189,10 @@
     gap: 0.4rem;
     padding: 0.75rem;
     border-bottom: 1px solid var(--border);
+  }
+  .filters button {
+    padding-inline: 0.4rem;
+    white-space: nowrap;
   }
   .filters button[aria-pressed="true"] {
     color: var(--accent);
@@ -231,6 +247,13 @@
   }
   .state {
     color: var(--muted);
+  }
+  .progress {
+    padding: 0.4rem 0.75rem;
+    border-bottom: 1px solid var(--border);
+  }
+  .state.verified {
+    color: var(--accent);
   }
   .state.doubtful {
     color: var(--warning);

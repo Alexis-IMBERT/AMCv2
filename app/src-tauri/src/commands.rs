@@ -29,6 +29,9 @@ pub struct Overview {
     summary: Summary,
     /// Whether the databases must be upgraded before anything else.
     outdated: bool,
+    /// Annotated sheets that exist, and those that were sent by email.
+    annotated: usize,
+    sent: i64,
 }
 
 #[derive(Serialize)]
@@ -109,10 +112,19 @@ pub fn overview(project: PathBuf) -> Result<Overview> {
         let name = path.file_name().unwrap_or(path.as_os_str());
         name.to_string_lossy().into_owned()
     };
+    let outdated = summary.modules.iter().any(|m| m.status == Status::Older);
+    let (annotated, sent) = if outdated {
+        (0, 0)
+    } else {
+        let annotated = amc_report::existing_sheets(&project).map_err(text)?;
+        (annotated, amc_report::sent_sheets(&project).map_err(text)?)
+    };
     Ok(Overview {
         name: name(exam),
         kept: versions.map(|_| name(&directory)),
-        outdated: summary.modules.iter().any(|m| m.status == Status::Older),
+        outdated,
+        annotated,
+        sent,
         directory,
         summary,
     })
@@ -231,6 +243,26 @@ pub fn set_box(
 #[tauri::command(async)]
 pub fn undo_ticked(project: PathBuf, student: i64, page: i64, copy: i64) -> Result<()> {
     amc_omr::undo_ticked(&open(&project)?, sheet_page(student, page, copy)).map_err(text)
+}
+
+/// Tells that somebody accepted what was read on a page, or not anymore.
+#[tauri::command(async)]
+pub fn set_verified(
+    project: PathBuf,
+    student: i64,
+    page: i64,
+    copy: i64,
+    verified: bool,
+) -> Result<()> {
+    let project = open(&project)?;
+    let thresholds = thresholds(&project)?;
+    amc_omr::set_verified(
+        &project,
+        sheet_page(student, page, copy),
+        verified,
+        thresholds,
+    )
+    .map_err(text)
 }
 
 #[tauri::command(async)]

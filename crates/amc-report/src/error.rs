@@ -39,6 +39,8 @@ pub enum Error {
     NoPassword,
     #[error("the password would be sent without encryption: use TLS or STARTTLS")]
     VisiblePassword,
+    #[error("no server is found with the name {0}: check it, and the network")]
+    UnknownHost(String),
     #[error("cannot send the email: {0}")]
     Mail(String),
     #[error("cannot print with {program}: {reason}")]

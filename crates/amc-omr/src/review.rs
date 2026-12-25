@@ -6,7 +6,11 @@ use amc_project::{Module, Project};
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::Serialize;
 
-use crate::{Error, Page, Result, store::Store};
+use crate::{
+    Error, Page, Result,
+    store::Store,
+    verified::{self, Accepted},
+};
 
 /// Page of a sheet that was read or filled in by hand.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize)]
@@ -49,6 +53,8 @@ pub struct ReadPage {
     pub sensitivity: Option<f64>,
     /// How many times another scan of this page replaced the previous one.
     pub overwritten: i64,
+    /// Whether somebody accepted what was read, see [`crate::set_verified`].
+    pub verified: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -111,6 +117,7 @@ fn subject_pages(project: &Project, thresholds: Thresholds) -> Result<ReadPages>
         return Ok(ReadPages::default());
     }
     let db = project.writable(Module::Capture, &[Module::Layout])?;
+    let verified = verified::read(project);
     let resolve = |path: String| project.shortcuts().resolve(&path);
     let nearest = |threshold: &str| {
         format!(
@@ -134,8 +141,14 @@ fn subject_pages(project: &Project, thresholds: Thresholds) -> Result<ReadPages>
             };
             let scan: Option<String> = row.get(3)?;
             let scanned_at = time(4)?;
+            let page = sheet_page(row)?;
             Ok(ReadPage {
-                page: sheet_page(row)?,
+                page,
+                verified: verified.get(&page)
+                    == Some(&Accepted {
+                        scanned_at: scanned_at.unwrap_or(0),
+                        thresholds,
+                    }),
                 scan: scan.filter(|scan| !scan.is_empty()).map(resolve),
                 scanned_at,
                 corrected_at: time(5)?,

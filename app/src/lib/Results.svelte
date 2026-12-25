@@ -5,7 +5,6 @@
   import { t } from "./i18n.svelte";
   import { sheetName } from "./pages";
   import { namesStudents } from "./settings";
-  import StepSettings from "./StepSettings.svelte";
   import { files, isBusy, projectSettings } from "./work.svelte";
 
   let { project }: { project: string } = $props();
@@ -78,7 +77,6 @@
     <p class="error" role="alert">{message}</p>
   {/each}
 
-  <div><StepSettings {project} groups={["export", "annotation"]} /></div>
   <h2>{t("export-marks")}</h2>
   <label><input type="checkbox" bind:checked={absent} /> {t("export-absent")}</label>
   <div class="row">
@@ -146,6 +144,7 @@
 <style>
   section {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: 0.9rem;
     max-width: 60rem;
     padding: 1.5rem;

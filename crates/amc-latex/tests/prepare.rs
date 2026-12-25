@@ -499,6 +499,7 @@ fn keeps_the_subjects_that_were_handed_out() {
     let first = rows(&exam.project(), "layout_box");
     let source = fs::read_to_string(exam.path("exam.tex")).unwrap();
     capture(&exam.project(), 1);
+    fs::write(exam.path("data/amcv2-verified.sqlite"), "verified").unwrap();
 
     // The source changes before the next subject is made.
     exam.source("reads=part.tex\nnew=1");
@@ -511,6 +512,7 @@ fn keeps_the_subjects_that_were_handed_out() {
     assert_eq!(read("part.tex"), "first");
     assert_eq!(read("other.txt"), "other");
     assert_eq!(read("scans/1.png"), "scan");
+    assert_eq!(read("data/amcv2-verified.sqlite"), "verified");
     assert!(!previous.directory.join("versions").exists());
 
     let versions = exam.project().versions().unwrap();

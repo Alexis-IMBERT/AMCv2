@@ -3,7 +3,8 @@
 use std::{fs, path::Path};
 
 use amc_omr::{
-    Error, Page, SheetPage, Thresholds, page_boxes, read_pages, set_box, set_ticked, undo_ticked,
+    Error, Page, SheetPage, Thresholds, page_boxes, read_pages, set_box, set_ticked, set_verified,
+    undo_ticked,
 };
 use amc_project::{Module, Project};
 use rusqlite::Connection;
@@ -218,4 +219,53 @@ fn finds_the_pages_of_all_the_subjects() {
     assert_eq!(ticked(&project, page(11, 1, 0)), [(1, 1)]);
     let error = page_boxes(&project, page(21, 1, 0), THRESHOLDS).unwrap_err();
     assert!(matches!(error, Error::NotInSubject(_)), "{error}");
+}
+
+#[test]
+fn remembers_the_pages_that_were_verified() {
+    let (_folder, project) = exam();
+    let first = page(1, 1, 0);
+    let verify = |page, verified| set_verified(&project, page, verified, THRESHOLDS);
+    let verified = |thresholds| read_pages(&project, thresholds).unwrap().pages[0].verified;
+    assert!(!verified(THRESHOLDS));
+    verify(first, true).unwrap();
+    assert!(verified(THRESHOLDS));
+    assert_eq!(ticked(&project, first), [(1, 1)]);
+    // A box that is corrected later was seen too.
+    set_box(&project, first, (1, 2), true, THRESHOLDS).unwrap();
+    assert!(verified(THRESHOLDS));
+    verify(first, false).unwrap();
+    assert!(!verified(THRESHOLDS));
+
+    // Other thresholds or another scan may tick other boxes.
+    verify(first, true).unwrap();
+    let low = Thresholds {
+        low: 0.7,
+        ..THRESHOLDS
+    };
+    assert!(!verified(low));
+    let capture = Connection::open(project.database_path(Module::Capture)).unwrap();
+    capture
+        .execute("UPDATE capture_page SET timestamp_auto=6", [])
+        .unwrap();
+    assert!(!verified(THRESHOLDS));
+
+    // A page that was filled in by hand, and one that nobody read.
+    let missing = page(2, 1, 0);
+    let error = verify(missing, true).unwrap_err();
+    assert!(matches!(error, Error::NotRead(_)), "{error}");
+    set_box(&project, missing, (1, 1), true, THRESHOLDS).unwrap();
+    verify(missing, true).unwrap();
+    assert!(read_pages(&project, THRESHOLDS).unwrap().pages[1].verified);
+
+    // A damaged file only loses what it had.
+    let file = project.data_directory().join("amcv2-verified.sqlite");
+    fs::write(
+        &file,
+        "not a database, but long enough to look like something",
+    )
+    .unwrap();
+    assert!(!verified(THRESHOLDS));
+    verify(first, true).unwrap();
+    assert!(verified(THRESHOLDS));
 }

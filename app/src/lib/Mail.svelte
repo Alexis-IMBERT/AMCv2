@@ -25,6 +25,18 @@
     })),
   );
 
+  const isPreviewed = $derived(work.step === "check" || (work.step === "send" && work.sent));
+  function onkeydown(event: KeyboardEvent) {
+    const target = event.target as HTMLElement;
+    if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return;
+    if (!isPreviewed || target.closest("input, textarea, select, dialog")) return;
+    const step = { ArrowDown: 1, ArrowUp: -1 }[event.key];
+    if (!step) return;
+    event.preventDefault();
+    if (!list[shown + step]) return;
+    shown += step;
+    document.getElementById(`mail-${shown}`)?.scrollIntoView({ block: "nearest" });
+  }
   function prepare(event: SubmitEvent) {
     event.preventDefault();
     shown = 0;
@@ -37,11 +49,14 @@
   });
 </script>
 
+<svelte:window {onkeydown} />
+
 {#snippet preview()}
+  {#if list.length > 1}<p class="muted">{t("mail-keys")}</p>{/if}
   <div class="preview">
     <ul>
       {#each list as { student, copy, name, to, state }, index (`${student}:${copy}`)}
-        <li>
+        <li id={`mail-${index}`}>
           <button aria-current={index === shown} onclick={() => (shown = index)}>
             <span>{name}</span>
             <span class="muted">{to}</span>
@@ -241,9 +256,17 @@
         {#if !work.account.sendmail && work.account.user.trim()}
           <label>
             {t("mail-password")}
-            <input type="password" autocomplete="off" disabled={busy} bind:value={work.password} />
+            <input
+              type="password"
+              autocomplete="off"
+              disabled={busy}
+              placeholder={work.amcPassword ? t("mail-password-amc") : ""}
+              bind:value={work.password}
+            />
           </label>
-          <p class="muted">{t("mail-password-hint")}</p>
+          <p class={work.needsPassword ? "notice" : "muted"}>
+            {t(work.needsPassword ? "mail-no-password" : "mail-password-hint")}
+          </p>
         {/if}
       </fieldset>
       {#if work.asking}
@@ -262,17 +285,26 @@
       {:else}
         <div class="row">
           <button disabled={busy} onclick={() => (work.step = "check")}>{t("mail-back")}</button>
-          <button disabled={busy} onclick={() => work.test(shown)}>
-            {work.busy === "test" ? t("mail-testing") : t("mail-test")}
+          <button disabled={busy || work.needsPassword} onclick={() => work.test(shown)}>
+            {t("mail-test")}
           </button>
           <button
             class="primary"
-            disabled={busy || list.length === 0 || !(work.account.delay >= 0)}
+            disabled={busy || work.needsPassword || list.length === 0 || !(work.account.delay >= 0)}
             onclick={() => (work.asking = true)}
           >
             {t("mail-send", { count: list.length })}
           </button>
         </div>
+        {#if work.busy === "test"}
+          <div class="row">
+            <progress></progress>
+            <span role="status">
+              {work.account.sendmail ? t("mail-testing") : t("mail-testing-server", { host: work.account.host })}
+            </span>
+            <button disabled={work.stopping} onclick={() => work.stop()}>{t("cancel")}</button>
+          </div>
+        {/if}
         {#if work.tested}<p role="status">{t("mail-tested", { sender: work.mails.sender })}</p>{/if}
       {/if}
     {/if}
@@ -313,7 +345,7 @@
     flex-direction: column;
     gap: 0.9rem;
     width: 100%;
-    height: calc(100vh - 11rem);
+    height: calc(100vh - 14rem);
     min-height: 24rem;
   }
   .check .preview {

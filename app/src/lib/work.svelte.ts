@@ -175,6 +175,8 @@ export class Mailing {
   /** Whether the user must confirm the sending. */
   asking = $state(false);
   tested = $state(false);
+  /** Whether AMC has the password of the server. */
+  amcPassword = $state(false);
   error = $state("");
   /** What will be sent, or what was. */
   mails = $state.raw<core.Mails | null>(null);
@@ -184,6 +186,13 @@ export class Mailing {
   #current = $derived(
     // The delay can still be chosen before the sending.
     JSON.stringify([{ ...this.account, delay: 0 }, this.message, this.again]),
+  );
+  /** Whether the user must give the password first. */
+  needsPassword = $derived(
+    !this.account.sendmail &&
+      this.account.user.trim() !== "" &&
+      !this.password &&
+      !this.amcPassword,
   );
   /** Whether something changed since the emails were prepared. */
   changed = $derived(this.#current !== this.#prepared);
@@ -217,15 +226,17 @@ export class Mailing {
       const { again } = this;
       this.mails = await core.prepareMails(this.project, language(), { account, message, again });
       this.#prepared = current;
+      this.amcPassword = await core.hasAmcPassword(this.project, account);
       storeAccount(account);
       storeMessage(this.project, message);
       this.step = "check";
     });
   }
   test(index: number) {
-    this.tested = false;
+    this.tested = this.stopping = false;
+    this.#work = workName();
     return this.#run("test", async () => {
-      await core.sendTestMail(this.project, this.password || null, index);
+      await core.sendTestMail(this.project, this.#work, this.password || null, index);
       this.tested = true;
     });
   }
@@ -260,7 +271,9 @@ export class Mailing {
       await exclusive(this.project, action);
     } catch (reason) {
       const { code, message } = core.failure(reason);
-      this.error = code === "password" ? t("mail-no-password") : message;
+      if (code === "password") this.error = t("mail-no-password");
+      else if (code === "host") this.error = t("mail-unknown-host", { host: this.account.host });
+      else if (code !== "stopped") this.error = message;
     } finally {
       this.busy = null;
     }

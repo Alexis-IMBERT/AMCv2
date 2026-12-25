@@ -6,7 +6,6 @@
   import { number, t } from "./i18n.svelte";
   import { sheetName } from "./pages";
   import Rounding from "./Rounding.svelte";
-  import StepSettings from "./StepSettings.svelte";
   import { exclusive, isBusy } from "./work.svelte";
 
   let { project }: { project: string } = $props();
@@ -84,7 +83,6 @@
         if (marks.length > 0) void run("marks", core.computeMarks);
       }}
     />
-    <StepSettings {project} groups={["marks"]} />
   </div>
   <p class="muted" id="strategy-hint">{t("read-strategy-hint")}</p>
   {#if !isMade}<p class="notice">{t("marks-no-subject")}</p>{/if}
@@ -125,6 +123,7 @@
 <style>
   section {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: 1rem;
     max-width: 60rem;
     padding: 1.5rem;

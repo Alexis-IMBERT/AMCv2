@@ -15,9 +15,15 @@
 
   let {
     project,
+    title,
     groups,
     close,
-  }: { project: string; groups?: GroupName[] | undefined; close: () => void } = $props();
+  }: {
+    project: string;
+    title: string;
+    groups?: GroupName[] | undefined;
+    close: () => void;
+  } = $props();
 
   // From a step, the others can still be shown.
   let isWhole = $state(untrack(() => !groups));
@@ -60,7 +66,7 @@
   onMount(() => work.load());
 </script>
 
-<Dialog title={t("tab-settings")} {close} locked={work.busy || work.changed.length > 0}>
+<Dialog title={isWhole ? t("tab-settings") : title} {close} locked={work.busy || work.changed.length > 0}>
 <form onsubmit={save}>
   <div class={["body", { whole: isWhole }]}>
     {#if isWhole}
@@ -97,6 +103,7 @@
         <button type="button" class="all" onclick={() => (isWhole = true)}>{t("settings-all")}</button>
       {/if}
       {#if isWhole}
+        <p class="muted">{t("settings-in-pages")}</p>
         <h2>{t("journal-title")}</h2>
         <Journal />
       {/if}

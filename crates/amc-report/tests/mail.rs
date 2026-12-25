@@ -14,7 +14,7 @@ use amc_association::{Target, set_association};
 use amc_project::{Module, Preferences, Project};
 use amc_report::{
     Error, Language, Mail, MailKind, MailState, Mailing, Mails, NotSentReason, Security, Server,
-    Settings, Smtp, mails, send, send_test,
+    Settings, Smtp, mails, send, send_test, sent_sheets,
 };
 use rusqlite::Connection;
 use tempfile::TempDir;
@@ -577,6 +577,7 @@ fn sends_the_sheets_of_all_the_subjects() {
             .any(|text| text.contains("zoe@example.org"))
     );
     // Each subject knows what was sent.
+    assert_eq!(sent_sheets(&exam.project).unwrap(), 2);
     let version = Project::open(&kept).unwrap();
     for project in [&version, &exam.project] {
         let db = Connection::open(project.database_path(Module::Report)).unwrap();
@@ -621,6 +622,21 @@ fn sends_a_test_to_the_sender_only() {
     assert!(mail.contains("Subject: Exam: 13.33/20"), "{mail}");
     assert!(!mail.contains("zoe@") && !mail.contains("cc@"), "{mail}");
     assert_eq!(exam.statuses(), before);
+}
+
+#[test]
+fn tells_that_the_server_is_not_found() {
+    let exam = Exam::new();
+    // This domain never exists.
+    let server = Server::Smtp(Smtp {
+        host: "smtp.invalid".into(),
+        port: None,
+        security: Security::StartTls,
+        user: None,
+    });
+    let mails = exam.mails();
+    let error = send_test(&exam.mailing, &server, &mails, &mails.mails[0]).unwrap_err();
+    assert!(matches!(error, Error::UnknownHost(_)), "{error}");
 }
 
 #[test]
