@@ -6,7 +6,7 @@
     <title>AMCv2: paper multiple-choice tests, compatible with Auto Multiple Choice</title>
     <meta
       name="description"
-      content="AMCv2 opens existing Auto Multiple Choice projects and fixes defects of AMC. A free application for Linux, macOS and Windows, in development."
+      content="AMCv2 opens existing Auto Multiple Choice projects and fixes defects of AMC. A free application for Linux, macOS and Windows, ready to download."
     />
     <link rel="canonical" href="https://alexis-imbert.github.io/AMCv2/en/" />
     <link rel="alternate" hreflang="fr" href="https://alexis-imbert.github.io/AMCv2/" />
@@ -18,6 +18,7 @@
     <header>
       <nav>
         <strong><img src="../images/icon.svg" alt="" width="32" height="32" />AMCv2</strong>
+        <a href="#download-files">Download</a>
         <a href="#compatibility">Compatibility</a>
         <a href="#problems">Problems solved</a>
         <a href="#progress">Progress</a>
@@ -29,12 +30,13 @@
         tests: making the subjects, reading the scanned sheets, marking. It keeps the project format of
         AMC and fixes several of its defects.
       </p>
-      <p class="state">
-        <strong>In development.</strong> No version has been released yet: to try it, you have to build it.
-      </p>
       <p class="actions">
-        <a href="https://github.com/Alexis-IMBERT/AMCv2">Follow the project on GitHub</a>
-        <a href="#try">Build it</a>
+        <a id="download" href="#download-files">Download</a>
+        <a href="https://github.com/Alexis-IMBERT/AMCv2">See the code on GitHub</a>
+      </p>
+      <p class="state">
+        Version <span data-version></span>, one of the first: work on a copy of your projects.
+        <a href="#first-launch">Help for the first launch</a>
       </p>
       <figure>
         <img
@@ -51,6 +53,79 @@
     </header>
 
     <main>
+      <section id="download-files" class="tint">
+        <h2>Download AMCv2</h2>
+        <p>
+          Version <span data-version></span>, free and open source, for macOS, Windows and Linux.
+          <a href="https://github.com/Alexis-IMBERT/AMCv2/releases/latest">What is new, and SHA-256 checksums</a>.
+        </p>
+        <div class="downloads">
+          <article data-system="macos" data-label="Download for macOS">
+            <h3>macOS</h3>
+            <p>One file for both Apple silicon and Intel Macs.</p>
+            <p class="file">
+              <a data-file="dmg" href="https://github.com/Alexis-IMBERT/AMCv2/releases/latest">Download the .dmg</a>
+              <span class="size" data-size="dmg"></span>
+            </p>
+          </article>
+          <article data-system="windows" data-label="Download for Windows">
+            <h3>Windows</h3>
+            <p>64-bit Windows.</p>
+            <p class="file">
+              <a data-file="exe" href="https://github.com/Alexis-IMBERT/AMCv2/releases/latest">Download the .exe</a>
+              <span class="size" data-size="exe"></span>
+            </p>
+          </article>
+          <article data-system="linux" data-label="Download for Linux">
+            <h3>Linux</h3>
+            <p>x86-64 computers, with a system at least as recent as Ubuntu 22.04.</p>
+            <p class="file">
+              <a data-file="deb" href="https://github.com/Alexis-IMBERT/AMCv2/releases/latest">Download the .deb</a>
+              <span class="size" data-size="deb"></span>
+              <span>Debian, Ubuntu and derivatives</span>
+            </p>
+            <p class="file">
+              <a data-file="rpm" href="https://github.com/Alexis-IMBERT/AMCv2/releases/latest">Download the .rpm</a>
+              <span class="size" data-size="rpm"></span>
+              <span>Fedora</span>
+            </p>
+            <p class="file">
+              <a data-file="AppImage" href="https://github.com/Alexis-IMBERT/AMCv2/releases/latest">Download the .AppImage</a>
+              <span class="size" data-size="AppImage"></span>
+              <span>no installation</span>
+            </p>
+          </article>
+          <h3 id="others" hidden>For the other systems</h3>
+        </div>
+        <p>
+          To make a subject, LaTeX must be installed too (TeX Live, MacTeX or MiKTeX). It is not needed to read
+          and mark sheets.
+        </p>
+
+        <h3 id="first-launch">The first time you open it</h3>
+        <p>
+          The application is not signed yet: macOS and Windows show a warning. Go on only if the file comes from
+          this page or from GitHub.
+        </p>
+        <ul>
+          <li>
+            <strong>macOS:</strong> try to open AMCv2, then go to System Settings, “Privacy &amp; Security”, and click
+            “Open Anyway” (<a href="https://support.apple.com/en-us/102445">help from Apple</a>). A Mac managed
+            by an institution may forbid it.
+          </li>
+          <li>
+            <strong>Windows:</strong> in the blue window, click “More info”, then “Run anyway”. If Smart App Control is on
+            in Windows 11, it may block AMCv2 without offering any exception
+            (<a href="https://support.microsoft.com/windows/smart-app-control-faq-285ea03d-fa88-4d56-882e-6698afdb7003"
+              >help from Microsoft</a
+            >).
+          </li>
+          <li>
+            <strong>AppImage:</strong> make the file executable (<code>chmod +x</code>) before you open it.
+          </li>
+        </ul>
+      </section>
+
       <section id="compatibility">
         <h2>Compatible with your AMC projects</h2>
         <ul>
@@ -239,10 +314,6 @@
           <div>
             <h3>Not yet</h3>
             <ul>
-              <li>
-                a version to download: the installers for macOS, Linux and Windows are ready, but not
-                published yet
-              </li>
               <li>subjects written in Typst, after V1</li>
             </ul>
           </div>
@@ -272,6 +343,7 @@
       <section id="try" class="tint">
         <h2>Build AMCv2</h2>
         <p>
+          For the command line, which is not in the files to download, or to take part.
           You need Git, a C compiler and <a href="https://rustup.rs">Rust</a>. Work on a copy of your project.
         </p>
         <pre><code>git clone https://github.com/Alexis-IMBERT/AMCv2
@@ -279,7 +351,7 @@ cd AMCv2
 cargo run --release -p amc-cli -- info /path/to/an/amc-project</code></pre>
         <p>
           <code>info</code> describes the project without modifying it. The other commands and the application
-          are described in the <a href="https://github.com/Alexis-IMBERT/AMCv2#essayer" hreflang="fr">README</a>
+          are described in the <a href="https://github.com/Alexis-IMBERT/AMCv2#compiler" hreflang="fr">README</a>
           (in French). An AMC project does not open properly?
           <a href="https://github.com/Alexis-IMBERT/AMCv2/issues">Report it</a>, without any student data.
         </p>
@@ -296,5 +368,6 @@ cargo run --release -p amc-cli -- info /path/to/an/amc-project</code></pre>
         is the work of Alexis Bienvenüe and its contributors. AMCv2 is a separate project.
       </p>
     </footer>
+    <script src="../download.js"></script>
   </body>
 </html>

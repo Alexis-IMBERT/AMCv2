@@ -3,7 +3,9 @@ name: Site
 on:
   push:
     branches: [main]
-    paths: [site/**, .github/workflows/site.yml]
+    paths: [site/**, tools/site.py, .github/workflows/site.yml]
+  # After the installers of a new version, for its links.
+  workflow_call:
   workflow_dispatch:
 
 permissions:
@@ -37,10 +39,15 @@ jobs:
             echo "$answer"
             exit 1
           fi
+      - name: Put the links of the last version in the pages
+        if: steps.pages.outputs.enabled
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 tools/site.py "$RUNNER_TEMP/site"
       - if: steps.pages.outputs.enabled
         uses: actions/upload-pages-artifact@v5
         with:
-          path: site
+          path: ${{ runner.temp }}/site
       - if: steps.pages.outputs.enabled
         id: deployment
         uses: actions/deploy-pages@v5

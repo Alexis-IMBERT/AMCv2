@@ -155,6 +155,59 @@ figcaption {
   font-size: 0.95rem;
 }
 
+.downloads {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 1.25rem;
+}
+.downloads article {
+  grid-column: span 2;
+  padding: 1.5rem;
+  border-radius: 10px;
+  background: var(--ground);
+}
+.downloads .yours ~ article {
+  grid-column: span 3;
+}
+.downloads .yours,
+#others {
+  grid-column: 1 / -1;
+}
+.downloads p {
+  margin-top: 0.5rem;
+}
+.downloads .file {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.75rem;
+  align-items: center;
+  margin-top: 1rem;
+  font-size: 0.95rem;
+}
+.file a {
+  padding: 0.6rem 1rem;
+  border: 1px solid var(--blue);
+  border-radius: 8px;
+  font-size: 1.0625rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+.downloads .yours {
+  background: var(--field);
+  color: #fff;
+}
+.yours h3 {
+  font-size: 1.5rem;
+}
+.yours .file a {
+  border-color: #fff;
+  color: #fff;
+}
+.yours .file:not(.file ~ .file) a {
+  background: #fff;
+  color: #1b52a5;
+}
+
 .wide {
   overflow-x: auto;
 }
@@ -252,6 +305,10 @@ footer p + p {
 }
 
 @media (max-width: 48rem) {
+  .downloads article,
+  .downloads .yours ~ article {
+    grid-column: 1 / -1;
+  }
   .problems,
   .columns {
     grid-template-columns: minmax(0, 1fr);
