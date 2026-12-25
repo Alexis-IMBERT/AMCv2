@@ -346,11 +346,6 @@ impl Compiler<'_> {
         command
     }
 
-    /// Compiles a document, again if LaTeX asks for it.
-    pub fn compile(&mut self, document: Document) -> Result<Output> {
-        self.make(document, false)
-    }
-
     /// Removes the files that LaTeX wrote.
     pub fn clean(&self) -> Result<()> {
         for directory in
@@ -379,7 +374,8 @@ impl Compiler<'_> {
         })
     }
 
-    fn make(&mut self, document: Document, accepts_errors: bool) -> Result<Output> {
+    /// Compiles a document, again if LaTeX asks for it.
+    pub fn compile(&mut self, document: Document) -> Result<Output> {
         let directories =
             paths::output_directories(&self.directory, &self.build_directory, &self.engine);
         for directory in directories {
@@ -391,7 +387,7 @@ impl Compiler<'_> {
         // It could be a link to another file.
         remove(&settings)?;
         fs::write(&settings, self.settings(document)).map_err(Error::write(&settings))?;
-        let result = self.run_as_needed(document, accepts_errors);
+        let result = self.run_as_needed(document);
         remove(&settings)?;
         let (run, directory) = result?;
         let output = Output {
@@ -399,11 +395,8 @@ impl Compiler<'_> {
             job: self.job.clone(),
             package: run.package,
         };
-        if document != Document::Strategy && !accepts_errors {
+        if document != Document::Strategy {
             self.make_pdf(&output)?;
-        } else if accepts_errors {
-            // Nothing may be drawn.
-            self.make_pdf(&output).ok();
         }
         Ok(output)
     }
@@ -430,17 +423,13 @@ impl Compiler<'_> {
         settings
     }
 
-    fn run_as_needed(
-        &mut self,
-        document: Document,
-        accepts_errors: bool,
-    ) -> Result<(Run, PathBuf)> {
+    fn run_as_needed(&mut self, document: Document) -> Result<(Run, PathBuf)> {
         let mut run = self.run(document)?;
         // latexmk does it by itself. The strategies do not need references.
         if run.rerun && !run.latexmk && document != Document::Strategy {
             run = self.run(document)?;
         }
-        if !run.errors.is_empty() && !accepts_errors {
+        if !run.errors.is_empty() {
             let errors = run.errors;
             return Err(Error::Latex { document, errors });
         }

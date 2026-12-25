@@ -9,6 +9,7 @@ use serde_json::Value;
 use typst::{
     foundations::{Label, Selector},
     introspection::{Introspector, MetadataElem},
+    layout::Point,
     utils::PicoStr,
 };
 use typst_layout::PagedDocument;
@@ -26,6 +27,15 @@ struct Item {
 }
 
 impl Item {
+    fn new(position: Point, value: &typst::foundations::Value) -> Self {
+        let mut value = serde_json::to_value(value).unwrap_or_default();
+        on_one_line(&mut value);
+        Self {
+            x: position.x.to_pt(),
+            y: position.y.to_pt(),
+            value,
+        }
+    }
     fn text(&self, key: &str) -> &str {
         self.value[key].as_str().unwrap_or_default()
     }
@@ -34,6 +44,23 @@ impl Item {
     }
     fn integer(&self, key: &str) -> i64 {
         self.value[key].as_i64().unwrap_or_default()
+    }
+}
+
+/// Each line of the files is about one thing. As in LaTeX, the end of a line in a
+/// text, such as a long scoring strategy, is a space.
+fn on_one_line(value: &mut Value) {
+    match value {
+        Value::String(text) if text.contains(['\n', '\r']) => {
+            *text = text
+                .split(['\n', '\r'])
+                .map(str::trim)
+                .collect::<Vec<_>>()
+                .join(" ");
+        }
+        Value::Array(values) => values.iter_mut().for_each(on_one_line),
+        Value::Object(values) => values.values_mut().for_each(on_one_line),
+        _ => {}
     }
 }
 
@@ -65,15 +92,10 @@ pub(crate) fn write(document: &PagedDocument) -> Result<(String, String)> {
         else {
             continue;
         };
-        let value = serde_json::to_value(&metadata.value).unwrap_or_default();
         let Some(position) = introspector.position(location) else {
             continue;
         };
-        let item = Item {
-            x: position.point.x.to_pt(),
-            y: position.point.y.to_pt(),
-            value,
-        };
+        let item = Item::new(position.point, &metadata.value);
         match item.text("kind") {
             "message" => message(&item, &mut numbers, &mut description, &mut positions),
             "position" => {

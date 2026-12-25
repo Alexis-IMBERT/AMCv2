@@ -111,6 +111,11 @@
   columns: columns, down: down,
 )
 
+#let _one-line(name) = {
+  assert("\n" not in name, message: "the name of a question must be on one line")
+  name
+}
+
 /// A question. Its answers come after its text, unless the text has `choices`,
 /// `open-answer` or `numeric-answer`.
 ///
@@ -125,7 +130,7 @@
   shuffle: true, layout: "list", columns: 1, down: false, last: (), numbered: true,
   complete: auto, scan: true, retick: false, annotate: true,
 ) = _item(
-  kind: "question", name: name, multiple: multiple, symbol: symbol, survey: survey,
+  kind: "question", name: _one-line(name), multiple: multiple, symbol: symbol, survey: survey,
   scoring: scoring, numbered: numbered, explanation: explanation, complete: complete,
   scan: scan, retick: retick, annotate: annotate,
   body: body + if answers.pos().len() + last.len() > 0 {

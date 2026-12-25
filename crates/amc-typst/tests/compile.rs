@@ -58,13 +58,32 @@ fn a_document_without_exam_is_refused() {
 }
 
 #[test]
+fn texts_on_several_lines() {
+    let folder = tempfile::tempdir().unwrap();
+    let source = |name: &str| {
+        format!(
+            "#import \"amc.typ\": *\n#show: exam\n\
+             #question(\"{name}\", scoring: \"b=2,\n  m=-1\", good[1], bad[2])[?]"
+        )
+    };
+    let output = make(folder.path(), &source("a}{b"), Kind::Subject).unwrap();
+    assert!(output.description.contains("\\message{B=b=2, m=-1}\n"));
+    assert!(output.description.contains("\\message{NUM=1=a}{b}\n"));
+    let error = make(folder.path(), &source("a\\nb"), Kind::Subject).unwrap_err();
+    assert_eq!(
+        error.to_string(),
+        "exam.typ:3: assertion failed: the name of a question must be on one line"
+    );
+}
+
+#[test]
 fn the_same_seed_gives_the_same_sheets() {
     let folder = tempfile::tempdir().unwrap();
     let source = |seed: u32| {
         format!(
             "#import \"amc.typ\": *\n#show: exam.with(seed: {seed}, separate: true)\n\
              #for i in range(6) {{ element(\"g\", question(str(i), good[1], bad[2], bad[3])[?]) }}\n\
-             #insert-group(\"g\", count: 4)\n#answer-sheet-start()\n#answer-sheet()"
+             #shuffle-group(\"g\")\n#insert-group(\"g\", count: 4)\n#answer-sheet-start()\n#answer-sheet()"
         )
     };
     let description = |seed| {

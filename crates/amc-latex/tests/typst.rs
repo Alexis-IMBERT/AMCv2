@@ -99,9 +99,9 @@ fn the_same_subject_as_with_latex() {
     );
     for (name, place) in &found {
         for (a, b) in place.iter().zip(&expected[name]) {
-            // In pixels, 300 per inch: 2 mm.
+            // 2 mm, in pixels.
             assert!(
-                (a - b).abs() < 25.0,
+                (a - b).abs() < 2.0 / 25.4 * 300.0,
                 "{name}: {place:?}, not {:?}",
                 expected[name]
             );
