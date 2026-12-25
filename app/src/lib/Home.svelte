@@ -1,6 +1,7 @@
 <script lang="ts">
   import { open as choose } from "@tauri-apps/plugin-dialog";
   import Feedback from "./Feedback.svelte";
+  import Guide from "./Guide.svelte";
   import Journal from "./Journal.svelte";
   import NewProject from "./NewProject.svelte";
   import { language, languages, setLanguage, t, type Language } from "./i18n.svelte";
@@ -36,8 +37,8 @@
     <NewProject created={open} cancel={() => (creating = false)} />
   {:else}
     <div class="row">
-      <button class="primary" onclick={chooseFolder}>{t("open-project")}</button>
-      <button onclick={() => (creating = true)}>{t("new-project")}</button>
+      <button class="primary" data-guide="home-open" onclick={chooseFolder}>{t("open-project")}</button>
+      <button data-guide="home-new" onclick={() => (creating = true)}>{t("new-project")}</button>
     </div>
     <p class="muted">{t("open-hint")}</p>
   {/if}
@@ -61,7 +62,7 @@
   {/if}
   {#if !creating}
     <Journal />
-    <Feedback />
+    <div class="row"><Guide screen="home" /> <Feedback /></div>
   {/if}
 </main>
 

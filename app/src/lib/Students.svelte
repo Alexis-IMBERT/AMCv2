@@ -167,7 +167,7 @@
 <div class="students">
   <section class="settings">
     {#if content}
-      <div class="row">
+      <div class="row" data-guide="students-list">
         <button class={{ primary: !list }} disabled={busy} onclick={chooseList}>
           {t(list ? "change-list" : "choose-list")}
         </button>
@@ -228,6 +228,7 @@
           </label>
           <button
             class="primary"
+            data-guide="students-associate"
             disabled={busy || !content.key || !content.code}
             onclick={associate}
           >
@@ -279,7 +280,7 @@
   {#if sheets.length > 0 && content}
     <div class="sheets">
       <aside>
-        <label class="filter">
+        <label class="filter" data-guide="students-check">
           <input type="checkbox" bind:checked={onlyToCheck} />
           {t("only-to-check", { count: remaining.length })}
         </label>
@@ -312,7 +313,7 @@
             {/if}
           </div>
           <!-- Side by side, to compare them. -->
-          <div class="identity">
+          <div class="identity" data-guide="students-choice">
             <div class="written">{#key selected}<NameImage {project} sheet={current} />{/key}</div>
             <p class={["chosen", { check: toCheck(current.status) }]} role="status">
               {#if chosen && current.status !== "unknown"}

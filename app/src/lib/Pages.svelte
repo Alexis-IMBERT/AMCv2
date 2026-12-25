@@ -47,8 +47,11 @@
   }
   /** After a page was verified. */
   function moveToUnverified() {
-    const next = shown.slice(position + 1).findIndex((entry) => matches(entry, "unverified"));
-    if (next >= 0) move(next + 1);
+    const isLeft = (entry: (typeof shown)[number]) =>
+      matches(entry, "unverified") && key(entry) !== selected;
+    // Those before it come last.
+    const next = [...shown.slice(position + 1), ...shown.slice(0, position)].find(isLeft);
+    if (next) move(shown.indexOf(next) - position);
   }
   const count = (filter: Filter) => all.filter((entry) => matches(entry, filter)).length;
   async function refresh() {
@@ -69,10 +72,10 @@
 {:else}
   <div class="pages">
     <aside>
-      <div class="import">
+      <div class="import" data-guide="pages-import">
         <ImportScans {project} />
       </div>
-      <div class="filters">
+      <div class="filters" data-guide="pages-filters">
         {#each filters as name (name)}
           <button aria-pressed={filter === name} onclick={() => choose(name)}>
             {t(`filter-${name}`)} <span class="muted">{count(name)}</span>
@@ -92,7 +95,7 @@
           count: count("verified") + count("unverified"),
         })}
       </p>
-      <ul>
+      <ul data-guide="pages-list">
         {#each shown as entry (key(entry))}
           <li id={`page-${key(entry)}`}>
             <button

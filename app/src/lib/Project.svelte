@@ -3,6 +3,7 @@
   import * as core from "./core";
   import { note } from "./feedback";
   import Feedback from "./Feedback.svelte";
+  import Guide from "./Guide.svelte";
   import { t } from "./i18n.svelte";
   import { record } from "./journal";
   import MailView from "./Mail.svelte";
@@ -93,7 +94,7 @@
       {#if overview?.kept}<small>{t("subject-number", { number: overview.kept })}</small>{/if}
     </h1>
     {#if overview && !overview.outdated}
-      <nav>
+      <nav data-guide="overview-again">
         <button aria-current={tab === "overview" ? "page" : undefined} onclick={() => show("overview")}>
           {t("tab-overview")}
         </button>
@@ -110,6 +111,7 @@
       </nav>
     {/if}
     <div class="end">
+      {#if overview && !overview.outdated}<Guide screen={tab} />{/if}
       <Feedback />
       {#if overview && !overview.outdated}<StepSettings {project} />{/if}
       <button onclick={close}>{t(overview?.kept ? "back-to-project" : "close-project")}</button>
@@ -131,16 +133,26 @@
       <div class="step">
         <h2>{position + 1}. {t(`tab-${step}`)}</h2>
         {#if groups}
-          {#key step}<StepSettings {project} step={{ title: t(`tab-${step}`), groups }} />{/key}
+          {#key step}
+            <!-- The other steps have it in the same place. -->
+            <span data-guide="subject-settings">
+              <StepSettings {project} step={{ title: t(`tab-${step}`), groups }} />
+            </span>
+          {/key}
         {/if}
         <div class="end">
           {#if next && reason(next)}<span class="muted" id="next-reason">{reason(next)}</span>{/if}
-          <button onclick={() => show(previous ?? "overview")}>
+          <button
+            disabled={reason(previous) !== ""}
+            title={reason(previous)}
+            onclick={() => show(previous ?? "overview")}
+          >
             ‹ {t(previous ? "step-previous" : "tab-overview")}
           </button>
           {#if next}
             <button
               class="next"
+              data-guide="subject-next"
               disabled={reason(next) !== ""}
               aria-describedby={reason(next) ? "next-reason" : undefined}
               onclick={() => show(next)}

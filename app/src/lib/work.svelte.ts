@@ -175,6 +175,8 @@ export class Mailing {
   /** Whether the user must confirm the sending. */
   asking = $state(false);
   tested = $state(false);
+  /** Whether the user gave up the test. */
+  abandoned = $state(false);
   /** Whether AMC has the password of the server. */
   amcPassword = $state(false);
   error = $state("");
@@ -218,7 +220,7 @@ export class Mailing {
   }
   prepare() {
     this.mails = null;
-    this.asking = this.sent = this.tested = false;
+    this.asking = this.sent = this.tested = this.abandoned = false;
     return this.#run("prepare", async () => {
       const account = $state.snapshot(this.account);
       const message = $state.snapshot(this.message);
@@ -233,7 +235,7 @@ export class Mailing {
     });
   }
   test(index: number) {
-    this.tested = this.stopping = false;
+    this.tested = this.abandoned = this.stopping = false;
     this.#work = workName();
     return this.#run("test", async () => {
       await core.sendTestMail(this.project, this.#work, this.password || null, index);
@@ -241,7 +243,7 @@ export class Mailing {
     });
   }
   send() {
-    this.asking = this.stopping = this.tested = false;
+    this.asking = this.stopping = this.tested = this.abandoned = false;
     this.progress = 0;
     this.#work = workName();
     return this.#run("send", async () => {
@@ -273,7 +275,8 @@ export class Mailing {
       const { code, message } = core.failure(reason);
       if (code === "password") this.error = t("mail-no-password");
       else if (code === "host") this.error = t("mail-unknown-host", { host: this.account.host });
-      else if (code !== "stopped") this.error = message;
+      else if (code === "stopped") this.abandoned = true;
+      else this.error = message;
     } finally {
       this.busy = null;
     }

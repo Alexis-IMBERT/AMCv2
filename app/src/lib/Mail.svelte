@@ -82,7 +82,7 @@
 {/snippet}
 
 <section>
-  <nav aria-label={t("tab-mail")}>
+  <nav aria-label={t("tab-mail")} data-guide="mail-steps">
     {#each mailSteps as step, index (step)}
       <button
         aria-current={work.step === step ? "step" : undefined}
@@ -305,6 +305,7 @@
             <button disabled={work.stopping} onclick={() => work.stop()}>{t("cancel")}</button>
           </div>
         {/if}
+        {#if work.abandoned}<p class="notice" role="status">{t("mail-test-abandoned")}</p>{/if}
         {#if work.tested}<p role="status">{t("mail-tested", { sender: work.mails.sender })}</p>{/if}
       {/if}
     {/if}

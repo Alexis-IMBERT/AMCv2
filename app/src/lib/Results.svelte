@@ -79,7 +79,7 @@
 
   <h2>{t("export-marks")}</h2>
   <label><input type="checkbox" bind:checked={absent} /> {t("export-absent")}</label>
-  <div class="row">
+  <div class="row" data-guide="results-export">
     {#each formats as format (format)}
       <button {disabled} onclick={() => work.export(format, absent)}>
         {work.busy === format ? t("writing") : t(`export-${format}`)}
@@ -99,7 +99,7 @@
 
   <h2>{t("annotated-sheets")}</h2>
   <p class="muted">{t("annotate-hint")}</p>
-  <div class="row">
+  <div class="row" data-guide="results-annotate">
     <button
       disabled={disabled || asking}
       onclick={() => (existing > 0 ? (asking = true) : annotate())}
