@@ -7,7 +7,7 @@ use std::{collections::BTreeMap, fs, path::Path};
 
 use amc_latex::{Error, Settings, convert, other_sources, prepare, update_strategy, use_source};
 use amc_project::Project;
-use common::{case, rows};
+use common::{case, engine, rows};
 use serde_json::{Map, Value as Json};
 
 fn write_options(folder: &Path, source: &str) {
@@ -187,12 +187,11 @@ fn another_source_changes_nothing_until_the_subject_is_made_again() {
         "exam.typ",
         "#import \"amc.typ\": *\n#exam[#question(\"q\", good[1], bad[2])[?]]",
     );
-    file(
-        "exam.tex",
-        "\\documentclass{article}\\usepackage{automultiplechoice}\\begin{document}\\onecopy{1}{\
-         \\begin{question}{q}?\\begin{choices}\\correctchoice{1}\\wrongchoice{2}\\end{choices}\
-         \\end{question}}\\end{document}",
+    let latex = format!(
+        "\\documentclass{{article}}\\usepackage{{automultiplechoice}}\nfiles={}\n",
+        case("exam").display()
     );
+    file("exam.tex", &latex);
     file("part.tex", "\\section{One}");
     file("students.txt", "id:name\n12:Ada");
     file("questions.txt", "* One?\n+ Yes\n- No\n");
@@ -232,12 +231,16 @@ fn another_source_changes_nothing_until_the_subject_is_made_again() {
         use_source(&mut project, new).unwrap();
         let mut settings = Settings::from_project(&project).unwrap();
         settings.keep_previous = true;
+        settings.engine = engine("");
+        settings.allow_commands = true;
         if number == 2 {
             fs::remove_dir_all(folder.path().join("versions/source")).unwrap();
         }
         prepare(&project, &settings, &mut |_| {}).unwrap();
         let kept = Project::open(&folder.path().join(format!("versions/{number}"))).unwrap();
-        let settings = Settings::from_project(&kept).unwrap();
+        let mut settings = Settings::from_project(&kept).unwrap();
+        settings.engine = engine("");
+        settings.allow_commands = true;
         assert_eq!(settings.source, kept.directory().join(old));
         update_strategy(&kept, &settings, &mut |_| {}).unwrap();
     }

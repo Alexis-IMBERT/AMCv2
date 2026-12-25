@@ -2,6 +2,7 @@
 
 use std::path::{Path, PathBuf};
 
+use amc_latex::Engine;
 use amc_project::{Module, Project};
 use rusqlite::types::ValueRef;
 use serde_json::{Value as Json, json};
@@ -10,6 +11,20 @@ pub fn case(name: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("tests/fixtures")
         .join(name)
+}
+
+/// The program that stands for LaTeX.
+#[allow(dead_code)]
+pub fn engine(arguments: &str) -> Engine {
+    let tests = std::env::current_exe().unwrap();
+    let name = format!("fake-latex{}", std::env::consts::EXE_SUFFIX);
+    let path = tests
+        .ancestors()
+        .nth(2)
+        .unwrap()
+        .join("examples")
+        .join(name);
+    Engine::new(&format!("{} {arguments}", path.display()))
 }
 
 pub fn rows(project: &Project, table: &str) -> Vec<Vec<Json>> {

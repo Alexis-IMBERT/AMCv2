@@ -6,7 +6,7 @@ use std::{fs, path::Path};
 
 use amc_latex::{Document, Engine, Error, Settings, missing_letters, prepare, update_strategy};
 use amc_project::{Module, Project};
-use common::{case, compare, rows};
+use common::{case, compare, engine, rows};
 use tempfile::TempDir;
 
 struct Exam {
@@ -61,18 +61,6 @@ impl Exam {
         let runs = fs::read_to_string(self.path("runs.txt")).unwrap_or_default();
         runs.lines().map(str::to_owned).collect()
     }
-}
-
-fn engine(arguments: &str) -> Engine {
-    let tests = std::env::current_exe().unwrap();
-    let name = format!("fake-latex{}", std::env::consts::EXE_SUFFIX);
-    let path = tests
-        .ancestors()
-        .nth(2)
-        .unwrap()
-        .join("examples")
-        .join(name);
-    Engine::new(&format!("{} {arguments}", path.display()))
 }
 
 #[test]
