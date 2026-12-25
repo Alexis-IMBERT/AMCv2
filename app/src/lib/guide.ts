@@ -1,5 +1,6 @@
 // What the guide says on each screen. It shows itself once on each of them.
 import type { Tab } from "./steps";
+import * as storage from "./storage";
 
 export type Screen = "home" | Tab;
 
@@ -27,7 +28,7 @@ interface Stored {
 
 function read(): Stored {
   try {
-    const stored = JSON.parse(localStorage.getItem(KEY) ?? "null") as Partial<Stored> | null;
+    const stored = JSON.parse(storage.stored(KEY) ?? "null") as Partial<Stored> | null;
     return {
       off: stored?.off === true,
       seen: Array.isArray(stored?.seen) ? stored.seen : [],
@@ -36,13 +37,7 @@ function read(): Stored {
     return { off: false, seen: [] };
   }
 }
-function store(state: Stored) {
-  try {
-    localStorage.setItem(KEY, JSON.stringify(state));
-  } catch {
-    // The guide will show itself again.
-  }
-}
+const store = (state: Stored) => storage.store(KEY, JSON.stringify(state));
 
 /** Whether the guide must show itself on a screen, which is then known. */
 export function visit(screen: Screen): boolean {

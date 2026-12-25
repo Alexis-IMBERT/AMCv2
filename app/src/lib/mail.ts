@@ -1,6 +1,7 @@
 // Choices for the emails that stay on this computer. AMC reads the account of its
 // own preferences, and a change of the project would make the sheets out of date.
 import type { MailAccount, MailText } from "./core";
+import * as storage from "./storage";
 
 const ACCOUNT = "mail-account";
 const messageKey = (project: string) => `mail-message:${project}`;
@@ -20,7 +21,7 @@ export const noAccount: MailAccount = {
 /** What was stored, if it has the same kind of values as `model`. */
 function read<T extends object>(key: string, model: T): T | null {
   try {
-    const stored: unknown = JSON.parse(localStorage.getItem(key) ?? "null");
+    const stored: unknown = JSON.parse(storage.stored(key) ?? "null");
     if (typeof stored !== "object" || !stored) return null;
     const same = Object.entries(model).every(([name, value]) => {
       const other = (stored as Record<string, unknown>)[name];
@@ -36,12 +37,12 @@ function read<T extends object>(key: string, model: T): T | null {
 
 export const storedAccount = () => read(ACCOUNT, noAccount);
 export const storeAccount = (account: MailAccount) =>
-  localStorage.setItem(ACCOUNT, JSON.stringify(account));
+  storage.store(ACCOUNT, JSON.stringify(account));
 
 export const storedMessage = (project: string) =>
   read<MailText>(messageKey(project), { column: null, subject: "", text: "", html: false });
 export const storeMessage = (project: string, message: MailText) =>
-  localStorage.setItem(messageKey(project), JSON.stringify(message));
+  storage.store(messageKey(project), JSON.stringify(message));
 
 /** Why the account cannot send anything, as the name of a message. */
 export function accountProblem(account: MailAccount): string | null {

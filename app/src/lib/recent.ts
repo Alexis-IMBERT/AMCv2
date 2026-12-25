@@ -1,10 +1,12 @@
 // Projects opened last on this computer.
+import * as storage from "./storage";
+
 const KEY = "recent-projects";
 const LENGTH = 8;
 
 export function recent(): string[] {
   try {
-    const stored: unknown = JSON.parse(localStorage.getItem(KEY) ?? "[]");
+    const stored: unknown = JSON.parse(storage.stored(KEY) ?? "[]");
     return Array.isArray(stored) ? stored.filter((path) => typeof path === "string") : [];
   } catch {
     return [];
@@ -21,5 +23,5 @@ export function forget(path: string): string[] {
 }
 
 function store(paths: string[]): void {
-  localStorage.setItem(KEY, JSON.stringify(paths));
+  storage.store(KEY, JSON.stringify(paths));
 }
