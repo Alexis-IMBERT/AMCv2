@@ -365,6 +365,15 @@ fn made_from(project: &Project, settings: &Settings) -> Result<PathBuf> {
     Ok(source)
 }
 
+/// Whether the source of the project is the one that made the current subject,
+/// which had this name and is not there anymore.
+pub(crate) fn is_renamed(project: &Project, settings: &Settings, name: &str) -> bool {
+    let original = remembered(project, settings).and_then(|files| fs::read(files.join(name)).ok());
+    !project.directory().join(name).is_file()
+        && original.is_some()
+        && original == fs::read(&settings.source).ok()
+}
+
 /// Files of the source that made the current subject, if they are known.
 fn remembered(project: &Project, settings: &Settings) -> Option<PathBuf> {
     let directory = project.versions_directory().join(SOURCE);

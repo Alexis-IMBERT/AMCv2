@@ -35,6 +35,10 @@ pub enum Error {
         /// The one that made them, if it is known.
         name: Option<String>,
     },
+    #[error(
+        "the sheets were made with {0}, which is not in the project anymore: is the current source the same one, with another name?"
+    )]
+    MissingOriginal(String),
     #[error("the source is already in Typst")]
     AlreadyTypst,
     #[error("the project has no source file")]

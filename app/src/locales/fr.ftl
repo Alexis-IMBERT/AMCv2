@@ -161,6 +161,9 @@ compute-marks = Calculer les notes
 read-strategy = Relire le barème de la source
 other-source-error =
     Les copies n'ont pas été créées avec la source actuelle, mais avec { $name }. Choisissez de nouveau cette source à l'étape « Sujet », ou recréez les documents.
+missing-source-error =
+    Les copies ont été créées avec { $name }, qui n'est plus dans le projet. Si la source actuelle est ce même sujet, renommé puis corrigé, vous pouvez relire son barème. Sinon, les notes seraient fausses : remettez { $name } dans le projet.
+missing-source-yes = C'est le même sujet : relire le barème
 read-strategy-hint = Relire le barème compile la source, puis calcule les notes. C'est utile si vous avez changé le barème après l'examen.
 computing = Calcul en cours…
 marks-stale = Des cases, des copies ou des réglages ont changé depuis ces notes : recalculez-les.

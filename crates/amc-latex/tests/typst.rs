@@ -259,8 +259,20 @@ fn two_sources_in_the_same_language_are_not_mixed_up() {
         rename("other.tex", "renamed.tex");
         use_source(&mut project, "renamed.tex").unwrap();
         update_strategy(&project, &settings(&project), &mut |_| {}).unwrap();
-        rename("renamed.tex", "again.tex");
-        assert!(update_strategy(&project, &settings(&project), &mut |_| {}).is_err());
+
+        // Another one must not take its place, unless somebody says that it is the same.
+        fs::remove_file(folder.path().join("renamed.tex")).unwrap();
+        use_source(&mut project, "exam.tex").unwrap();
+        let mut settings = settings(&project);
+        let error = update_strategy(&project, &settings, &mut |_| {}).unwrap_err();
+        assert!(
+            matches!(&error, Error::MissingOriginal(name) if name == "renamed.tex"),
+            "{error}"
+        );
+        settings.renamed = true;
+        update_strategy(&project, &settings, &mut |_| {}).unwrap();
+        settings.renamed = false;
+        update_strategy(&project, &settings, &mut |_| {}).unwrap();
     }
 }
 

@@ -15,7 +15,7 @@ use crate::{
     Document, Engine, Error, Kept, Language, Layout, Result, Strategy, check,
     compile::{Compiler, Output, Package, remove},
     files::{self, Message, annotations_outdated, read, regex, update},
-    paths, positions, sources, store_strategy, versions,
+    paths, positions, store_strategy, versions,
 };
 
 /// Printed sheets, in the `report_student` table.
@@ -50,6 +50,9 @@ pub struct Settings {
     pub individual_solution: bool,
     /// Accepts to run the programs that the project asks for.
     pub allow_commands: bool,
+    /// Accepts to read the scoring from a source that has another name than that
+    /// of the subject, whose file is missing: somebody knows that it is the same.
+    pub renamed: bool,
     /// Accepts to erase the scans and the marks, after a backup.
     pub erase_captures: bool,
     /// Keeps the previous subject with its scans and its marks, for sheets that
@@ -120,6 +123,7 @@ impl Settings {
             catalog: boolean("prepare_catalog", true),
             individual_solution: boolean("prepare_indiv_solution", false),
             allow_commands: false,
+            renamed: false,
             erase_captures: false,
             keep_previous: false,
             language: Language::default(),
@@ -691,10 +695,8 @@ pub fn is_other_source(project: &Project, settings: &Settings) -> Result<bool> {
         // AMC does not know Typst.
         return Ok(settings.is_typst());
     };
-    // The source may have another name since.
-    let is_renamed = !project.directory().join(&name).is_file()
-        && sources::Language::of(Path::new(&name)) == sources::Language::of(&settings.source);
-    Ok(name != versions::name_in_project(project, &settings.source) && !is_renamed)
+    Ok(name != versions::name_in_project(project, &settings.source)
+        && !versions::is_renamed(project, settings, &name))
 }
 
 /// Options that the source gives to the project, chosen as AMC does.
@@ -760,7 +762,15 @@ pub fn update_strategy(
     // Another source may not have the same questions, or the same answers.
     if is_other_source(project, settings)? {
         let name = made_from(project)?;
-        return Err(Error::OtherSource { name });
+        let is_missing = name
+            .as_ref()
+            .is_some_and(|name| !project.directory().join(name).is_file());
+        if !(is_missing && settings.renamed) {
+            return Err(match name {
+                Some(name) if is_missing => Error::MissingOriginal(name),
+                name => Error::OtherSource { name },
+            });
+        }
     }
     let mut settings = settings.clone();
     // The code boxes and the number of sheets must be those of the subject.

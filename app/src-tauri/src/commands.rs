@@ -277,7 +277,7 @@ pub fn compute_marks(project: PathBuf) -> Result<Marks> {
     let settings = amc_scoring::Settings::from_options(project.options()).map_err(text)?;
     for subject in project.captured_subjects().map_err(text)? {
         if !amc_scoring::has_strategy(&subject).map_err(text)? {
-            read_strategy(&subject)?;
+            read_strategy(&subject, false)?;
         }
     }
     amc_scoring::mark(&project, &settings).map_err(text)?;
@@ -286,18 +286,20 @@ pub fn compute_marks(project: PathBuf) -> Result<Marks> {
 
 /// Reads the scoring strategy of the source again, then computes the marks.
 #[tauri::command(async)]
-pub fn update_strategy(project: PathBuf) -> Result<Marks> {
-    read_strategy(&open(&project)?)?;
+pub fn update_strategy(project: PathBuf, renamed: bool) -> Result<Marks> {
+    read_strategy(&open(&project)?, renamed)?;
     compute_marks(project)
 }
 
-/// Start of the error for a source that did not make the sheets, before the name
-/// of the one that did.
+/// Starts of the errors for a source that did not make the sheets, before the name
+/// of the one that did, and which may be missing.
 const OTHER_SOURCE: &str = "other-source:";
+const MISSING_SOURCE: &str = "missing-source:";
 
 /// Runs LaTeX. A source that needs other programs is refused.
-fn read_strategy(project: &Project) -> Result<()> {
-    let settings = amc_latex::Settings::from_project(project).map_err(text)?;
+fn read_strategy(project: &Project, renamed: bool) -> Result<()> {
+    let mut settings = amc_latex::Settings::from_project(project).map_err(text)?;
+    settings.renamed = renamed;
     amc_latex::update_strategy(project, &settings, &mut |_| {}).map_err(|error| {
         let message = text(&error);
         match error {
@@ -305,6 +307,7 @@ fn read_strategy(project: &Project) -> Result<()> {
             amc_latex::Error::OtherSource { name } => {
                 format!("{OTHER_SOURCE}{}", name.unwrap_or_default())
             }
+            amc_latex::Error::MissingOriginal(name) => format!("{MISSING_SOURCE}{name}"),
             _ => message,
         }
     })?;

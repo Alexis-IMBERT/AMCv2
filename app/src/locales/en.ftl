@@ -156,6 +156,9 @@ compute-marks = Compute the marks
 read-strategy = Read the scoring from the source again
 other-source-error =
     The sheets were not made with the current source, but with { $name }. Choose that source again in the “Subject” step, or make the documents again.
+missing-source-error =
+    The sheets were made with { $name }, which is not in the project anymore. If the current source is the same subject, renamed and then corrected, you can read its strategy again. If not, the marks would be wrong: put { $name } back in the project.
+missing-source-yes = It is the same subject: read the strategy again
 read-strategy-hint = Reading the scoring again compiles the source, then computes the marks. It is useful if you changed the scoring after the exam.
 computing = Computing…
 marks-stale = Boxes, sheets or settings changed since these marks: compute them again.

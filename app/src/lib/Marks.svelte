@@ -20,17 +20,24 @@
   /** Only the last one is shown. */
   let last = 0;
 
+  /** Whether to ask if the current source is the one that made the sheets. */
+  let isMissing = $state(false);
   /** Tells which source made the sheets, when it is not the current one. */
   function strategyError(message: string) {
-    const start = "other-source:";
-    if (!message.startsWith(start)) return message;
-    return t("other-source-error", { name: message.slice(start.length) || "?" });
+    for (const kind of ["other-source", "missing-source"]) {
+      const start = `${kind}:`;
+      if (!message.startsWith(start)) continue;
+      isMissing = kind === "missing-source";
+      return t(`${kind}-error`, { name: message.slice(start.length) || "?" });
+    }
+    return message;
   }
 
   async function run(what: typeof busy, action: (project: string) => Promise<core.Marks>) {
     const number = ++last;
     busy = what;
     error = "";
+    isMissing = false;
     try {
       await settled();
       const work = () => action(project);
@@ -76,7 +83,7 @@
       disabled={!isMade || busy !== null || isBusy(project)}
       data-guide="marks-strategy"
       aria-describedby="strategy-hint"
-      onclick={() => run("strategy", core.updateStrategy)}
+      onclick={() => run("strategy", (name) => core.updateStrategy(name))}
     >
       {busy === "strategy" ? t("preparing") : t("read-strategy")}
     </button>
@@ -100,6 +107,13 @@
   {/if}
   {#if result?.outdated}<p class="notice">{t("marks-stale")}</p>{/if}
   {#if error}<ErrorText text={error} />{/if}
+  {#if isMissing}
+    <button
+      disabled={busy !== null || isBusy(project)}
+      onclick={() => run("strategy", (name) => core.updateStrategy(name, true))}
+      >{t("missing-source-yes")}</button
+    >
+  {/if}
   {#if result?.names_error}
     <p class="notice">{t("names-error", { error: result.names_error })}</p>
   {/if}

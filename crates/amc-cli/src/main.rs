@@ -138,6 +138,9 @@ enum Command {
     /// Read the scoring strategies again, after a change in the source
     UpdateStrategy {
         project: PathBuf,
+        /// The source that made the sheets has another name now
+        #[arg(long)]
+        renamed: bool,
         #[command(flatten)]
         options: LatexOptions,
     },
@@ -1000,9 +1003,14 @@ fn run(user: &User, command: Command) -> Result<serde_json::Value, Box<dyn std::
                 "others": amc_latex::other_sources(&project, &settings)?,
             })
         }
-        Command::UpdateStrategy { project, options } => {
+        Command::UpdateStrategy {
+            project,
+            renamed,
+            options,
+        } => {
             let project = user.open(&project)?;
-            let settings = options.settings(&project)?;
+            let mut settings = options.settings(&project)?;
+            settings.renamed = renamed;
             let log = &mut |line: &str| eprintln!("{line}");
             serde_json::json!(amc_latex::update_strategy(&project, &settings, log)?)
         }

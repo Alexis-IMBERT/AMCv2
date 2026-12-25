@@ -283,7 +283,8 @@ export const undoTicked = (project: string, page: PageId) =>
 export const setVerified = (project: string, page: PageId, verified: boolean) =>
   invoke<void>("set_verified", { project, ...id(page), verified });
 export const marks = (project: string) => invoke<Marks>("marks", { project });
-export const updateStrategy = (project: string) => invoke<Marks>("update_strategy", { project });
+export const updateStrategy = (project: string, renamed = false) =>
+  invoke<Marks>("update_strategy", { project, renamed });
 export const computeMarks = (project: string) => invoke<Marks>("compute_marks", { project });
 export const importScans = (project: string, files: string[], photocopied: boolean | null) =>
   invoke<Imported>("import_scans", { project, files, photocopied });
