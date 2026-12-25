@@ -21,6 +21,8 @@ pub(super) enum Node {
     Chain(Box<Node>, Vec<(&'static str, Node)>),
     Choice(Box<Node>, Box<Node>, Box<Node>),
     Call(String, Vec<Node>),
+    /// Values in parentheses. Where Perl expects only one, it is the last one.
+    List(Vec<Node>),
 }
 
 impl Node {
@@ -79,8 +81,33 @@ impl Node {
                     first: Operands::read(&nodes[..2])?.first,
                 })
             }
+            Self::List(nodes) if nodes.len() == 1 => nodes[0].fold(),
+            Self::List(nodes) => {
+                let mut constant = None;
+                for node in nodes {
+                    constant = match node.fold()? {
+                        Folded::Constant(value) => Some(value),
+                        _ => None,
+                    };
+                    if constant.is_none() {
+                        break;
+                    }
+                }
+                if let Some(constant) = constant {
+                    return Ok(Folded::Constant(constant));
+                }
+                let operands = Operands::read(&nodes.iter().collect::<Vec<_>>())?;
+                Ok(Folded::Dynamic {
+                    word: operands.word,
+                    first: false,
+                })
+            }
             Self::Call(name, arguments) => {
-                let arguments: Vec<_> = arguments.iter().collect();
+                let mut arguments: Vec<_> = arguments.iter().collect();
+                if name == "join" && arguments.len() == 2 {
+                    // Nothing is between the values: Perl ignores the first argument.
+                    arguments.remove(0);
+                }
                 if Function::find(name).is_some_and(Function::is_builtin) {
                     return self.fold_operation(&arguments);
                 }
@@ -112,7 +139,10 @@ impl Node {
         }
         let warns = operands.texts.iter().any(|text| match self {
             Self::Unary("!", _)
-            | Self::Binary("." | "eq" | "ne" | "lt" | "gt" | "le" | "ge" | "cmp", ..) => false,
+            | Self::Binary("." | "xor" | "eq" | "ne" | "lt" | "gt" | "le" | "ge" | "cmp", ..) => {
+                false
+            }
+            Self::Call(name, _) if Function::find(name).is_some_and(Function::reads_texts) => false,
             Self::Unary(..) => negate_text(text).is_none() && !Value::is_numeric_text(text),
             _ => !Value::is_numeric_text(text),
         });
@@ -121,6 +151,18 @@ impl Node {
         }
         // An error, such as a division by zero, only counts if it is reached.
         Ok(self.evaluate().map_or(Folded::DYNAMIC, Folded::Constant))
+    }
+
+    /// Whether this can give several values to a function, or none.
+    pub fn is_list(&self) -> bool {
+        match self {
+            Self::List(nodes) => nodes.len() != 1 || nodes[0].is_list(),
+            // `(1) x 3` gives three values, and `1 x 3` only one.
+            Self::Binary("x", left, _) => matches!(**left, Self::List(_)),
+            Self::Binary("&&" | "||" | "//" | "and" | "or", _, right) => right.is_list(),
+            Self::Choice(_, yes, no) => yes.is_list() || no.is_list(),
+            _ => false,
+        }
     }
 
     fn evaluate(&self) -> Result<Value> {
@@ -161,6 +203,13 @@ impl Node {
                 } else {
                     no.evaluate()
                 }
+            }
+            Self::List(nodes) => {
+                let mut last = Value::Undef;
+                for node in nodes {
+                    last = node.evaluate()?;
+                }
+                Ok(last)
             }
             Self::Call(name, arguments) => {
                 let arguments = arguments

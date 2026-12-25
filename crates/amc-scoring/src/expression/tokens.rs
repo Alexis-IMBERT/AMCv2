@@ -38,6 +38,10 @@ const PERL_WORDS: &str = " abs atan2 bless caller chomp chop chr cmp cos crypt d
     time times tr uc ucfirst undef unless unpack unshift until use values wait wantarray warn while \
     x xor y and __FILE__ __LINE__ __PACKAGE__ __SUB__ __DATA__ __END__ ";
 
+pub(super) fn is_word_operator(name: &str) -> bool {
+    WORD_OPERATORS.contains(&name)
+}
+
 pub(super) fn is_perl_word(name: &str) -> bool {
     PERL_WORDS.split_whitespace().any(|word| word == name)
 }
@@ -52,7 +56,7 @@ pub(super) fn tokenize(source: &str) -> Result<Vec<Token>> {
         };
         // Perl reads `1 .5` as a concatenation, but `+ .5` as a number.
         let after_operand = match tokens.last() {
-            Some(Token::Name(name)) => name != "undef" && !WORD_OPERATORS.contains(&name.as_str()),
+            Some(Token::Name(name)) => name != "undef" && !is_word_operator(name),
             Some(Token::Operator(operator)) => *operator == ")",
             Some(_) => true,
             None => false,
@@ -69,6 +73,19 @@ pub(super) fn tokenize(source: &str) -> Result<Vec<Token>> {
                 Token::Value(number)
             });
             rest = &rest[length..];
+        } else if first == ';'
+            && rest
+                .trim_end_matches([';', ' ', '\t', '\r', '\n'])
+                .is_empty()
+        {
+            return Ok(tokens);
+        } else if first == 'x'
+            && after_operand
+            && rest[1..].starts_with(|c: char| c.is_ascii_digit())
+        {
+            // `3x2` is `3 x 2`.
+            tokens.push(Token::Name("x".into()));
+            rest = &rest[1..];
         } else if first.is_alphabetic() || first == '_' {
             let end = rest
                 .find(|c: char| !c.is_alphanumeric() && c != '_')

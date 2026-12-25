@@ -1,5 +1,6 @@
 //! Interpreter for the subset of Perl used in scoring formulas.
 
+mod format;
 mod functions;
 mod node;
 mod operators;

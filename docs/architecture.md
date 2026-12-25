@@ -96,12 +96,12 @@ Pas repris : le nombre de processus, les programmes pour ouvrir ou modifier les 
 
 ### Limites connues
 
-- **Formules de barème.** AMC remplace les variables par leur valeur dans le texte, puis exécute le résultat comme du Perl. AMCv2 interprète un sous-ensemble sûr : nombres, chaînes, opérateurs arithmétiques, comparaisons, logique, ternaire, fonctions usuelles. Le remplacement textuel est reproduit : avec `X=-2`, `X**2` vaut `-4`, comme dans AMC. Il y a trois cas :
+- **Formules de barème.** AMC remplace les variables par leur valeur dans le texte, puis exécute le résultat comme du Perl. AMCv2 interprète un sous-ensemble sûr : nombres, chaînes, opérateurs arithmétiques, comparaisons, logique, ternaire, `x`, listes, fonctions de calcul et de texte (`int`, `sprintf`, `join`, `substr`, `lc`…), avec ou sans parenthèses. Le remplacement textuel est reproduit : avec `X=-2`, `X**2` vaut `-4`, comme dans AMC. Il y a trois cas :
   - formule fausse pour Perl aussi (division par zéro, variable inconnue) : même note qu'AMC, plus un avertissement ;
-  - formule hors du sous-ensemble (`N x 2`, listes, fonctions du système) : le calcul s'arrête avec une erreur et les notes précédentes sont conservées ;
+  - formule hors du sous-ensemble (affectations, tableaux, expressions régulières, fonctions du système) : le calcul s'arrête avec une erreur et les notes précédentes sont conservées ;
   - sinon : même note qu'AMC.
 - **Écart volontaire.** Dans AMC, une formule `X*2` ou `X*1` dont la variable `X` n'a pas de valeur devient `undef*2`, ce qui détruit une variable interne de Perl et fausse toutes les notes calculées ensuite. AMCv2 ne reproduit pas ce défaut.
-- **Verdicts d'annotation.** Ils sont aussi évalués en Perl et suivront la même règle.
+- **Verdicts d'annotation.** Ils sont aussi évalués en Perl et suivent la même règle.
 - **Extensions Perl.** Elles ne pourront pas être exécutées. C'est la principale exception à « tout projet AMC fonctionne ».
 - **Projets antérieurs à SQLite.** `amcv2 upgrade` convertit les fichiers XML des premières versions (`mep/`, `cr/`, `bareme.xml`, `notes.xml`, `association.xml`) en bases, sans les modifier. D'ici là, les autres commandes demandent cette conversion. Aucun projet réel de cette époque n'était disponible : la comparaison porte sur 104 projets réécrits dans ce format, d'après le code qui les lit dans AMC. Bases et notes sont identiques à celles d'AMC, à deux choix près : les images des cases sont mises dans la base, et la date de saisie est celle des fichiers.
 - **LaTeX.** Il doit rester installé pour préparer un sujet, comme avec AMC. Il n'est pas nécessaire pour lire et noter des copies déjà préparées. AMC, lui, n'a pas à être installé : AMCv2 contient une copie de son paquet LaTeX, utilisée si LaTeX n'en trouve pas d'autre.

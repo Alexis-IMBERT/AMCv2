@@ -386,3 +386,338 @@
 {"error":false,"formula":"1<2<3","value":"1","variables":{}}
 {"error":false,"formula":"1<3<2","value":"","variables":{}}
 {"error":true,"formula":"1<=>2<=>3","value":null,"variables":{}}
+{"error":true,"formula":"Xx2;","value":null,"variables":{"X":"0","Y":"0.5","Z":"B"}}
+{"error":false,"formula":"lc(((1e-7) . 1/3, 1e-7 xor 1e3))","value":"","variables":{"X":"2.5","Y":"4","Z":null}}
+{"error":false,"formula":"('x' > Z ? \"12ab\" : 2) x 2.9","value":"22","variables":{"X":"1","Y":"4","Z":null}}
+{"error":false,"formula":"1e-7 // \"abc\"","value":"1e-07","variables":{"X":"-3","Y":null,"Z":""}}
+{"error":false,"formula":"sprintf('a %.1e', Z, X)","value":"a 0.0e+00","variables":{"X":"1","Y":null,"Z":null}}
+{"error":false,"formula":"(\"a-b\" xor \"abc\", index(0, \"abc\")) x Y","value":"","variables":{"X":"0","Y":null,"Z":"B"}}
+{"error":false,"formula":"max 3, 0 - sprintf('/%e', Y, 1e3, \"abc\")","value":"3","variables":{"X":"2","Y":"0.5","Z":""}}
+{"error":false,"formula":"2x2","value":"22","variables":{"X":"2","Y":"4","Z":null}}
+{"error":false,"formula":"(('x', 'ab')) x 2","value":"abab","variables":{"X":"0","Y":"4","Z":"ab"}}
+{"error":false,"formula":"int 2.675","value":"2","variables":{"X":"2","Y":"0.5","Z":"B"}}
+{"error":false,"formula":"(join(undef, 3 x 3), (substr(0.125, 3, 3)) x 2)","value":"2525","variables":{"X":"1","Y":"4","Z":""}}
+{"error":false,"formula":"atan2(-2.7, 1/3)","value":"-1.447961087917","variables":{"X":"-3","Y":null,"Z":"ab"}}
+{"error":false,"formula":"sprintf('%0+12.0s%012e', lc(2.675))","value":"0000000000000.000000e+00","variables":{"X":"1","Y":"0.5","Z":null}}
+{"error":false,"formula":"not 0.125","value":"","variables":{"X":"1","Y":"0.5","Z":"ab"}}
+{"error":false,"formula":"not 4.35","value":"","variables":{"X":"2.5","Y":"0.5","Z":null}}
+{"error":false,"formula":"sprintf('a %6.2g', max 3, X x 0)","value":"a      3","variables":{"X":"0","Y":"0.5","Z":"ab"}}
+{"error":false,"formula":"index(1e20 x 0, \"\", 1) x 0","value":"","variables":{"X":"-3","Y":null,"Z":null}}
+{"error":false,"formula":"defined(10)","value":"1","variables":{"X":"0","Y":null,"Z":""}}
+{"error":false,"formula":"(\"abc\") x 2","value":"abcabc","variables":{"X":"2","Y":null,"Z":""}}
+{"error":false,"formula":"(substr((\"\") + 1e20, 5)) x 2","value":"","variables":{"X":"2","Y":"0.5","Z":"ab"}}
+{"error":false,"formula":"substr(2.675, 7, 0)","value":null,"variables":{"X":"2.5","Y":"4","Z":null}}
+{"error":false,"formula":"min(3, 0.125, \"\")","value":"","variables":{"X":"-3","Y":"0.5","Z":"B"}}
+{"error":false,"formula":"2x1 + 1","value":"3","variables":{"X":"0","Y":null,"Z":"ab"}}
+{"error":false,"formula":"(max 7, 3) . 2x2 + 1","value":"723","variables":{"X":"1","Y":"4","Z":""}}
+{"error":false,"formula":"ucfirst(max(1e-7, 2.5, 1e-7))","value":"2.5","variables":{"X":"0","Y":"4","Z":"ab"}}
+{"error":false,"formula":"sprintf('a %6s/%12.2sa %3.5g', )","value":"a       /            a   0","variables":{"X":"1","Y":"4","Z":null}}
+{"error":false,"formula":"(2x1) x 2","value":"22","variables":{"X":"0","Y":null,"Z":"B"}}
+{"error":false,"formula":"index(\"3.5\", undef)","value":"0","variables":{"X":"2","Y":null,"Z":""}}
+{"error":false,"formula":"min(\"3.5\", 200/3, \"abc\")","value":"abc","variables":{"X":"2.5","Y":null,"Z":null}}
+{"error":false,"formula":"((1e-7 > 2.675 ? 0.125 : 'ab')) x 2","value":"abab","variables":{"X":"2.5","Y":null,"Z":null}}
+{"error":false,"formula":"(200/3 > 0 ? \"\" : 'x')","value":"","variables":{"X":"-3","Y":"4","Z":"ab"}}
+{"error":false,"formula":"sprintf('%+6.e/% 6.1X', lcfirst 4.35)","value":"+4e+00/     0","variables":{"X":"0","Y":null,"Z":"ab"}}
+{"error":true,"formula":"(not sprintf('%%%6.5X', \"a-b\", Z, \"\")) + atan2(-0.04, 10)","value":null,"variables":{"X":"2","Y":"0.5","Z":"B"}}
+{"error":false,"formula":"atan2(-1, 1e-7)","value":"-1.5707962267949","variables":{"X":"1","Y":"4","Z":"B"}}
+{"error":false,"formula":"undef == 12345.678","value":"","variables":{"X":"1","Y":"0.5","Z":""}}
+{"error":false,"formula":"sprintf('% +f% 3.1s', sprintf('%+08sa %3f%%% 008.u', ))","value":"+0.000000   ","variables":{"X":"2.5","Y":"0.5","Z":""}}
+{"error":false,"formula":"2x0 + 1","value":"1","variables":{"X":"-3","Y":"4","Z":null}}
+{"error":false,"formula":"(\"Hello World\") . Y","value":"Hello World4","variables":{"X":"2","Y":"4","Z":""}}
+{"error":false,"formula":"\"A\" x 3 xor join(X, 2)","value":"","variables":{"X":"2","Y":null,"Z":null}}
+{"error":true,"formula":"Xx3;","value":null,"variables":{"X":"1","Y":null,"Z":""}}
+{"error":false,"formula":"((('ab' > 1 ? 'x' : \"a-b\")) x 2) . defined 'x'","value":"a-ba-b1","variables":{"X":"0","Y":null,"Z":"B"}}
+{"error":false,"formula":"(defined 2.5) / 2x0","value":"","variables":{"X":"-3","Y":null,"Z":null}}
+{"error":false,"formula":"sprintf('%%% 08.0fa % 06.o', )","value":"% 0000000a       ","variables":{"X":"2.5","Y":null,"Z":"ab"}}
+{"error":false,"formula":"index(0.125, \"12ab\", 4) x X","value":"-1-1","variables":{"X":"2","Y":"4","Z":""}}
+{"error":false,"formula":"atan2(1, 10)","value":"0.099668652491162","variables":{"X":"1","Y":"4","Z":"ab"}}
+{"error":false,"formula":"(2.5 > 12345.678 ? 'ab' : \"Hello World\")","value":"Hello World","variables":{"X":"0","Y":null,"Z":""}}
+{"error":true,"formula":"Xx0;","value":null,"variables":{"X":"1","Y":"4","Z":null}}
+{"error":true,"formula":"substr(Z, -2, -1)","value":null,"variables":{"X":"0","Y":null,"Z":"ab"}}
+{"error":false,"formula":"join(\"a-b\", 1/3, \"a-b\")","value":"0.333333333333333a-ba-b","variables":{"X":"1","Y":"0.5","Z":"B"}}
+{"error":false,"formula":"substr(\"A\", -3, -1)","value":"","variables":{"X":"2","Y":null,"Z":null}}
+{"error":false,"formula":"substr('ab', -1)","value":"b","variables":{"X":"-3","Y":null,"Z":"B"}}
+{"error":true,"formula":"(\"Hello World\") / Z","value":null,"variables":{"X":"2.5","Y":"4","Z":"ab"}}
+{"error":true,"formula":"Xx2 + 1","value":null,"variables":{"X":"-3","Y":null,"Z":null}}
+{"error":true,"formula":"lc(Z)","value":null,"variables":{"X":"0","Y":"0.5","Z":"ab"}}
+{"error":true,"formula":"Xx1;","value":null,"variables":{"X":"0","Y":null,"Z":null}}
+{"error":false,"formula":"not 2.5","value":"","variables":{"X":"1","Y":"4","Z":null}}
+{"error":false,"formula":"sprintf('%%%+ .0o', \"\")","value":"%","variables":{"X":"2","Y":"4","Z":"B"}}
+{"error":false,"formula":"not 1e20 eq -0.04","value":"1","variables":{"X":"0","Y":null,"Z":null}}
+{"error":false,"formula":"min 1, -2.7","value":"-2.7","variables":{"X":"2.5","Y":null,"Z":""}}
+{"error":false,"formula":"max(\"3.5\", \"\", 7)","value":"7","variables":{"X":"1","Y":null,"Z":""}}
+{"error":false,"formula":"atan2(0.125, -2.7)","value":"3.09532939116544","variables":{"X":"2","Y":null,"Z":""}}
+{"error":false,"formula":"(int(min 200/3, X)) x 2","value":"-3-3","variables":{"X":"-3","Y":"4","Z":""}}
+{"error":false,"formula":"abs(max(2.5, 'ab', 12345.678))","value":"12345.678","variables":{"X":"2.5","Y":"4","Z":"B"}}
+{"error":true,"formula":"((\"3.5\") x 2 > -2.7 ? index(\"abc\", \"a-b\") : max(-0.04, Z, 3))","value":null,"variables":{"X":"0","Y":"4","Z":"ab"}}
+{"error":false,"formula":"((-0.04) . X) x 2","value":"-0.04-3-0.04-3","variables":{"X":"-3","Y":"0.5","Z":"ab"}}
+{"error":true,"formula":"atan2(Z, 0.125)","value":null,"variables":{"X":"0","Y":"4","Z":"B"}}
+{"error":false,"formula":"not 1/3","value":"","variables":{"X":"-3","Y":"0.5","Z":"ab"}}
+{"error":false,"formula":"2x2;","value":"22","variables":{"X":"2","Y":null,"Z":""}}
+{"error":false,"formula":"not (3, 2.675)","value":"","variables":{"X":"0","Y":"4","Z":"B"}}
+{"error":false,"formula":"not index(0.125, \"A\", 1)","value":"","variables":{"X":"1","Y":null,"Z":null}}
+{"error":false,"formula":"((X) x 2 > 2.675 ? \"a-b\" x 3 : (\"12ab\") + 2.675)","value":"a-ba-ba-b","variables":{"X":"1","Y":"0.5","Z":""}}
+{"error":false,"formula":"\"a-b\" x 0 x 3 x -1","value":"","variables":{"X":"2.5","Y":null,"Z":""}}
+{"error":false,"formula":"(\"0\", 'ab')","value":"ab","variables":{"X":"-3","Y":"4","Z":"B"}}
+{"error":false,"formula":"max(1/3, undef, -1)","value":"0.333333333333333","variables":{"X":"2.5","Y":"4","Z":""}}
+{"error":false,"formula":"Z && \"abc\"","value":"","variables":{"X":"2","Y":"0.5","Z":""}}
+{"error":false,"formula":"(1e-7) - X xor \"3.5\" x 0 x 3","value":"1","variables":{"X":"0","Y":"4","Z":""}}
+{"error":false,"formula":"join('ab', 1, 0.125)","value":"1ab0.125","variables":{"X":"-3","Y":null,"Z":"ab"}}
+{"error":false,"formula":"atan2(10, 7)","value":"0.960070362405688","variables":{"X":"2.5","Y":"0.5","Z":"ab"}}
+{"error":false,"formula":"join('ab', \"0\", \"A\")","value":"0abA","variables":{"X":"0","Y":null,"Z":"B"}}
+{"error":false,"formula":"atan2(-0.04, 200/3)","value":"-0.000599999928000016","variables":{"X":"0","Y":"0.5","Z":null}}
+{"error":false,"formula":"index(0.125, undef, 6)","value":"5","variables":{"X":"1","Y":"4","Z":"B"}}
+{"error":false,"formula":"sprintf('a %-6.2b', )","value":"a 00    ","variables":{"X":"0","Y":null,"Z":"B"}}
+{"error":false,"formula":"-1 xor 1e3","value":"","variables":{"X":"1","Y":"0.5","Z":"ab"}}
+{"error":false,"formula":"substr(1, 7)","value":null,"variables":{"X":"2.5","Y":"0.5","Z":""}}
+{"error":false,"formula":"sprintf('a % -.1s%+-12.5xa %0 3d', Z xor 200/3)","value":"1","variables":{"X":"2","Y":null,"Z":null}}
+{"error":false,"formula":"(max 0, \"Hello World\", (\"abc\", \"\"))","value":"0","variables":{"X":"2.5","Y":"0.5","Z":"B"}}
+{"error":false,"formula":"(max(\"0\", \"abc\", Y)) x 2","value":"00","variables":{"X":"2","Y":null,"Z":"B"}}
+{"error":false,"formula":"sprintf('/%+-3.5da %.2X', 0)","value":"/+00000a 00","variables":{"X":"-3","Y":"4","Z":"ab"}}
+{"error":false,"formula":"not \"abc\"","value":"","variables":{"X":"2","Y":"4","Z":null}}
+{"error":false,"formula":"min('x', -1, -2.7)","value":"-2.7","variables":{"X":"-3","Y":"0.5","Z":""}}
+{"error":false,"formula":"((\"12ab\") x 2, ('x') - \"\")","value":"0","variables":{"X":"-3","Y":"0.5","Z":"B"}}
+{"error":true,"formula":"index(not not \"A\", 'ab', 0)","value":null,"variables":{"X":"2.5","Y":"4","Z":""}}
+{"error":false,"formula":"(\"0\", 1e20)","value":"1e+20","variables":{"X":"2.5","Y":null,"Z":""}}
+{"error":false,"formula":"atan2(1e-7, 1e3)","value":"1e-10","variables":{"X":"1","Y":"4","Z":"ab"}}
+{"error":false,"formula":"(Y x 2) * sprintf('a %08x%12.2X%%%+08.0s', )","value":"0","variables":{"X":"-3","Y":"0.5","Z":null}}
+{"error":false,"formula":"(min 0, undef) x 2","value":"00","variables":{"X":"1","Y":null,"Z":null}}
+{"error":true,"formula":"substr(not 4.35, 3, -3)","value":null,"variables":{"X":"2","Y":"0.5","Z":"B"}}
+{"error":false,"formula":"not \"12ab\"","value":"","variables":{"X":"1","Y":"4","Z":"ab"}}
+{"error":false,"formula":"max 1, 1 x 0","value":"1","variables":{"X":"1","Y":"0.5","Z":null}}
+{"error":false,"formula":"(uc 10) - index(length undef, \"A\")","value":"11","variables":{"X":"0","Y":null,"Z":null}}
+{"error":false,"formula":"join('x', 4.35)","value":"4.35","variables":{"X":"1","Y":"0.5","Z":null}}
+{"error":false,"formula":"substr(undef, 7, -4)","value":null,"variables":{"X":"0","Y":"4","Z":"ab"}}
+{"error":false,"formula":"not sprintf('a % +.2d', -2.7 xor \"0\", (\"3.5\") x 2)","value":"1","variables":{"X":"0","Y":null,"Z":"ab"}}
+{"error":false,"formula":"sprintf('%%%+ .1X', )","value":"%0","variables":{"X":"2.5","Y":null,"Z":"ab"}}
+{"error":false,"formula":"sprintf('%%%.1d%- 3.0b', )","value":"%0   ","variables":{"X":"0","Y":"0.5","Z":"B"}}
+{"error":false,"formula":"sprintf('%12.2s', ) xor sprintf('%+ 12.s/%12s', )","value":"","variables":{"X":"-3","Y":null,"Z":""}}
+{"error":false,"formula":"max(\"12ab\", 200/3, 1/3)","value":"66.6666666666667","variables":{"X":"-3","Y":"0.5","Z":"B"}}
+{"error":false,"formula":"substr(\"abc\", 4, -4)","value":null,"variables":{"X":"0","Y":null,"Z":"B"}}
+{"error":false,"formula":"atan2(Y, 1e20)","value":"0","variables":{"X":"0","Y":null,"Z":null}}
+{"error":false,"formula":"X - \"12ab\"","value":"-11","variables":{"X":"1","Y":"4","Z":"ab"}}
+{"error":false,"formula":"(2.5 + undef, \"A\" xor X)","value":"","variables":{"X":"2.5","Y":"4","Z":"B"}}
+{"error":false,"formula":"join(\"12ab\", 2.5, -1, \"a-b\")","value":"2.512ab-112aba-b","variables":{"X":"2","Y":"4","Z":"B"}}
+{"error":true,"formula":"Xx2;","value":null,"variables":{"X":"2","Y":null,"Z":"B"}}
+{"error":false,"formula":"min X, sprintf('a %08o', )","value":"a 00000000","variables":{"X":"1","Y":"0.5","Z":""}}
+{"error":true,"formula":"sprintf('%%%6s', join(Z, undef, \"12ab\"))","value":null,"variables":{"X":"2.5","Y":"4","Z":"B"}}
+{"error":false,"formula":"sprintf('%%%+3.1s', max 2.675, index(-2.7, \"a-b\"))","value":"%  2","variables":{"X":"2.5","Y":"4","Z":null}}
+{"error":false,"formula":"ucfirst(\"12ab\" xor 'ab')","value":"","variables":{"X":"-3","Y":null,"Z":"ab"}}
+{"error":false,"formula":"not (0 > 200/3 ? -1 : X)","value":"","variables":{"X":"-3","Y":"0.5","Z":null}}
+{"error":false,"formula":"2x3;","value":"222","variables":{"X":"-3","Y":null,"Z":null}}
+{"error":false,"formula":"2x3 + 1","value":"223","variables":{"X":"2","Y":"0.5","Z":""}}
+{"error":false,"formula":"substr(\"A\", -3)","value":"A","variables":{"X":"0","Y":"4","Z":"B"}}
+{"error":false,"formula":"abs 7","value":"7","variables":{"X":"2","Y":"4","Z":"B"}}
+{"error":false,"formula":"substr(1e20, -6)","value":"1e+20","variables":{"X":"1","Y":null,"Z":"B"}}
+{"error":false,"formula":"(\"0\") / 10","value":"0","variables":{"X":"2.5","Y":"0.5","Z":"ab"}}
+{"error":true,"formula":"Xx1;","value":null,"variables":{"X":"2","Y":"4","Z":null}}
+{"error":false,"formula":"sprintf('%%%-6.x/%06d%0+3.2e', 200/3, -1)","value":"%42    /-00001+0.00e+00","variables":{"X":"1","Y":"0.5","Z":""}}
+{"error":false,"formula":"('ab') x 2","value":"abab","variables":{"X":"2","Y":"4","Z":""}}
+{"error":false,"formula":"atan2(200/3, 1)","value":"1.55579745164305","variables":{"X":"1","Y":null,"Z":""}}
+{"error":false,"formula":"(atan2(1, 0.125), 2.5 x -1)","value":"","variables":{"X":"1","Y":"4","Z":""}}
+{"error":false,"formula":"('ab') * \"\"","value":"0","variables":{"X":"2","Y":"4","Z":null}}
+{"error":false,"formula":"(2 x -1) + 'ab' xor Y","value":"1","variables":{"X":"2","Y":"4","Z":"B"}}
+{"error":false,"formula":"atan2(1e20, 7)","value":"1.5707963267949","variables":{"X":"2.5","Y":null,"Z":""}}
+{"error":false,"formula":"sprintf('a % -3.b%+3.0g', undef, 12345.678, undef)","value":"a    +1e+04","variables":{"X":"0","Y":"0.5","Z":"ab"}}
+{"error":false,"formula":"uc Y","value":"0.5","variables":{"X":"1","Y":"0.5","Z":""}}
+{"error":false,"formula":"index(\"0\", Z, 1)","value":"1","variables":{"X":"2.5","Y":"4","Z":""}}
+{"error":false,"formula":"sprintf('/%03s%6.1o%08.5g', )","value":"/000     000000000","variables":{"X":"0","Y":null,"Z":""}}
+{"error":false,"formula":"(\"A\" > 200/3 ? 'x' : Y)","value":"4","variables":{"X":"0","Y":"4","Z":null}}
+{"error":false,"formula":"atan2(-2.7, X)","value":"-1.5707963267949","variables":{"X":"0","Y":"4","Z":null}}
+{"error":false,"formula":"X and \"abc\"","value":"abc","variables":{"X":"2","Y":"0.5","Z":"B"}}
+{"error":false,"formula":"uc(\"3.5\")","value":"3.5","variables":{"X":"2.5","Y":null,"Z":"ab"}}
+{"error":false,"formula":"atan2(Z, X)","value":"0","variables":{"X":"2","Y":null,"Z":""}}
+{"error":true,"formula":"min Z, 2x2;","value":null,"variables":{"X":"2","Y":"4","Z":"B"}}
+{"error":false,"formula":"sprintf('a %008.0ga %-08.0f%-3.o', )","value":"a 00000000a 0          ","variables":{"X":"0","Y":null,"Z":"ab"}}
+{"error":false,"formula":"(sprintf('%6i%%%6.5g', 'x')) + (10) * -1","value":"-10","variables":{"X":"1","Y":"4","Z":"B"}}
+{"error":false,"formula":"index(1, X, 5)","value":"-1","variables":{"X":"2.5","Y":"0.5","Z":null}}
+{"error":false,"formula":"sprintf('/%.0d', ucfirst(0.125))","value":"/","variables":{"X":"2.5","Y":"4","Z":"ab"}}
+{"error":true,"formula":"index(substr(not 1e-7, 6, -6), \"0\", 1)","value":null,"variables":{"X":"0","Y":null,"Z":""}}
+{"error":true,"formula":"Z + 1e3 xor sprintf('/%12f%%%6.1x%-08.0b', X, 12345.678)","value":null,"variables":{"X":"1","Y":"0.5","Z":"B"}}
+{"error":false,"formula":"sprintf('%%%-g', sprintf('%%%0-.5f%%%6.1f', ))","value":"%0","variables":{"X":"2","Y":"4","Z":"ab"}}
+{"error":false,"formula":"sprintf('a %0-08.1u%- f', \"a-b\", X, undef)","value":"a 0        2.000000","variables":{"X":"2","Y":"4","Z":""}}
+{"error":false,"formula":"index(undef, \"0\", 2)","value":"-1","variables":{"X":"-3","Y":null,"Z":""}}
+{"error":false,"formula":"2x3;","value":"222","variables":{"X":"2.5","Y":"0.5","Z":null}}
+{"error":false,"formula":"min 7, sprintf('/% 12d%%%0 08.5e', )","value":"/           0% 0.00000e+00","variables":{"X":"2","Y":"0.5","Z":null}}
+{"error":false,"formula":"(1) x 2","value":"11","variables":{"X":"2","Y":"4","Z":"B"}}
+{"error":false,"formula":"length 1","value":"1","variables":{"X":"2.5","Y":"4","Z":"ab"}}
+{"error":false,"formula":"index(join(\"\", \"12ab\", 1e3, \"A\"), 'ab')","value":"2","variables":{"X":"1","Y":"4","Z":"ab"}}
+{"error":false,"formula":"sprintf('%%%03g', Y, \"\", 1)","value":"%000","variables":{"X":"-3","Y":null,"Z":"B"}}
+{"error":false,"formula":"1e-7 xor 0.125","value":"","variables":{"X":"1","Y":"0.5","Z":"ab"}}
+{"error":false,"formula":"index(1e20, \"Hello World\")","value":"-1","variables":{"X":"-3","Y":"0.5","Z":"ab"}}
+{"error":false,"formula":"substr(1 x 3, -4)","value":"111","variables":{"X":"0","Y":"4","Z":"B"}}
+{"error":true,"formula":"atan2(1e3, Z)","value":null,"variables":{"X":"2.5","Y":null,"Z":"ab"}}
+{"error":false,"formula":"substr(2, -2)","value":"2","variables":{"X":"2.5","Y":null,"Z":""}}
+{"error":false,"formula":"((\"abc\") . \"a-b\", substr('x', -2))","value":"x","variables":{"X":"-3","Y":"4","Z":""}}
+{"error":true,"formula":"Xx0;","value":null,"variables":{"X":"1","Y":"0.5","Z":"B"}}
+{"error":false,"formula":"'x' x Y xor (\"\") x 2 x 0","value":"1","variables":{"X":"0","Y":"4","Z":""}}
+{"error":false,"formula":"join(\"Hello World\", 3) xor not 12345.678","value":"1","variables":{"X":"2","Y":"4","Z":null}}
+{"error":false,"formula":"1 x 3","value":"111","variables":{"X":"1","Y":"0.5","Z":"B"}}
+{"error":false,"formula":"abs -2.7","value":"2.7","variables":{"X":"0","Y":null,"Z":"ab"}}
+{"error":false,"formula":"atan2(-1, 1e3)","value":"-0.000999999666666867","variables":{"X":"-3","Y":"4","Z":"ab"}}
+{"error":true,"formula":"Xx0","value":null,"variables":{"X":"2.5","Y":"4","Z":""}}
+{"error":false,"formula":"not index(4.35, \"A\", 3)","value":"","variables":{"X":"-3","Y":null,"Z":null}}
+{"error":false,"formula":"sprintf('%g', )","value":"0","variables":{"X":"0","Y":"0.5","Z":""}}
+{"error":false,"formula":"not (X > 2 ? 'ab' : 3)","value":"","variables":{"X":"0","Y":"0.5","Z":null}}
+{"error":false,"formula":"sprintf('%%%6.2b/%0.0d/%+03.5g', 'ab', 3, 'x')","value":"%    00/3/+00","variables":{"X":"2","Y":"0.5","Z":null}}
+{"error":false,"formula":"max 1e-7, \"abc\"","value":"1e-07","variables":{"X":"1","Y":"4","Z":""}}
+{"error":false,"formula":"sprintf('%%%0 f/%.g', 3, 4.35)","value":"% 3.000000/4","variables":{"X":"-3","Y":null,"Z":"B"}}
+{"error":false,"formula":"(-2.7) x 2","value":"-2.7-2.7","variables":{"X":"2.5","Y":"4","Z":null}}
+{"error":false,"formula":"(substr(join('x', 'x'), 5, 3)) . sprintf('%%%03.1fa %.0g', )","value":"%0.0a 0","variables":{"X":"1","Y":"0.5","Z":"B"}}
+{"error":false,"formula":"not atan2(1e3, -2.7)","value":"","variables":{"X":"1","Y":"4","Z":"B"}}
+{"error":false,"formula":"(-2.7, 1/3) x 2","value":"0.3333333333333330.333333333333333","variables":{"X":"2","Y":null,"Z":null}}
+{"error":true,"formula":"index(not 12345.678, X, 6)","value":null,"variables":{"X":"0","Y":"4","Z":null}}
+{"error":false,"formula":"atan2(3, 200/3)","value":"0.0449696618523276","variables":{"X":"1","Y":"4","Z":"ab"}}
+{"error":false,"formula":"sprintf('%08i%6d', X xor -2.7, ucfirst(X))","value":"","variables":{"X":"2.5","Y":"4","Z":null}}
+{"error":false,"formula":"atan2(10, -2.7)","value":"1.83450816125716","variables":{"X":"0","Y":"0.5","Z":""}}
+{"error":false,"formula":"join(\"0\", max X, -2.7, (\"A\" > 1e-7 ? \"A\" : \"Hello World\"))","value":"1","variables":{"X":"1","Y":"0.5","Z":"ab"}}
+{"error":false,"formula":"not max 2.5, \"a-b\"","value":"","variables":{"X":"2.5","Y":"0.5","Z":null}}
+{"error":false,"formula":"index(atan2(X, X), \"abc\", 2)","value":"-1","variables":{"X":"2.5","Y":"4","Z":"B"}}
+{"error":false,"formula":"atan2(12345.678, 200/3)","value":"1.56539637883919","variables":{"X":"-3","Y":null,"Z":"B"}}
+{"error":true,"formula":"index(index(max 4.35, 2.675, 'ab', 1), \"3.5\", 2)","value":null,"variables":{"X":"2.5","Y":null,"Z":"B"}}
+{"error":false,"formula":"(0) / 2.5 and 2x0;","value":"0","variables":{"X":"2.5","Y":"4","Z":"ab"}}
+{"error":false,"formula":"sprintf('% 3fa %6.5d%12.0s', ) x 0","value":"","variables":{"X":"-3","Y":"0.5","Z":null}}
+{"error":false,"formula":"(200/3) x 2","value":"66.666666666666766.6666666666667","variables":{"X":"2","Y":"4","Z":null}}
+{"error":true,"formula":"(Z, 1e20)","value":null,"variables":{"X":"0","Y":null,"Z":"B"}}
+{"error":false,"formula":"(12345.678) x 2","value":"12345.67812345.678","variables":{"X":"2","Y":"4","Z":"B"}}
+{"error":false,"formula":"(index(\"a-b\", \"0\", 5)) x 2","value":"-1-1","variables":{"X":"2","Y":"4","Z":"B"}}
+{"error":false,"formula":"substr(X, -2)","value":".5","variables":{"X":"2.5","Y":null,"Z":""}}
+{"error":false,"formula":"((1e20 xor 1e20) . \"0\" xor 'ab') x 2","value":"11","variables":{"X":"-3","Y":"4","Z":"ab"}}
+{"error":true,"formula":"Xx0","value":null,"variables":{"X":"0","Y":"0.5","Z":"ab"}}
+{"error":false,"formula":"sprintf('/%- 3.f%3f%12.2i', 2x3)","value":"/ 2220.000000          00","variables":{"X":"-3","Y":"0.5","Z":"B"}}
+{"error":false,"formula":"-1 || 200/3","value":"-1","variables":{"X":"1","Y":null,"Z":""}}
+{"error":false,"formula":"index(sprintf('/%.0d%%%12.2d', (1e-7) * X), \"abc\", 0)","value":"-1","variables":{"X":"1","Y":"4","Z":null}}
+{"error":false,"formula":"length 3","value":"1","variables":{"X":"2","Y":null,"Z":null}}
+{"error":false,"formula":"substr(undef, -3, -6) || atan2(2, 10)","value":"0.197395559849881","variables":{"X":"-3","Y":"0.5","Z":"B"}}
+{"error":false,"formula":"min 2.5, \"abc\" x X","value":"","variables":{"X":"-3","Y":null,"Z":"B"}}
+{"error":false,"formula":"sprintf('a %3.0x%12d', )","value":"a               0","variables":{"X":"2.5","Y":"4","Z":"ab"}}
+{"error":true,"formula":"int(not Z)","value":null,"variables":{"X":"-3","Y":"4","Z":"B"}}
+{"error":false,"formula":"(\"0\") / -0.04","value":"0","variables":{"X":"-3","Y":null,"Z":null}}
+{"error":false,"formula":"not sprintf('%-+3x', 'x', -0.04, 1e3) x Y","value":"","variables":{"X":"2","Y":"4","Z":""}}
+{"error":false,"formula":"max 0, sprintf('a %.0s', )","value":"0","variables":{"X":"0","Y":"0.5","Z":"ab"}}
+{"error":false,"formula":"substr(-2.7, -1, 3)","value":"7","variables":{"X":"0","Y":null,"Z":"ab"}}
+{"error":false,"formula":"defined X eq (200/3 xor 0) x 2","value":"","variables":{"X":"0","Y":null,"Z":"B"}}
+{"error":false,"formula":"sprintf('/%.5d', )","value":"/00000","variables":{"X":"2.5","Y":"0.5","Z":"ab"}}
+{"error":false,"formula":"defined((lc \"0\") . index(\"0\", \"a-b\", -2))","value":"1","variables":{"X":"-3","Y":"0.5","Z":"ab"}}
+{"error":false,"formula":"lcfirst \"A\"","value":"a","variables":{"X":"0","Y":null,"Z":null}}
+{"error":false,"formula":"(\"3.5\") x 2 x 3","value":"3.53.53.53.53.53.5","variables":{"X":"2","Y":"0.5","Z":""}}
+{"error":false,"formula":"not sprintf('/%0 08.1x%%%-008.1f', X)","value":"","variables":{"X":"1","Y":"0.5","Z":""}}
+{"error":false,"formula":"(2.675 > 1e3 ? \"\" : Y)","value":"0.5","variables":{"X":"-3","Y":"0.5","Z":""}}
+{"error":false,"formula":"sprintf('/%12.0u', abs 3)","value":"/           3","variables":{"X":"2.5","Y":"4","Z":null}}
+{"error":false,"formula":"substr(-0.04, -5)","value":"-0.04","variables":{"X":"2.5","Y":"4","Z":"B"}}
+{"error":false,"formula":"atan2(1e20, X)","value":"1.5707963267949","variables":{"X":"2","Y":"0.5","Z":"B"}}
+{"error":false,"formula":"sprintf('%%%08g%e', )","value":"%000000000.000000e+00","variables":{"X":"1","Y":"0.5","Z":null}}
+{"error":false,"formula":"(join(\"\", 3)) - sprintf('%%% -g%b', ) // atan2(200/3, X)","value":"3","variables":{"X":"1","Y":null,"Z":""}}
+{"error":false,"formula":"sprintf('% +6.5f%%%6g', )","value":"+0.00000%     0","variables":{"X":"-3","Y":"4","Z":null}}
+{"error":false,"formula":"2 == 2.5 x -1 xor (int(7), (undef > 1 ? 3 : \"\"))","value":"","variables":{"X":"2.5","Y":"0.5","Z":"B"}}
+{"error":false,"formula":"index(atan2(-1, -0.04), X)","value":"-1","variables":{"X":"2.5","Y":null,"Z":null}}
+{"error":false,"formula":"max Y, (\"12ab\" x X, (0 > 10 ? 2 : \"A\"))","value":"0.5","variables":{"X":"0","Y":"0.5","Z":null}}
+{"error":false,"formula":"Y and X","value":"1","variables":{"X":"1","Y":"4","Z":null}}
+{"error":false,"formula":"index(0.125, \"3.5\")","value":"-1","variables":{"X":"2","Y":"0.5","Z":null}}
+{"error":false,"formula":"uc 'x' // Xx0","value":"X","variables":{"X":"-3","Y":"4","Z":"B"}}
+{"error":false,"formula":"max(10, 4.35, 10)","value":"10","variables":{"X":"-3","Y":"0.5","Z":"B"}}
+{"error":false,"formula":"\"abc\" x X","value":"","variables":{"X":"0","Y":"0.5","Z":"B"}}
+{"error":true,"formula":"('x') / \"a-b\"","value":null,"variables":{"X":"2.5","Y":"0.5","Z":"B"}}
+{"error":false,"formula":"((1e-7, \"0\")) - atan2(1e3, 1e20)","value":"-1e-17","variables":{"X":"1","Y":null,"Z":null}}
+{"error":false,"formula":"not not join(\"0\", 0)","value":"","variables":{"X":"2","Y":null,"Z":"ab"}}
+{"error":false,"formula":"(\"\", 'x')","value":"x","variables":{"X":"-3","Y":"4","Z":"ab"}}
+{"error":false,"formula":"sprintf('%%%08sa % 3.d%08e', )","value":"%00000000a    0.000000e+00","variables":{"X":"2","Y":null,"Z":null}}
+{"error":false,"formula":"-1 && 'ab'","value":"ab","variables":{"X":"0","Y":"0.5","Z":"B"}}
+{"error":false,"formula":"(1e3) x 2","value":"10001000","variables":{"X":"0","Y":"4","Z":null}}
+{"error":false,"formula":"uc 1e3","value":"1000","variables":{"X":"-3","Y":"4","Z":"B"}}
+{"error":false,"formula":"2x1","value":"2","variables":{"X":"2.5","Y":null,"Z":""}}
+{"error":false,"formula":"not \"Hello World\" == \"abc\"","value":"","variables":{"X":"1","Y":"4","Z":null}}
+{"error":false,"formula":"(-1, X)","value":"0","variables":{"X":"0","Y":"0.5","Z":"B"}}
+{"error":false,"formula":"2x3","value":"222","variables":{"X":"-3","Y":"4","Z":""}}
+{"error":false,"formula":"abs \"\"","value":"0","variables":{"X":"2","Y":"0.5","Z":"ab"}}
+{"error":false,"formula":"int(-0.04)","value":"0","variables":{"X":"0","Y":"4","Z":"ab"}}
+{"error":false,"formula":"join(undef, (2.5) . \"abc\", index(1/3, X)) x 2.9","value":"2.5abc02.5abc0","variables":{"X":"0","Y":"0.5","Z":"B"}}
+{"error":false,"formula":"((\"3.5\" > -1 ? 0 : 'ab')) - defined(X)","value":"-1","variables":{"X":"2","Y":"0.5","Z":"ab"}}
+{"error":true,"formula":"substr(Xx3 + 1, -4, 6)","value":null,"variables":{"X":"1","Y":"4","Z":""}}
+{"error":false,"formula":"12345.678 and 1e-7","value":"1e-07","variables":{"X":"-3","Y":"4","Z":"B"}}
+{"error":false,"formula":"\"0\" x Y x 0","value":"","variables":{"X":"2.5","Y":"0.5","Z":""}}
+{"error":false,"formula":"not not sprintf('%-6.1b', \"a-b\")","value":"1","variables":{"X":"2","Y":"4","Z":""}}
+{"error":false,"formula":"max(X, \"0\", 200/3)","value":"66.6666666666667","variables":{"X":"1","Y":"0.5","Z":null}}
+{"error":false,"formula":"not 10","value":"","variables":{"X":"-3","Y":"0.5","Z":""}}
+{"error":false,"formula":"min(X, \"3.5\", 2.5)","value":"-3","variables":{"X":"-3","Y":"0.5","Z":"B"}}
+{"error":false,"formula":"sprintf('/%+08f% -g%06.0g', 'ab', \"3.5\")","value":"/+0.000000 3.5000000","variables":{"X":"0","Y":"4","Z":"B"}}
+{"error":false,"formula":"12345.678 xor \"abc\"","value":"","variables":{"X":"2","Y":null,"Z":"ab"}}
+{"error":false,"formula":"uc Z","value":"","variables":{"X":"2.5","Y":null,"Z":null}}
+{"error":true,"formula":"(Z) - -2.7","value":null,"variables":{"X":"0","Y":"0.5","Z":"B"}}
+{"error":false,"formula":"min X, 1e3","value":"0","variables":{"X":"0","Y":"0.5","Z":null}}
+{"error":true,"formula":"(not \"A\" > 1e-7 ? substr(1, -6) : ('ab', Z))","value":null,"variables":{"X":"2.5","Y":"4","Z":"B"}}
+{"error":true,"formula":"index(not 200/3, \"\", 3)","value":null,"variables":{"X":"0","Y":"4","Z":""}}
+{"error":true,"formula":"sprintf('/%6.1x%6s', Xx3 xor Z x 3)","value":null,"variables":{"X":"0","Y":"4","Z":""}}
+{"error":false,"formula":"defined \"Hello World\"","value":"1","variables":{"X":"2.5","Y":null,"Z":"ab"}}
+{"error":false,"formula":"not atan2(2.5, 7)","value":"","variables":{"X":"2","Y":"4","Z":"ab"}}
+{"error":false,"formula":"(1, \"3.5\")","value":"3.5","variables":{"X":"-3","Y":"4","Z":""}}
+{"error":false,"formula":"2x1;","value":"2","variables":{"X":"1","Y":"4","Z":null}}
+{"error":false,"formula":"(not atan2(200/3, 7)) x 2","value":"","variables":{"X":"2.5","Y":"4","Z":""}}
+{"error":false,"formula":"sprintf('/%+g/%.0e', )","value":"/+0/0e+00","variables":{"X":"0","Y":"4","Z":null}}
+{"error":false,"formula":"sprintf('%%% -6.2o', )","value":"%00    ","variables":{"X":"0","Y":"4","Z":""}}
+{"error":false,"formula":"not substr('x', 4)","value":"1","variables":{"X":"2.5","Y":null,"Z":"B"}}
+{"error":false,"formula":"not (undef && Z > 2 ? ucfirst \"Hello World\" : (7) x 2)","value":"","variables":{"X":"-3","Y":null,"Z":null}}
+{"error":true,"formula":"max(Z, -1, \"a-b\")","value":null,"variables":{"X":"2.5","Y":"4","Z":"B"}}
+{"error":false,"formula":"1 x -1","value":"","variables":{"X":"0","Y":"0.5","Z":""}}
+{"error":true,"formula":"Xx2;","value":null,"variables":{"X":"1","Y":"0.5","Z":"B"}}
+{"error":false,"formula":"sprintf('a % .0u', 'x' xor 0.125)","value":"","variables":{"X":"2","Y":null,"Z":"B"}}
+{"error":false,"formula":"2x1 + 1","value":"3","variables":{"X":"0","Y":null,"Z":"B"}}
+{"error":false,"formula":"2.675 - \"0\"","value":"2.675","variables":{"X":"0","Y":"4","Z":""}}
+{"error":false,"formula":"(200/3 > 12345.678 ? undef : 2)","value":"2","variables":{"X":"-3","Y":"4","Z":""}}
+{"error":false,"formula":"sprintf('a %-0b/%6.g', abs 2.5)","value":"a 10/     0","variables":{"X":"0","Y":null,"Z":"ab"}}
+{"error":false,"formula":"join(\"\", 1e3, \"a-b\")","value":"1000a-b","variables":{"X":"1","Y":null,"Z":null}}
+{"error":false,"formula":"4.35 xor \"12ab\"","value":"","variables":{"X":"2.5","Y":"4","Z":"B"}}
+{"error":false,"formula":"index(atan2(2.5, 7), \"abc\")","value":"-1","variables":{"X":"0","Y":"4","Z":null}}
+{"error":false,"formula":"sprintf('%%%-3g%.1x%%%06.2f', 0, 2.675)","value":"%0  2%000.00","variables":{"X":"0","Y":"4","Z":null}}
+{"error":false,"formula":"2.5 xor undef","value":"1","variables":{"X":"2","Y":"0.5","Z":null}}
+{"error":false,"formula":"substr(index('x', 'x'), 5)","value":null,"variables":{"X":"0","Y":"0.5","Z":"ab"}}
+{"error":false,"formula":"sprintf('/%03X%%%-+f%0 12.1x', 2x3)","value":"/0DE%+0.000000           0","variables":{"X":"2","Y":"0.5","Z":null}}
+{"error":false,"formula":"not 1/3","value":"","variables":{"X":"2.5","Y":"4","Z":"ab"}}
+{"error":false,"formula":"defined(X)","value":"1","variables":{"X":"1"}}
+{"error":false,"formula":"defined(X)","value":"","variables":{"X":null}}
+{"error":false,"formula":"defined(X+1)","value":"1","variables":{"X":"1"}}
+{"error":false,"formula":"defined X","value":"","variables":{"X":null}}
+{"error":false,"formula":"(1,2,3)","value":"3","variables":{"X":"1"}}
+{"error":false,"formula":"1,2","value":"2","variables":{"X":"1"}}
+{"error":false,"formula":"(1) x 3","value":"111","variables":{"X":"1"}}
+{"error":false,"formula":"(1,2) x 3","value":"222","variables":{"X":"1"}}
+{"error":false,"formula":"\"ab\" x 2.7","value":"abab","variables":{"X":"1"}}
+{"error":false,"formula":"\"ab\" x -1","value":"","variables":{"X":"1"}}
+{"error":false,"formula":"3x2","value":"33","variables":{"X":"1"}}
+{"error":false,"formula":"3 x2+1","value":"34","variables":{"X":"1"}}
+{"error":false,"formula":"2*3 x 2","value":"66","variables":{"X":"1"}}
+{"error":false,"formula":"1 xor 0","value":"1","variables":{"X":"1"}}
+{"error":false,"formula":"1 xor 1","value":"","variables":{"X":"1"}}
+{"error":false,"formula":"1 xor 1 or 1","value":"1","variables":{"X":"1"}}
+{"error":false,"formula":"int 5/2","value":"2","variables":{"X":"1"}}
+{"error":false,"formula":"int 5/2 > 1","value":"1","variables":{"X":"1"}}
+{"error":false,"formula":"int -5/2","value":"-2","variables":{"X":"1"}}
+{"error":false,"formula":"length \"abc\" . \"d\"","value":"4","variables":{"X":"1"}}
+{"error":false,"formula":"length(undef)","value":null,"variables":{"X":"1"}}
+{"error":false,"formula":"lc(undef)","value":"","variables":{"X":"1"}}
+{"error":false,"formula":"substr(\"abc\",5)","value":null,"variables":{"X":"1"}}
+{"error":false,"formula":"substr(\"abc\",-2,1)","value":"b","variables":{"X":"1"}}
+{"error":false,"formula":"substr(\"abc\",1,-1)","value":"b","variables":{"X":"1"}}
+{"error":false,"formula":"substr(\"abc\",-5,3)","value":"a","variables":{"X":"1"}}
+{"error":false,"formula":"sprintf(\"%.2f/%s\",2/3,4)","value":"0.67/4","variables":{"X":"1"}}
+{"error":false,"formula":"sprintf \"%d%%\", 45.7","value":"45%","variables":{"X":"1"}}
+{"error":false,"formula":"sprintf(\"%+05.1f|%-4d|%4s|%04d|%e|%g|%x|%.3s\", 2.25,3,\"ab\",-7,12345.678,0.0001,255,\"abcdef\")","value":"+02.2|3   |  ab|-007|1.234568e+04|0.0001|ff|abc","variables":{"X":"1"}}
+{"error":false,"formula":"join(\"-\",1,2,3)","value":"1-2-3","variables":{"X":"1"}}
+{"error":false,"formula":"index(\"abc\",\"c\")","value":"2","variables":{"X":"1"}}
+{"error":false,"formula":"ucfirst(lc(\"ABC\"))","value":"Abc","variables":{"X":"1"}}
+{"error":false,"formula":"max((1,2),3)","value":"3","variables":{"X":"1"}}
+{"error":false,"formula":"(1,2)+3","value":"5","variables":{"X":"1"}}
+{"error":false,"formula":"((1,2))","value":"2","variables":{"X":"1"}}
+{"error":false,"formula":"max()","value":null,"variables":{"X":"1"}}
+{"error":false,"formula":"join(\"-\",(1,2),3)","value":"1-2-3","variables":{"X":"1"}}
+{"error":false,"formula":"sprintf(\"%s\")","value":"","variables":{"X":"1"}}
+{"error":false,"formula":"sprintf((\"%s-%s\",1,2))","value":"1-2","variables":{"X":"1"}}
+{"error":false,"formula":"sprintf(\"%d\",\"abc\")","value":"0","variables":{"X":"1"}}
+{"error":false,"formula":"\"a\" lt \"b\" xor 1","value":"","variables":{"X":"1"}}
+{"error":false,"formula":"0 x 3","value":"000","variables":{"X":"1"}}
+{"error":false,"formula":"-1 x 3","value":"-1-1-1","variables":{"X":"1"}}
+{"error":false,"formula":"2**2 x 2","value":"44","variables":{"X":"1"}}
+{"error":false,"formula":"\"é\" x 2","value":"éé","variables":{"X":"1"}}
+{"error":false,"formula":"max 1,2","value":"2","variables":{"X":"1"}}
+{"error":false,"formula":"join \"-\",1,2","value":"1-2","variables":{"X":"1"}}
+{"error":false,"formula":"2+3;","value":"5","variables":{"X":"1"}}

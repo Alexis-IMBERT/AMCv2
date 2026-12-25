@@ -5,7 +5,7 @@ use super::{
     Result,
     functions::Function,
     node::Node,
-    tokens::{Token, is_perl_word},
+    tokens::{Token, is_perl_word, is_word_operator},
 };
 use crate::value::Value;
 
@@ -17,7 +17,6 @@ pub(super) fn parse(tokens: &[Token]) -> Result<Node> {
     let node = parser.low_or()?;
     match parser.peek() {
         None => Ok(node),
-        Some(Token::Operator(",")) => Err(Unsupported("list".into())),
         Some(token) => Err(Invalid(format!("syntax error near {token:?}"))),
     }
 }
@@ -67,11 +66,7 @@ impl Parser<'_> {
     }
 
     fn low_or(&mut self) -> Result<Node> {
-        let node = self.chain(&["or"], Self::low_and)?;
-        if self.accept("xor") {
-            return Err(Unsupported("operator xor".into()));
-        }
-        Ok(node)
+        self.chain(&["or", "xor"], Self::low_and)
     }
 
     fn low_and(&mut self) -> Result<Node> {
@@ -80,13 +75,42 @@ impl Parser<'_> {
 
     fn low_not(&mut self) -> Result<Node> {
         if self.accept("not") {
-            // `not (a) + b` depends on the version of Perl.
-            if self.peek() == Some(&Token::Operator("(")) {
-                return Err(Unsupported("not followed by a parenthesis".into()));
+            let parentheses = self.peek() == Some(&Token::Operator("("));
+            if parentheses {
+                let node = self.primary()?;
+                let ends = match self.peek() {
+                    None | Some(Token::Operator(")")) => true,
+                    Some(Token::Name(name)) => ["and", "or", "xor"].contains(&name.as_str()),
+                    _ => false,
+                };
+                // `not (a) + b` depends on the version of Perl.
+                if !ends {
+                    return Err(Unsupported("operator after not (…)".into()));
+                }
+                return Ok(Node::Unary("!", node.into()));
             }
             return Ok(Node::Unary("!", self.low_not()?.into()));
         }
-        self.choice()
+        self.list()
+    }
+
+    /// Values between commas, or only one.
+    fn list(&mut self) -> Result<Node> {
+        let first = self.choice()?;
+        if self.peek() != Some(&Token::Operator(",")) {
+            return Ok(first);
+        }
+        let mut nodes = vec![first];
+        while self.accept(",") {
+            match self.peek() {
+                None | Some(Token::Operator(")")) => break,
+                Some(Token::Operator(",")) => {
+                    return Err(Unsupported("empty value in a list".into()));
+                }
+                _ => nodes.push(self.choice()?),
+            }
+        }
+        Ok(Node::List(nodes))
     }
 
     fn choice(&mut self) -> Result<Node> {
@@ -146,11 +170,7 @@ impl Parser<'_> {
     }
 
     fn product(&mut self) -> Result<Node> {
-        let node = self.chain(&["*", "/", "%"], Self::unary)?;
-        if self.accept("x") {
-            return Err(Unsupported("operator x".into()));
-        }
-        Ok(node)
+        self.chain(&["*", "/", "%", "x"], Self::unary)
     }
 
     fn unary(&mut self) -> Result<Node> {
@@ -186,26 +206,33 @@ impl Parser<'_> {
                     return Err(Unsupported("empty list".into()));
                 }
                 let node = self.low_or()?;
-                if self.accept(",") {
-                    return Err(Unsupported("list".into()));
-                }
                 self.expect(")")?;
-                Ok(node)
+                Ok(match node {
+                    Node::List(_) => node,
+                    // The parentheses count for `x` only.
+                    node if self.peek_operator(&["x"]).is_some() => Node::List(vec![node]),
+                    node => node,
+                })
             }
             Some(Token::Name(name)) if name == "undef" => self.undef(),
             Some(Token::Name(name)) => {
-                let known = Function::find(&name).is_some();
+                let function = Function::find(&name);
+                let known = function.is_some();
                 if self.accept("(") {
                     if !known && is_perl_word(&name) {
                         return Err(Unsupported(format!("function {name}")));
                     }
                     let arguments = self.arguments()?;
-                    if Function::find(&name).is_some_and(Function::is_builtin)
-                        && arguments.len() > 1
-                    {
-                        return Err(Invalid(format!("too many arguments for {name}")));
-                    }
-                    Ok(Node::Call(name, arguments))
+                    self.call(name, arguments)
+                } else if let Some(function) = function
+                    && self.starts_value(function)
+                {
+                    let arguments = if function.has_one_argument() {
+                        self.addition()?
+                    } else {
+                        self.list()?
+                    };
+                    self.call(name, vec![arguments])
                 } else if known || is_perl_word(&name) {
                     Err(Unsupported(format!("word {name}")))
                 } else {
@@ -266,6 +293,9 @@ impl Parser<'_> {
                 | Token::Value(_)
                 | Token::Digits(_),
             ) => Err(Invalid("undef cannot apply to a value".into())),
+            Some(Token::Name(name)) if name == "x" => {
+                Err(Invalid("undef cannot apply to a function".into()))
+            }
             _ => Ok(Node::Value(Value::Undef)),
         }
     }
@@ -288,30 +318,56 @@ impl Parser<'_> {
         found
     }
 
+    /// Whether the arguments of a function follow it, without parentheses.
+    fn starts_value(&self, function: Function) -> bool {
+        match self.peek() {
+            Some(Token::Value(_) | Token::Digits(_)) => true,
+            Some(Token::Name(name)) => !is_word_operator(name),
+            Some(Token::Operator("-" | "!")) => function.has_one_argument(),
+            _ => false,
+        }
+    }
+
+    /// What is between the parentheses of a function.
     fn arguments(&mut self) -> Result<Vec<Node>> {
+        if self.accept(")") {
+            return Ok(Vec::new());
+        }
+        if self.peek() == Some(&Token::Operator(",")) {
+            return Err(Unsupported("empty argument".into()));
+        }
+        let node = self.low_or()?;
+        self.expect(")")?;
+        Ok(vec![node])
+    }
+
+    fn call(&self, name: String, arguments: Vec<Node>) -> Result<Node> {
+        let mut nodes = Vec::new();
+        for node in arguments {
+            match node {
+                Node::List(list) => nodes.extend(list),
+                node => nodes.push(node),
+            }
+        }
+        // Functions of AMC receive all the values of the lists.
+        let function = Function::find(&name);
+        let scalars = function.map_or(0, Function::scalar_arguments);
         let mut arguments = Vec::new();
-        let mut low = false;
-        while !self.accept(")") {
-            if !arguments.is_empty() {
-                self.expect(",")?;
-                if self.accept(")") {
-                    break;
+        for (i, node) in nodes.into_iter().enumerate() {
+            match node {
+                Node::List(list) if i >= scalars && !list.iter().any(Node::is_list) => {
+                    arguments.extend(list);
                 }
+                node if node.is_list() => {
+                    return Err(Unsupported(format!("list in the arguments of {name}")));
+                }
+                node => arguments.push(node),
             }
-            if self.peek() == Some(&Token::Operator(",")) {
-                return Err(Unsupported("empty argument".into()));
-            }
-            let start = self.position;
-            self.choice()?;
-            let end = std::mem::replace(&mut self.position, start);
-            arguments.push(self.low_or()?);
-            // `and` and `or` apply to the whole list.
-            low |= self.position != end;
         }
-        if low && arguments.len() > 1 {
-            return Err(Unsupported("operator on a list".into()));
+        if function.is_some_and(Function::has_one_argument) && arguments.len() > 1 {
+            return Err(Invalid(format!("too many arguments for {name}")));
         }
-        Ok(arguments)
+        Ok(Node::Call(name, arguments))
     }
 
     fn expect(&mut self, operator: &str) -> Result<()> {
