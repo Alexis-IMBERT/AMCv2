@@ -12,6 +12,7 @@ const page = (student: number, number: number, changes: Partial<ReadPage> = {}):
   error: 0,
   sensitivity: 0,
   overwritten: 0,
+  verified: false,
   ...changes,
 });
 
@@ -34,6 +35,17 @@ test("filters the pages", () => {
   expect(shown("check")).toEqual(["2/1:0"]);
   expect(shown("corrected")).toEqual(["1/2:0"]);
   expect(shown("missing")).toEqual(["1/1:0"]);
+  expect(shown("verified")).toEqual([]);
+  // A page that is missing cannot be verified.
+  expect(shown("unverified")).toEqual(["1/2:0", "2/1:0", "10/1:0"]);
+});
+
+test("does not ask to check again a page that was verified", () => {
+  const verified = { ...reading, pages: [page(2, 1, { sensitivity: 9, verified: true })] };
+  const shown = (filter: Parameters<typeof matches>[1]) =>
+    entries(verified).filter((entry) => matches(entry, filter)).map(key);
+  expect(shown("check")).toEqual([]);
+  expect(shown("verified")).toEqual(["2/1:0"]);
 });
 
 test("names the photocopies", () => {

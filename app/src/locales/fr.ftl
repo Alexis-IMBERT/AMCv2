@@ -38,15 +38,9 @@ tab-results = Résultats
 
 outdated = Ce projet vient d'une ancienne version d'AMC. Il doit d'abord être mis à niveau. Une sauvegarde est faite avant. Les anciennes versions d'AMC pourraient ensuite ne plus l'ouvrir.
 upgrade = Mettre à niveau le projet
-sheets = Copies du sujet
-questions = Questions
-pages-read = Pages lues
-scans-unrecognized = Scans non reconnus
-marks-computed = Notes calculées
-students-associated = Copies avec un étudiant
 
 filter-all = Toutes
-filter-check = À vérifier
+filter-check = Douteuses
 filter-corrected = Corrigées
 filter-missing = Manquantes
 import-scans = Importer des scans
@@ -97,8 +91,8 @@ log = Messages de LaTeX
 commands-question = Cette source doit lancer d'autres programmes sur votre ordinateur. N'acceptez que si vous faites confiance à la personne qui l'a écrite.
 commands-yes = Lancer ces programmes
 previous-question = Il y a déjà un sujet. Si des étudiants l'ont reçu, gardez-le : leurs copies pourront encore être corrigées, et les nouvelles auront d'autres numéros.
-previous-yes = Le remplacer, aucun étudiant ne l'a
-keep-subject = Le garder, des étudiants l'ont
+previous-yes = Personne ne l'a reçu : le remplacer
+keep-subject = Des étudiants l'ont reçu : le garder
 captured-question = Des scans ont déjà été lus pour ce sujet. Vous pouvez le garder avec ses scans et ses notes, ou les effacer. Les bases sont sauvegardées avant d'être effacées.
 captured-yes = Effacer les scans et les notes
 same-subject =
@@ -115,7 +109,7 @@ no-scan = Aucun scan n'a encore été lu.
 sheet = Copie { $sheet }
 page = page { $page }
 state-corrected = corrigée
-state-doubtful = à vérifier
+state-doubtful = douteuse
 state-missing = manquante
 unrecognized-title = { $count ->
     [one] { $count } scan non reconnu
@@ -362,7 +356,6 @@ set-note_null = Note pour un score de 0
 set-note_min = Note la plus basse
 set-note_min-hint = Vide : pas de limite.
 set-note_grain = Notes multiples de
-set-note_grain-hint = 0 pour ne jamais arrondir.
 set-note_arrondi = Arrondi
 set-note_arrondi-down = vers le bas
 set-note_arrondi-nearest = au plus proche
@@ -375,7 +368,6 @@ set-subject = Examen et sujet
 set-nom_examen = Nom de l'examen
 set-code_examen = Nom court de l'examen
 set-nombre_copies = Nombre de copies
-set-nombre_copies-hint = 0 pour utiliser le nombre de la source. Pris en compte à la préparation du sujet.
 set-moteur_latex_b = Commande LaTeX
 set-encodage_liste = Encodage de la liste des étudiants
 set-scans = Scans
@@ -477,7 +469,7 @@ set-export_pagesize-letter = Letter
 set-export_pagesize-legal = Legal
 
 close = Fermer
-step-settings = Réglages de cette étape
+step-settings = Réglages : { $step }
 order = Ordre
 order-hint = Les moins sûres d'abord : pour vérifier en priorité les pages où la lecture est la plus incertaine.
 order-sheet = numéro de copie
@@ -553,3 +545,77 @@ feedback-opened = L'issue est ouverte dans votre navigateur. Relisez-la, puis pu
 feedback-too-long = Le texte est trop long pour être prérempli. Il est copié : collez-le dans l'issue ouverte dans votre navigateur.
 feedback-not-copied = Le texte n'a pas pu être copié. Sélectionnez-le et copiez-le à la main.
 marks-no-subject = Créez d'abord les documents, dans « Sujet » : les notes ont besoin des questions et du barème.
+
+need-documents = Créez d'abord les documents du sujet.
+need-scans = Importez d'abord des scans.
+need-marks = Calculez d'abord les notes.
+need-students = Associez d'abord les copies aux étudiants.
+need-annotated = Annotez d'abord les copies, dans « Résultats ».
+todo-subject = Choisir le nombre de copies, puis créer et imprimer les documents.
+todo-pages = Importer les copies scannées et vérifier leur lecture.
+todo-marks = Calculer les notes avec le barème de la source.
+todo-students = Retrouver l'étudiant de chaque copie.
+todo-results = Exporter les notes et annoter les copies.
+todo-mail = Envoyer à chaque étudiant sa copie annotée.
+step-do = Continuer ici
+step-locked = « { $step } » n'est pas encore accessible. { $reason }
+step-previous = Précédent
+step-next = Suivant : { $step }
+overview-subject = { $sheets ->
+    [one] { $sheets } copie
+   *[other] { $sheets } copies
+}, { $questions ->
+    [one] { $questions } question
+   *[other] { $questions } questions
+}
+overview-pages = { $count ->
+    [one] { $count } page lue
+   *[other] { $count } pages lues
+}
+overview-unrecognized = { $count ->
+    [one] { $count } scan non reconnu
+   *[other] { $count } scans non reconnus
+}
+overview-doubtful = { $count ->
+    [one] { $count } page douteuse n'est pas vérifiée.
+   *[other] { $count } pages douteuses ne sont pas vérifiées.
+}
+overview-marks = { $count ->
+    [one] { $count } note calculée
+   *[other] { $count } notes calculées
+}
+overview-students = { $count ->
+    [one] { $count } copie avec un étudiant
+   *[other] { $count } copies avec un étudiant
+}
+overview-results = { $count ->
+    [one] { $count } copie annotée
+   *[other] { $count } copies annotées
+}
+overview-mail = { $count ->
+    [one] { $count } courriel envoyé
+   *[other] { $count } courriels envoyés
+}
+kept-warning = Vous êtes dans l'ancien sujet { $number }, pas dans le projet. Pour corriger ses copies, importez plutôt leurs scans dans le projet : il réunit tous les sujets.
+kept-subjects-hint = Inutile de les ouvrir pour corriger : les scans de leurs copies s'importent dans ce projet, avec les autres.
+sheets-hint = Laissez vide pour utiliser le nombre écrit dans la source.
+sheets-changed = { $count ->
+    [one] Les documents actuels ont { $count } copie : créez-les à nouveau.
+   *[other] Les documents actuels ont { $count } copies : créez-les à nouveau.
+}
+settings-in-pages = Le nombre de copies et l'arrondi des notes se règlent directement dans « Sujet » et « Notes ».
+filter-verified = Vérifiées
+filter-unverified = Non vérifiées
+state-verified = vérifiée
+verified-count = { $done ->
+    [one] { $done } page vérifiée sur { $count }
+   *[other] { $done } pages vérifiées sur { $count }
+}
+verify = Page vérifiée
+unverify = Ne plus la dire vérifiée
+pages-keys = Flèches : page précédente ou suivante. V : page vérifiée, puis la prochaine à vérifier. Page préc. et Page suiv. (fn ↑ et fn ↓ sur Mac) : faire défiler. Tab puis Espace : cocher une case.
+mail-keys = ↑ et ↓ changent de courriel.
+mail-password-amc = celui d'AMC
+mail-testing-server = Envoi de l'essai par { $host }… Un serveur qui ne répond pas est abandonné après 30 secondes.
+mail-unknown-host = Le serveur { $host } est introuvable. Vérifiez son nom et votre connexion ; le serveur d'un établissement peut demander son VPN.
+feedback-opened-not-copied = L'issue est ouverte dans votre navigateur, mais le texte est trop long pour être prérempli et n'a pas pu être copié. Sélectionnez-le ici et copiez-le à la main.

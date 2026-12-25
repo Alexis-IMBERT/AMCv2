@@ -4,16 +4,23 @@
   import ErrorText from "./ErrorText.svelte";
   import { t } from "./i18n.svelte";
   import PrintView from "./Print.svelte";
-  import StepSettings from "./StepSettings.svelte";
-  import { isBusy, preparation } from "./work.svelte";
+  import { isBusy, preparation, projectSettings } from "./work.svelte";
 
   let {
     project,
+    made,
     isKept,
     openProject,
-  }: { project: string; isKept: boolean; openProject: (path: string) => void } = $props();
+  }: {
+    project: string;
+    /** Number of sheets of the current documents. */
+    made: number;
+    isKept: boolean;
+    openProject: (path: string) => void;
+  } = $props();
 
   const work = untrack(() => preparation(project));
+  const settings = untrack(() => projectSettings(project));
   const letters = $derived(work.subject?.missing_letters ?? []);
   let openError = $state("");
   let isPrinting = $state(false);
@@ -29,7 +36,33 @@
       openError = String(reason);
     }
   }
-  onMount(() => work.load());
+  const sheets = $derived(settings.values["nombre_copies"] ?? "0");
+  const isOtherNumber = $derived(isMade && Number(sheets) > 0 && Number(sheets) !== made);
+  const mustMake = $derived(!isMade || work.subject?.outdated || isOtherNumber);
+  let saving: Promise<void> = Promise.resolve();
+  function changeSheets(value: string) {
+    settings.set("nombre_copies", value.trim() || "0");
+    saving = settings.save();
+  }
+  async function make() {
+    // The click that leaves the field also saves it.
+    await saving;
+    if (settings.wrong || settings.error) return;
+    await work.start();
+  }
+  $effect(() => {
+    // The source may choose some options.
+    if (work.finished > 0) untrack(() => void settings.load());
+  });
+  let question = $state<HTMLElement>();
+  $effect(() => {
+    question?.focus();
+    question?.scrollIntoView({ block: "nearest" });
+  });
+  onMount(() => {
+    void work.load();
+    void settings.load();
+  });
 </script>
 
 <section>
@@ -39,7 +72,35 @@
       <span class="path">{work.subject.source}</span>
       <button onclick={() => open(null)}>{t("open-source")}</button>
     </div>
-    <p class="muted">{t("sheets-count", { count: work.subject.sheets })}</p>
+    {#if isKept}
+      <p class="muted">{t("sheets-count", { count: made })}</p>
+    {:else}
+      <label>
+        {t("set-nombre_copies")}
+        <input
+          type="number"
+          min="0"
+          step="1"
+          disabled={work.busy || !settings.stored}
+          value={Number(sheets) > 0 ? sheets : ""}
+          aria-invalid={settings.wrong === "nombre_copies"}
+          aria-describedby="sheets-hint"
+          onchange={(event) => changeSheets(event.currentTarget.value)}
+        />
+      </label>
+      <!-- Always there: the buttons below must not move before a click ends. -->
+      <p id="sheets-hint" class={isOtherNumber ? "warning" : "muted"} role="status">
+        {#if settings.wrong}
+          <span class="error">{t("settings-wrong", { name: t(`set-${settings.wrong}`) })}</span>
+        {:else if settings.error}
+          <span class="error">{settings.error}</span>
+        {:else if isOtherNumber}
+          {t("sheets-changed", { count: made })}
+        {:else}
+          {t("sheets-hint")}
+        {/if}
+      </p>
+    {/if}
     <h2>{t("documents")}</h2>
     <ul>
       {#each work.subject.documents as document, index (document.kind)}
@@ -60,38 +121,47 @@
     {#if isMade && work.subject.outdated && !isKept}
       <p class="notice">{t("subject-outdated")}</p>
     {/if}
-    <div class="actions">
-      {#if !isKept}
-        <button
-          class={{ primary: !isMade || work.subject.outdated }}
-          disabled={isBusy(project) || work.question !== null}
-          onclick={() => work.start()}
-        >
-          {work.busy ? t("preparing") : t(isMade ? "prepare-again" : "prepare")}
-        </button>
-      {/if}
-      <button
-        class={{ primary: isMade && (isKept || !work.subject.outdated) }}
-        disabled={!isMade || work.busy}
-        onclick={() => (isPrinting = true)}
+    {#if work.question}
+      <div
+        class="notice"
+        role="alertdialog"
+        tabindex="-1"
+        aria-label={t("prepare")}
+        bind:this={question}
       >
-        {t("print-open")}
-      </button>
-      {#if !isMade}<span class="muted">{t("print-first-make")}</span>{/if}
-      {#if !isKept}<StepSettings {project} groups={["subject"]} />{/if}
-    </div>
-  {/if}
-  {#if work.question}
-    <div class="notice" role="alertdialog" aria-label={t("prepare")}>
-      <p>{t(`${work.question}-question`)}</p>
-      {#if work.question === "commands"}
-        <button onclick={() => work.allowCommands()}>{t("commands-yes")}</button>
-      {:else}
-        <button onclick={() => work.replaceSubject("keep")}>{t("keep-subject")}</button>
-        <button onclick={() => work.replaceSubject("replace")}>{t(`${work.question}-yes`)}</button>
-      {/if}
-      <button onclick={() => (work.question = null)}>{t("cancel")}</button>
-    </div>
+        <p>{t(`${work.question}-question`)}</p>
+        {#if work.question === "commands"}
+          <button onclick={() => work.allowCommands()}>{t("commands-yes")}</button>
+        {:else if work.question === "previous"}
+          <button onclick={() => work.replaceSubject("replace")}>{t("previous-yes")}</button>
+          <button onclick={() => work.replaceSubject("keep")}>{t("keep-subject")}</button>
+        {:else}
+          <button onclick={() => work.replaceSubject("keep")}>{t("keep-subject")}</button>
+          <button onclick={() => work.replaceSubject("replace")}>{t("captured-yes")}</button>
+        {/if}
+        <button onclick={() => (work.question = null)}>{t("cancel")}</button>
+      </div>
+    {:else}
+      <div class="actions">
+        {#if !isKept}
+          <button
+            class={{ primary: mustMake }}
+            disabled={isBusy(project) && !settings.busy}
+            onclick={make}
+          >
+            {work.busy ? t("preparing") : t(isMade ? "prepare-again" : "prepare")}
+          </button>
+        {/if}
+        <button
+          class={{ primary: isMade && (isKept || !mustMake) }}
+          disabled={!isMade || work.busy}
+          onclick={() => (isPrinting = true)}
+        >
+          {t("print-open")}
+        </button>
+        {#if !isMade}<span class="muted">{t("print-first-make")}</span>{/if}
+      </div>
+    {/if}
   {/if}
   {#if work.done}<p role="status">{t("prepared")}</p>{/if}
   {#if letters.length > 0}
@@ -110,6 +180,7 @@
   {/each}
   {#if work.subject && work.subject.kept.length > 0}
     <h2>{t("kept-subjects")}</h2>
+    <p class="muted">{t("kept-subjects-hint")}</p>
     <ul>
       {#each work.subject.kept as kept (kept.number)}
         <li class="row">
@@ -142,6 +213,8 @@
 <style>
   section {
     display: grid;
+    /* A long line of LaTeX must not make the page wider than the window. */
+    grid-template-columns: minmax(0, 1fr);
     gap: 0.9rem;
     justify-items: start;
     max-width: 48rem;
@@ -169,6 +242,29 @@
     flex-wrap: wrap;
     gap: 0.6rem 1rem;
     align-items: center;
+  }
+  label {
+    display: flex;
+    gap: 0.75rem;
+    align-items: center;
+  }
+  input {
+    width: 6rem;
+    font: inherit;
+    padding: 0.4rem 0.6rem;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    color: inherit;
+    background: var(--surface);
+  }
+  [aria-invalid="true"] {
+    border-color: var(--error);
+  }
+  .warning {
+    color: var(--warning);
+  }
+  .notice:focus {
+    outline: 2px solid var(--warning);
   }
   .path,
   .error {

@@ -37,7 +37,7 @@
     error = "";
     done = null;
     if (copy(`${title.trim()}\n\n${body}`)) done = result;
-    else error = t("feedback-not-copied");
+    else error = t(result === "too-long" ? "feedback-opened-not-copied" : "feedback-not-copied");
   }
   async function publish() {
     error = "";

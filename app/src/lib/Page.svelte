@@ -12,12 +12,15 @@
     changed,
     previous,
     next,
+    verified,
   }: {
     project: string;
     page: Entry;
     changed: () => Promise<void>;
     previous: (() => void) | undefined;
     next: (() => void) | undefined;
+    /** Goes on after the page was verified. */
+    verified: () => void;
   } = $props();
 
   let content = $state.raw<core.PageBoxes | null>(null);
@@ -66,9 +69,25 @@
       if (box) await core.setBox(target.project, target.page, box, !box.ticked);
     });
   }
+  function verify() {
+    if (blocked || page.status === "missing") return;
+    const value = !page.verified;
+    change(() => core.setVerified(target.project, target.page, value));
+    if (value) verified();
+  }
+  let section: HTMLElement;
+  const scroll = (direction: number) =>
+    section.scrollBy({ top: direction * section.clientHeight * 0.85 });
   function onkeydown(event: KeyboardEvent) {
-    if (event.key === "PageDown" && next) next();
-    else if (event.key === "PageUp" && previous) previous();
+    const target = event.target as HTMLElement;
+    if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return;
+    if (target.closest("input, textarea, select, dialog")) return;
+    if (event.key === "ArrowDown" || event.key === "ArrowRight") next?.();
+    else if (event.key === "ArrowUp" || event.key === "ArrowLeft") previous?.();
+    else if (event.key === "PageDown") scroll(1);
+    else if (event.key === "PageUp") scroll(-1);
+    // Not when the key is kept down: several pages would be verified.
+    else if (event.key.toLowerCase() === "v" && !event.repeat) verify();
     else return;
     event.preventDefault();
   }
@@ -105,13 +124,21 @@
 
 <svelte:window {onkeydown} />
 
-<section>
+<section bind:this={section}>
   <header>
-    <button disabled={!previous} onclick={previous} title={`${t("previous")} (PageUp)`}>‹</button>
-    <button disabled={!next} onclick={next} title={`${t("next")} (PageDown)`}>›</button>
+    <button disabled={!previous} onclick={previous} title={`${t("previous")} (←)`}>‹</button>
+    <button disabled={!next} onclick={next} title={`${t("next")} (→)`}>›</button>
     <h2>{t("sheet", { sheet: sheetName(page) })}, {t("page", { page: page.page })}</h2>
+    {#if page.verified}<span class="verified" role="status">✓ {t("state-verified")}</span>{/if}
     <button
-      class="undo"
+      class={["verify", { primary: !page.verified }]}
+      disabled={waiting > 0 || blocked || page.status === "missing"}
+      title="V"
+      onclick={verify}
+    >
+      {t(page.verified ? "unverify" : "verify")}
+    </button>
+    <button
       disabled={waiting > 0 || blocked || page.status !== "corrected"}
       onclick={() => change(() => core.undoTicked(target.project, target.page))}
     >
@@ -119,6 +146,7 @@
     </button>
   </header>
   <p class="muted">{t(blocked ? "busy" : "correct-hint")}</p>
+  <p class="muted">{t("pages-keys")}</p>
   {#if content && !content.scan}<p class="notice">{t("not-scanned")}</p>{/if}
   {#if error}<p class="error" role="alert">{error}</p>{/if}
   {#if imageError}<p class="error" role="alert">{t("image-error", { error: imageError })}</p>{/if}
@@ -184,7 +212,11 @@
     gap: 0.5rem;
     align-items: center;
   }
-  .undo {
+  .verified {
+    font-weight: 600;
+    color: var(--accent);
+  }
+  .verify {
     margin-left: auto;
   }
   .sheet {

@@ -6,7 +6,6 @@
   import NameImage from "./NameImage.svelte";
   import { sheetName } from "./pages";
   import { search, status, toCheck } from "./students";
-  import StepSettings from "./StepSettings.svelte";
   import { exclusive, isBusy, projectSettings } from "./work.svelte";
 
   let { project }: { project: string } = $props();
@@ -181,7 +180,6 @@
         {:else}
           <span class="muted">{t("list-hint")}</span>
         {/if}
-        <StepSettings {project} groups={["students"]} />
       </div>
       {#if content.list_error}
         <p class="error" role="alert">{t("names-error", { error: content.list_error })}</p>
@@ -309,17 +307,21 @@
         <section class="choice">
           <div class="row">
             <h2>{t("sheet", { sheet: selected })}</h2>
-            <p class={["chosen", { check: toCheck(current.status) }]} role="status">
-              {#if chosen && current.status !== "unknown"}
-                <strong>{current.name || chosen}</strong>
-              {/if}
-              <span>{t(`student-${current.status}`)}</span>
-            </p>
             {#if remaining.length > 0}
               <button class="next" onclick={next}>{t("next-to-check")}</button>
             {/if}
           </div>
-          {#key selected}<NameImage {project} sheet={current} />{/key}
+          <!-- Side by side, to compare them. -->
+          <div class="identity">
+            <div class="written">{#key selected}<NameImage {project} sheet={current} />{/key}</div>
+            <p class={["chosen", { check: toCheck(current.status) }]} role="status">
+              {#if chosen && current.status !== "unknown"}
+                <strong>{current.name || chosen}</strong>
+                {#if current.name}<span class="muted">{chosen}</span>{/if}
+              {/if}
+              <span>{t(`student-${current.status}`)}</span>
+            </p>
+          </div>
           <p class="muted">{t("students-keys")}</p>
           <div class="row">
             <input
@@ -461,13 +463,25 @@
     min-height: 0;
     padding: 1rem 1.5rem;
   }
-  .chosen {
+  .identity {
     display: flex;
-    gap: 0.75rem;
-    align-items: baseline;
+    gap: 1.25rem;
+    align-items: center;
+  }
+  .written {
+    flex: 0 1 auto;
+    min-width: 0;
+  }
+  .chosen {
+    display: grid;
+    flex: 1 0 14rem;
+    gap: 0.2rem;
+    max-width: 24rem;
+    overflow-wrap: anywhere;
   }
   .chosen strong {
-    font-size: 1.15rem;
+    font-size: 1.5rem;
+    line-height: 1.2;
   }
   .next {
     margin-left: auto;

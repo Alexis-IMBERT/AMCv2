@@ -2,9 +2,13 @@
 
 use std::{
     ops::ControlFlow,
+    panic::resume_unwind,
     path::{Path, PathBuf},
-    sync::{Mutex, MutexGuard, PoisonError},
-    thread::sleep,
+    sync::{
+        Mutex, MutexGuard, PoisonError,
+        mpsc::{self, RecvTimeoutError},
+    },
+    thread::{self, sleep},
     time::{Duration, Instant},
 };
 
@@ -57,6 +61,9 @@ pub struct Defaults {
 }
 
 /// Emails that the user has seen: nothing else is sent.
+/// Time between two looks at what the user asked.
+const STEP: Duration = Duration::from_millis(100);
+
 struct Prepared {
     project: PathBuf,
     mailing: Mailing,
@@ -212,6 +219,23 @@ fn take(outbox: &Outbox, project: &Path) -> Result<Prepared> {
     prepared.ok_or_else(|| "prepare the emails again".into())
 }
 
+/// Whether AMC has a password for this server.
+#[tauri::command(async)]
+pub fn has_amc_password(project: PathBuf, account: Account) -> Result<bool> {
+    let amc = amc_server(&open(&project)?)?;
+    Ok(amc.is_some_and(|(server, password)| {
+        password.is_some() && is_same(&account, &server.summary())
+    }))
+}
+
+fn failure(error: Error) -> Failure {
+    let code = match &error {
+        Error::UnknownHost(_) => "host",
+        _ => return text(error).into(),
+    };
+    Failure::new(code, text(error))
+}
+
 /// Puts it back, unless other emails were prepared since.
 fn put_back(outbox: &Outbox, prepared: Prepared) {
     outbox.lock().get_or_insert(prepared);
@@ -256,7 +280,7 @@ pub fn send_mails(
         .map_err(|error| {
             // An email may have been accepted before the project was changed.
             started |= matches!(error, Error::Sql(_));
-            text(error).into()
+            failure(error)
         })
     })();
     // The user can try again with another password.
@@ -266,9 +290,33 @@ pub fn send_mails(
     result
 }
 
+/// Result of `action`, or nothing if the user stops before its end.
+fn unless_stopped<T: Send + 'static>(
+    action: impl FnOnce() -> T + Send + 'static,
+    is_stopped: impl Fn() -> bool,
+) -> Option<T> {
+    let (sender, receiver) = mpsc::channel();
+    let thread = thread::spawn(move || {
+        let _ = sender.send(action());
+    });
+    loop {
+        match receiver.recv_timeout(STEP) {
+            Ok(result) => return Some(result),
+            Err(RecvTimeoutError::Timeout) if is_stopped() => return None,
+            Err(RecvTimeoutError::Timeout) => {}
+            Err(RecvTimeoutError::Disconnected) => {
+                // The thread can only end without a result after a panic.
+                match thread.join() {
+                    Err(panic) => resume_unwind(panic),
+                    Ok(()) => return None,
+                }
+            }
+        }
+    }
+}
+
 /// Waits before the next email, unless the user stops.
 fn wait(delay: Duration, is_stopped: impl Fn() -> bool) -> ControlFlow<()> {
-    const STEP: Duration = Duration::from_millis(100);
     let start = Instant::now();
     loop {
         if is_stopped() {
@@ -282,13 +330,16 @@ fn wait(delay: Duration, is_stopped: impl Fn() -> bool) -> ControlFlow<()> {
     }
 }
 
-/// Sends the email of a sheet to the sender only.
+/// Sends the email of a sheet to the sender only. If the user stops, this does
+/// not wait for the server anymore.
 #[tauri::command(async)]
 pub fn send_test_mail(
     project: PathBuf,
+    work: &str,
     password: Option<String>,
     index: usize,
     outbox: State<Outbox>,
+    stopping: State<Stopping>,
 ) -> std::result::Result<(), Failure> {
     let prepared = take(&outbox, &project)?;
     let result = (|| {
@@ -297,8 +348,14 @@ pub fn send_test_mail(
             .mails
             .mails
             .get(index)
+            .cloned()
             .ok_or_else(|| "no such email".to_owned())?;
-        Ok(send_test(&prepared.mailing, &server, &prepared.mails, mail).map_err(text)?)
+        let (mailing, mails) = (prepared.mailing.clone(), prepared.mails.clone());
+        let send = move || send_test(&mailing, &server, &mails, &mail);
+        match unless_stopped(send, || stopping.is_asked(work)) {
+            Some(result) => result.map_err(failure),
+            None => Err(Failure::new("stopped", "the test was stopped")),
+        }
     })();
     put_back(&outbox, prepared);
     result
@@ -323,6 +380,15 @@ mod tests {
             panic!("not an SMTP server")
         };
         &smtp.user.as_ref().unwrap().1
+    }
+
+    #[test]
+    fn does_not_wait_for_what_the_user_stopped() {
+        assert_eq!(unless_stopped(|| 1, || false), Some(1));
+        let (end, wait) = mpsc::channel::<()>();
+        let blocked = move || wait.recv().is_ok();
+        assert_eq!(unless_stopped(blocked, || true), None);
+        drop(end);
     }
 
     #[test]

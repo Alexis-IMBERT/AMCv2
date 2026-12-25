@@ -54,6 +54,9 @@ export type GroupName =
   | "annotation"
   | "export";
 
+/** Options that are in the page of their step, and not in the window. */
+export const inPages = ["nombre_copies", "note_grain", "note_arrondi"] as const;
+
 export const groups: { name: GroupName; fields: Field[] }[] = [
   {
     name: "reading",
@@ -66,12 +69,6 @@ export const groups: { name: GroupName; fields: Field[] }[] = [
       flag("note_max_plafond"),
       number("note_null"),
       number("note_min", "hint"),
-      number("note_grain", "hint"),
-      choice("note_arrondi", [
-        ["inf", "down"],
-        ["normal", "nearest"],
-        ["sup", "up"],
-      ]),
       number("postcorrect_student", "hint"),
       number("postcorrect_copy"),
       flag("postcorrect_set_multiple"),
@@ -82,7 +79,6 @@ export const groups: { name: GroupName; fields: Field[] }[] = [
     fields: [
       text("nom_examen"),
       text("code_examen"),
-      number("nombre_copies", "hint"),
       choice("moteur_latex_b", [["pdflatex"], ["xelatex"], ["lualatex"]]),
     ],
   },

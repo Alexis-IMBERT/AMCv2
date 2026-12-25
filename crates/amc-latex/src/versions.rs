@@ -14,7 +14,7 @@ use std::{
     path::{Component, Path, PathBuf},
 };
 
-use amc_project::{Module, Project};
+use amc_project::{Module, Project, VERIFIED_PAGES};
 use rusqlite::OptionalExtension;
 use serde::Serialize;
 use tempfile::TempDir;
@@ -200,6 +200,10 @@ pub(crate) fn store(project: &Project, settings: &Settings) -> Result<Kept> {
             Err(amc_project::Error::Missing(_)) => {}
             result => result?,
         }
+    }
+    let verified = data.join(VERIFIED_PAGES);
+    if verified.is_file() {
+        fs::copy(&verified, copied.join(VERIFIED_PAGES)).map_err(Error::write(&copied))?;
     }
 
     move_options(project, new.path())?;

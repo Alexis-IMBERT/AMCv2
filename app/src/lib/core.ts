@@ -36,6 +36,9 @@ export interface Overview {
   kept: string | null;
   directory: string;
   outdated: boolean;
+  /** Annotated sheets that exist, and those that were sent by email. */
+  annotated: number;
+  sent: number;
   summary: {
     sheets: number;
     pages: number;
@@ -54,6 +57,8 @@ export interface ReadPage extends PageId {
   error: number | null;
   sensitivity: number | null;
   overwritten: number;
+  /** Whether somebody accepted what was read. */
+  verified: boolean;
 }
 
 export interface Reading {
@@ -214,6 +219,8 @@ export interface Failure {
     | "previous"
     | "same"
     | "password"
+    | "host"
+    | "stopped"
     | "other_file"
     | "setting"
     | (typeof creationErrors)[number]
@@ -257,6 +264,8 @@ export const setBox = (project: string, page: PageId, box: ReadBox, ticked: bool
 };
 export const undoTicked = (project: string, page: PageId) =>
   invoke<void>("undo_ticked", { project, ...id(page) });
+export const setVerified = (project: string, page: PageId, verified: boolean) =>
+  invoke<void>("set_verified", { project, ...id(page), verified });
 export const marks = (project: string) => invoke<Marks>("marks", { project });
 export const updateStrategy = (project: string) => invoke<Marks>("update_strategy", { project });
 export const computeMarks = (project: string) => invoke<Marks>("compute_marks", { project });
@@ -384,8 +393,15 @@ export function sendMails(
   progress.onmessage = sent;
   return invoke<Mails>("send_mails", { project, work, password, delay, progress });
 }
-export const sendTestMail = (project: string, password: string | null, index: number) =>
-  invoke<void>("send_test_mail", { project, password, index });
+export const sendTestMail = (
+  project: string,
+  work: string,
+  password: string | null,
+  index: number,
+) => invoke<void>("send_test_mail", { project, work, password, index });
+/** Whether AMC has the password of this server. */
+export const hasAmcPassword = (project: string, account: MailAccount) =>
+  invoke<boolean>("has_amc_password", { project, account });
 /** Stops the printing or the sending with this name, after the current sheet. */
 export const stop = (work: string) => invoke<void>("stop", { work });
 

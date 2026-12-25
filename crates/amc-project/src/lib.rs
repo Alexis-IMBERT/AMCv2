@@ -22,3 +22,7 @@ pub use paths::Shortcuts;
 pub use preferences::Preferences;
 pub use project::{ModuleSummary, Project, Subject, Summary, Version};
 pub use upgrade::Upgraded;
+
+/// File of the pages that somebody verified, with the databases of AMC, which
+/// ignores it.
+pub const VERIFIED_PAGES: &str = "amcv2-verified.sqlite";
