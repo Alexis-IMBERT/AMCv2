@@ -22,8 +22,8 @@ use tempfile::TempDir;
 use crate::{
     Error, Result, Settings,
     files::{modified, read},
-    prepare::is_other_language,
-    sources::{Language, other_sources, subjects},
+    prepare::{self, is_other_source},
+    sources::{Language, subjects},
 };
 
 /// Files of the source of the current subject, and the positions made from it.
@@ -185,12 +185,14 @@ pub(crate) fn store(project: &Project, settings: &Settings) -> Result<Kept> {
 
     let data = project.data_directory();
     let source = made_from(project, settings)?;
+    let made_from = project.directory().join(&source);
     copy_folder(project.directory(), new.path(), &|path| {
         let name = path.file_name().unwrap_or_default().to_string_lossy();
         path == versions
             || path == data
             // The source may already be that of the next subject.
             || path == settings.source
+            || path == made_from
             || path.parent() == Some(project.directory()) && name.starts_with(TEMPORARY)
     })?;
     copy_source(project, settings, &source, new.path())?;
@@ -351,44 +353,14 @@ pub(crate) fn remove_annotated(project: &Project, kept: &Kept) -> Result<()> {
 /// Path in the copies of the source of the current subject. The project may already
 /// have another one, such as its translation.
 fn made_from(project: &Project, settings: &Settings) -> Result<PathBuf> {
-    let source = in_version(project, &settings.source);
-    if let Some(files) = remembered(project, settings) {
-        if files.join(&source).is_file() {
-            return Ok(source);
-        }
-        if let Some(name) = subjects(&files, settings)?
-            .first()
-            .and_then(|p| p.file_name())
-        {
-            return Ok(name.into());
-        }
-    } else if is_other_language(project, settings)? {
-        // Made by AMC.
-        let unchanged = |name: &String| {
-            let path = project.directory().join(name);
-            Language::of(&path).is_some_and(|l| (l == Language::Typst) != settings.is_typst())
-                && modified(&path) < modified(&settings.positions)
-        };
-        let mut others = other_sources(project, settings)?;
-        others.retain(unchanged);
-        if others.len() > 1 {
-            // A translation has the name of the original source, sometimes with a number.
-            let name = settings
-                .source
-                .file_stem()
-                .unwrap_or_default()
-                .to_string_lossy();
-            let stem = |other: &str| {
-                other
-                    .rsplit_once('.')
-                    .map_or("", |(stem, _)| stem)
-                    .to_owned()
-            };
-            others.retain(|other| name.starts_with(&stem(other)));
-        }
-        if let [other] = others.as_slice() {
-            return Ok(other.into());
-        }
+    let known = prepare::made_from(project)?.map(PathBuf::from);
+    let source = known.unwrap_or_else(|| in_version(project, &settings.source));
+    if let Some(files) = remembered(project, settings)
+        && !files.join(&source).is_file()
+        && let Some(path) = subjects(&files, settings)?.first()
+        && let Some(name) = path.file_name()
+    {
+        return Ok(name.into());
     }
     Ok(source)
 }
@@ -407,14 +379,27 @@ fn copy_source(project: &Project, settings: &Settings, source: &Path, to: &Path)
         return copy_folder(&files, to, &|_| false);
     }
     // Made by AMC, or by an older version of this program.
-    let unchanged = in_version(project, &settings.source) == source
-        && settings.source.is_file()
+    let path = if in_version(project, &settings.source) == source {
+        if prepare::made_from(project)?.is_none() && is_other_source(project, settings)? {
+            return Ok(());
+        }
+        settings.source.clone()
+    } else {
+        project.directory().join(source)
+    };
+    let unchanged = path.is_file()
         && settings.positions.is_file()
-        && modified(&settings.source) < modified(&settings.positions);
+        && modified(&path) < modified(&settings.positions);
     if unchanged {
-        copy_file(&settings.source, &to.join(source))?;
+        copy_file(&path, &to.join(source))?;
     }
     Ok(())
+}
+
+/// The path in the copies, as the options and the databases write it.
+pub(crate) fn name_in_project(project: &Project, path: &Path) -> String {
+    let path = in_version(project, path);
+    path.to_string_lossy().replace('\\', "/")
 }
 
 /// Path in the copies of a file of the project. Files that are elsewhere are

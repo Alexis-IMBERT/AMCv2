@@ -29,11 +29,11 @@ pub enum Error {
     Typst(#[from] amc_typst::Error),
     #[error(
         "the sheets were not made with this source, but with {}: choose it again, or make the documents again",
-        if *.typst { "one in LaTeX" } else { "one in Typst" }
+        .name.as_deref().unwrap_or("another one")
     )]
-    OtherLanguage {
-        /// Whether the current source is in Typst.
-        typst: bool,
+    OtherSource {
+        /// The one that made them, if it is known.
+        name: Option<String>,
     },
     #[error("the source is already in Typst")]
     AlreadyTypst,

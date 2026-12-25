@@ -15,7 +15,7 @@ use crate::{
     Document, Engine, Error, Kept, Language, Layout, Result, Strategy, check,
     compile::{Compiler, Output, Package, remove},
     files::{self, Message, annotations_outdated, read, regex, update},
-    paths, positions, store_strategy, versions,
+    paths, positions, sources, store_strategy, versions,
 };
 
 /// Printed sheets, in the `report_student` table.
@@ -27,8 +27,8 @@ const PREVIOUS: &str = "previous-";
 /// Name of the variable with the letters that the subject misses.
 const MISSING_LETTERS: &str = "build:missingletters";
 
-/// Name of the variable of the subjects that were not made with LaTeX.
-const MADE_IN_TYPST: &str = "build:typst";
+/// Name of the variable with the source of the subject, in the project.
+const MADE_FROM: &str = "build:source";
 
 /// Start of the names of the variables that are options of the project.
 const OPTION: &str = "project:";
@@ -555,12 +555,7 @@ pub fn prepare(
             )?;
         }
         write_missing_letters(db, &missing_letters)?;
-        if settings.is_typst() {
-            db.execute(
-                "INSERT INTO layout_variables (name,value) VALUES (?,'1')",
-                [MADE_IN_TYPST],
-            )?;
-        }
+        write_made_from(db, &versions::name_in_project(project, &settings.source))?;
         annotations_outdated(db)?;
         for (document, path) in &settings.documents {
             replaced.replace(path, files.get(document).map(PathBuf::as_path))?;
@@ -643,18 +638,63 @@ pub fn missing_letters(project: &Project) -> Result<Vec<String>> {
     Ok(letters.lines().map(str::to_owned).collect())
 }
 
-/// Whether the current subject was made in Typst and the source is not, or the
-/// opposite.
-pub fn is_other_language(project: &Project, settings: &Settings) -> Result<bool> {
+fn write_made_from(db: &Transaction, name: &str) -> Result<()> {
+    db.execute(
+        "INSERT OR REPLACE INTO layout_variables (name,value) VALUES (?,?)",
+        [MADE_FROM, name],
+    )?;
+    Ok(())
+}
+
+/// The source that made the current subject, relative to the project. It is not
+/// known if AMC made the subject, and the source did not change since.
+pub(crate) fn made_from(project: &Project) -> Result<Option<String>> {
+    let db = match project.database(Module::Layout) {
+        Err(amc_project::Error::Missing(_)) => return Ok(None),
+        db => db?,
+    };
+    let sql = "SELECT value FROM layout_variables WHERE name=?";
+    let name = db
+        .query_row(sql, [MADE_FROM], |row| row.get(0))
+        .optional()?;
+    Ok(name)
+}
+
+/// Keeps the name of the source that made the current subject, before another
+/// one takes its place in the options.
+pub(crate) fn keep_made_from(project: &Project, settings: &Settings) -> Result<()> {
+    if made_from(project)?.is_none() && has_sheets(project)? {
+        let name = versions::name_in_project(project, &settings.source);
+        update(project, Module::Layout, &[], |db| {
+            write_made_from(db, &name)
+        })?;
+    }
+    Ok(())
+}
+
+fn has_sheets(project: &Project) -> Result<bool> {
     let db = match project.database(Module::Layout) {
         Err(amc_project::Error::Missing(_)) => return Ok(false),
         db => db?,
     };
-    let sql = "SELECT EXISTS (SELECT * FROM layout_variables WHERE name=?),
-                      EXISTS (SELECT * FROM layout_page)";
-    let read = |row: &rusqlite::Row| Ok((row.get::<_, bool>(0)?, row.get::<_, bool>(1)?));
-    let (typst, has_sheets) = db.query_row(sql, [MADE_IN_TYPST], read)?;
-    Ok(has_sheets && typst != settings.is_typst())
+    let sql = "SELECT EXISTS (SELECT * FROM layout_page)";
+    Ok(db.query_row(sql, [], |row| row.get(0))?)
+}
+
+/// Whether the current subject was made from another source than that of the
+/// project.
+pub fn is_other_source(project: &Project, settings: &Settings) -> Result<bool> {
+    if !has_sheets(project)? {
+        return Ok(false);
+    }
+    let Some(name) = made_from(project)? else {
+        // AMC does not know Typst.
+        return Ok(settings.is_typst());
+    };
+    // The source may have another name since.
+    let is_renamed = !project.directory().join(&name).is_file()
+        && sources::Language::of(Path::new(&name)) == sources::Language::of(&settings.source);
+    Ok(name != versions::name_in_project(project, &settings.source) && !is_renamed)
 }
 
 /// Options that the source gives to the project, chosen as AMC does.
@@ -717,10 +757,10 @@ pub fn update_strategy(
     settings: &Settings,
     log: &mut dyn FnMut(&str),
 ) -> Result<Strategy> {
-    // The translation of a source may not have the same questions.
-    if is_other_language(project, settings)? {
-        let typst = settings.is_typst();
-        return Err(Error::OtherLanguage { typst });
+    // Another source may not have the same questions, or the same answers.
+    if is_other_source(project, settings)? {
+        let name = made_from(project)?;
+        return Err(Error::OtherSource { name });
     }
     let mut settings = settings.clone();
     // The code boxes and the number of sheets must be those of the subject.
@@ -761,6 +801,9 @@ pub fn update_strategy(
     });
     let strategy = store_strategy(project, &output.file("amc")?)?;
     // This source is now the one of the current subject.
+    update(project, Module::Layout, &[], |db| {
+        write_made_from(db, &versions::name_in_project(project, &settings.source))
+    })?;
     versions::remember_source(project, &settings, &inputs.unwrap_or_default()).ok();
     Ok(strategy)
 }

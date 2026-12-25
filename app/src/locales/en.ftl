@@ -154,6 +154,8 @@ next = Next page
 
 compute-marks = Compute the marks
 read-strategy = Read the scoring from the source again
+other-source-error =
+    The sheets were not made with the current source, but with { $name }. Choose that source again in the “Subject” step, or make the documents again.
 read-strategy-hint = Reading the scoring again compiles the source, then computes the marks. It is useful if you changed the scoring after the exam.
 computing = Computing…
 marks-stale = Boxes, sheets or settings changed since these marks: compute them again.

@@ -20,6 +20,13 @@
   /** Only the last one is shown. */
   let last = 0;
 
+  /** Tells which source made the sheets, when it is not the current one. */
+  function strategyError(message: string) {
+    const start = "other-source:";
+    if (!message.startsWith(start)) return message;
+    return t("other-source-error", { name: message.slice(start.length) || "?" });
+  }
+
   async function run(what: typeof busy, action: (project: string) => Promise<core.Marks>) {
     const number = ++last;
     busy = what;
@@ -31,7 +38,7 @@
       const marks = await (action === core.marks ? work() : exclusive(project, work));
       if (number === last) result = marks;
     } catch (reason) {
-      if (number === last) error = String(reason);
+      if (number === last) error = strategyError(String(reason));
     } finally {
       if (number === last) busy = null;
     }

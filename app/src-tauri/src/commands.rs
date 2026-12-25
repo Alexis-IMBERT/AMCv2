@@ -291,10 +291,23 @@ pub fn update_strategy(project: PathBuf) -> Result<Marks> {
     compute_marks(project)
 }
 
+/// Start of the error for a source that did not make the sheets, before the name
+/// of the one that did.
+const OTHER_SOURCE: &str = "other-source:";
+
 /// Runs LaTeX. A source that needs other programs is refused.
 fn read_strategy(project: &Project) -> Result<()> {
     let settings = amc_latex::Settings::from_project(project).map_err(text)?;
-    amc_latex::update_strategy(project, &settings, &mut |_| {}).map_err(text)?;
+    amc_latex::update_strategy(project, &settings, &mut |_| {}).map_err(|error| {
+        let message = text(&error);
+        match error {
+            // The window explains what to do, in its language.
+            amc_latex::Error::OtherSource { name } => {
+                format!("{OTHER_SOURCE}{}", name.unwrap_or_default())
+            }
+            _ => message,
+        }
+    })?;
     Ok(())
 }
 
@@ -535,7 +548,7 @@ pub fn subject(project: PathBuf) -> Result<Subject> {
     Ok(Subject {
         documents: documents.into(),
         outdated: made.is_some_and(|made| time(&settings.source).is_some_and(|time| time > made))
-            || amc_latex::is_other_language(&project, &settings).map_err(text)?,
+            || amc_latex::is_other_source(&project, &settings).map_err(text)?,
         typst: settings.is_typst(),
         others: amc_latex::other_sources(&project, &settings).map_err(text)?,
         missing_letters: amc_latex::missing_letters(&project).map_err(text)?,

@@ -17,6 +17,9 @@
     open: () => void;
   } = $props();
 
+  let question = $state<HTMLElement>();
+  $effect(() => question?.focus());
+
   /** The most important first. */
   const reasons = ["lost", "file", "figure", "changed", "option", "preamble"] as const;
   const groups = $derived(
@@ -35,7 +38,16 @@
 </div>
 {#if !isKept}
   {#if work.convertQuestion}
-    <div class="notice" role="alertdialog" aria-label={t("convert")}>
+    <div
+      class="notice"
+      role="alertdialog"
+      tabindex="-1"
+      aria-label={t("convert")}
+      bind:this={question}
+      onkeydown={(event) => {
+        if (event.key === "Escape") work.convertQuestion = false;
+      }}
+    >
       <p>{t("commands-question")}</p>
       <button onclick={() => work.convert(true)}>{t("commands-yes")}</button>
       <button onclick={() => (work.convertQuestion = false)}>{t("cancel")}</button>

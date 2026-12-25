@@ -74,6 +74,8 @@ amcv2 convert PROJET
 
 La commande écrit un fichier `.typ` à côté de la source, qui ne change pas, et donne la liste des passages à relire. `amcv2 use-source PROJET SUJET.typ` utilise la traduction pour les prochains documents, et `amcv2 use-source PROJET SUJET.tex` revient à l'original. Dans l'application, ces deux actions sont dans l'étape « Sujet ».
 
+Le nom de la source qui a fait le sujet est gardé dans `layout.sqlite` (variable `build:source`, qu'AMC efface quand il refait un sujet). Après un changement de source, relire le barème est refusé tant que les documents ne sont pas recréés : l'autre source peut avoir d'autres réponses.
+
 **Les copies déjà imprimées doivent être lues avec le sujet d'origine** : la mise en page de la traduction est proche, pas identique, et les cases peuvent être déplacées de plusieurs millimètres.
 
 Rien n'est perdu sans le dire. Chaque note indique la ligne et la raison :

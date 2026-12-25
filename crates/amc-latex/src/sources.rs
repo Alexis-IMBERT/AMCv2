@@ -7,7 +7,7 @@ use std::{
 
 use amc_project::Project;
 
-use crate::{Error, Result, Settings, files::read};
+use crate::{Error, Result, Settings, files::read, prepare};
 
 /// Languages, with the names that AMC gives them in the options.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -57,7 +57,11 @@ pub(crate) fn whole_subject(file: &Path) -> Result<Option<Language>> {
                 .file_name()
                 .is_some_and(|n| n == amc_typst::LIBRARY_NAME);
             let calls = ["exam.with(", "#exam(", "#exam["];
-            !is_library && calls.iter().any(|call| content.contains(call))
+            let is_call = |line: &str| {
+                let is_comment = line.trim_start().starts_with("//");
+                !is_comment && calls.iter().any(|call| line.contains(call))
+            };
+            !is_library && content.lines().any(is_call)
         }
         Language::Text => true,
     };
@@ -114,6 +118,7 @@ pub fn use_source(project: &mut Project, name: &str) -> Result<()> {
             other_sources(project, &settings).is_ok_and(|all| all.iter().any(|n| n == name))
         })
         .ok_or_else(|| Error::NotASource(PathBuf::from(name)))?;
+    prepare::keep_made_from(project, &settings)?;
     let source = format!("%PROJET/{name}");
     project.set_options(&[("texsrc", &source), ("filter", language.filter())])?;
     Ok(())

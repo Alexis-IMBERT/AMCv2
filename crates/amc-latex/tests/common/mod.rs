@@ -67,10 +67,11 @@ pub fn compare(project: &Project, case: &Path) {
         let mut expected: Vec<Vec<Json>> = serde_json::from_value(expected).unwrap();
         let mut found = rows(project, &table);
         for rows in [&mut expected, &mut found] {
-            // The date of the preparation, and what the interface of AMC adds.
+            // The date of the preparation, what the interface of AMC adds, and the
+            // name of the source, that AMC does not write.
             rows.retain(|row| {
                 let name = row[0].as_str().unwrap_or_default();
-                name != "extracted" && !name.starts_with("tex:")
+                name != "extracted" && name != "build:source" && !name.starts_with("tex:")
             });
             // The order has no meaning.
             rows.sort_by_key(|row| {

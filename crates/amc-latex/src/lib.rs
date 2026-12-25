@@ -26,9 +26,7 @@ pub use create::{Model, Origin, create, is_portable, models};
 pub use defects::{Defect, Page, defects};
 pub use error::{Error, Result};
 pub use positions::{Layout, store_characters, store_corrected_pages, store_layout};
-pub use prepare::{
-    Prepared, Settings, is_other_language, missing_letters, prepare, update_strategy,
-};
+pub use prepare::{Prepared, Settings, is_other_source, missing_letters, prepare, update_strategy};
 pub use sources::{other_sources, use_source};
 pub use strategy::{Strategy, store_strategy};
 pub use versions::{Kept, Style, sheet_numbers, style};

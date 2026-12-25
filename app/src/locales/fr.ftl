@@ -159,6 +159,8 @@ next = Page suivante
 
 compute-marks = Calculer les notes
 read-strategy = Relire le barème de la source
+other-source-error =
+    Les copies n'ont pas été créées avec la source actuelle, mais avec { $name }. Choisissez de nouveau cette source à l'étape « Sujet », ou recréez les documents.
 read-strategy-hint = Relire le barème compile la source, puis calcule les notes. C'est utile si vous avez changé le barème après l'examen.
 computing = Calcul en cours…
 marks-stale = Des cases, des copies ou des réglages ont changé depuis ces notes : recalculez-les.
