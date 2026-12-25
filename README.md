@@ -48,7 +48,7 @@ La méthode, les écarts et les cas exclus sont dans la [documentation technique
 - **Dans l'application** : créer ou ouvrir un projet, fabriquer le sujet, importer les scans, corriger les cases, noter, associer les étudiants, annoter les copies, exporter les notes, imprimer, envoyer les courriels, changer les réglages.
 - **En ligne de commande seulement** : copies anonymes et scores externes, pages réunies par code.
 - **Installateurs** : macOS, Linux et Windows, non signés, joints à chaque [version](https://github.com/Alexis-IMBERT/AMCv2/releases). Ils contiennent l'application, pas la ligne de commande.
-- **Pas encore** : sujets en Typst, après la V1.
+- **Nouveau, en ligne de commande** : [sujets écrits en Typst](docs/typst.md), sans installer LaTeX. Ensuite : traduction des sujets LaTeX et AMC-TXT, et Typst dans l'application.
 
 Limites connues :
 
@@ -71,7 +71,7 @@ cargo build --release -p amc-cli   # crée target/release/amcv2
 ```sh
 amcv2 info PROJET                            # décrit un projet sans le modifier
 amcv2 upgrade PROJET                         # met ses bases à niveau, après sauvegarde
-amcv2 prepare PROJET                         # crée le sujet et le corrigé avec LaTeX
+amcv2 prepare PROJET                         # crée le sujet et le corrigé, avec LaTeX ou Typst
 amcv2 mark PROJET                            # calcule les notes, avec les réglages du projet
 amcv2 import PROJET copies.pdf               # lit des scans ou des formulaires (PDF, TIFF, images)
 amcv2 capture PROJET copies/*.png            # lit des scans sur place, une page par fichier
@@ -102,6 +102,7 @@ cargo test --workspace
 ```
 
 - [Architecture et comparaisons avec AMC](docs/architecture.md)
+- [Sujets en Typst](docs/typst.md)
 - [Inventaire des fonctionnalités d'AMC](docs/inventaire.md)
 - Site : fichiers de `site/`, en français et en anglais. `tools/site.py` y met les liens de la dernière version. Il est publié quand ces fichiers changent sur `main`, et après chaque version.
 

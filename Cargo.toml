@@ -17,6 +17,7 @@ amc-project = { path = "crates/amc-project" }
 amc-report = { path = "crates/amc-report" }
 amc-scoring = { path = "crates/amc-scoring" }
 amc-txt = { path = "crates/amc-txt" }
+amc-typst = { path = "crates/amc-typst" }
 clap = { version = "4.6", features = ["derive"] }
 deunicode = "1.6"
 encoding_rs = "0.8.44"
@@ -45,9 +46,17 @@ skrifa = "0.50"
 tempfile = "3"
 thiserror = "2"
 tiff = "0.11"
+typst = "0.15.1"
+typst-kit = { version = "0.15.1", features = ["embedded-fonts", "scan-fonts"] }
+typst-layout = "0.15.1"
+typst-pdf = "0.15.1"
 zip = { version = "9.10", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 zune-core = "0.5"
 zune-jpeg = "0.5"
 
 [workspace.lints.rust]
 unsafe_code = "forbid"
+
+# The names of the functions take a fifth of the program.
+[profile.release]
+strip = true

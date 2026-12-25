@@ -346,6 +346,34 @@ impl Compiler<'_> {
         command
     }
 
+    /// Removes the files that LaTeX wrote.
+    pub fn clean(&self) -> Result<()> {
+        for directory in
+            paths::output_directories(&self.directory, &self.build_directory, &self.engine)
+        {
+            for extension in OUTPUTS.into_iter().chain(["aux", "out", "xdv"]) {
+                remove(&directory.join(format!("{}.{extension}", self.job)))?;
+            }
+        }
+        Ok(())
+    }
+
+    /// Writes files as if LaTeX had made them, by their extensions.
+    pub fn write(&self, files: &[(&str, &[u8])]) -> Result<Output> {
+        self.clean()?;
+        for (extension, content) in files {
+            let path = self
+                .build_directory
+                .join(format!("{}.{extension}", self.job));
+            fs::write(&path, content).map_err(Error::write(&path))?;
+        }
+        Ok(Output {
+            directory: self.build_directory.clone(),
+            job: self.job.clone(),
+            package: None,
+        })
+    }
+
     /// Compiles a document, again if LaTeX asks for it.
     pub fn compile(&mut self, document: Document) -> Result<Output> {
         let directories =
