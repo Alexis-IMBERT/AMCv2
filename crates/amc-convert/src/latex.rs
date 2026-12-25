@@ -200,6 +200,8 @@ pub struct Converter<'a> {
     points: f64,
     /// Groups that are open.
     depth: usize,
+    /// Groups and switches that are being read, one inside the other.
+    nested: usize,
     /// What `\AtBeginDocument` and `\AtEndDocument` keep.
     start: Vec<Token>,
     end: Vec<Token>,
@@ -371,6 +373,7 @@ impl<'a> Converter<'a> {
             has_columns: false,
             points: 10.,
             depth: 0,
+            nested: 0,
             start: vec![],
             end: vec![],
             titles: HashMap::new(),

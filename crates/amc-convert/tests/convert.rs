@@ -369,3 +369,43 @@ fn spaces_where_latex_drops_or_moves_them() {
     let typst = body(&format!("{dots}\n{dots}")).typst;
     assert!(!typst.contains("#name-dots#name-dots"), "{typst}");
 }
+
+/// Without optimization, the program needs more stack than a test has.
+#[test]
+fn deep_sources() {
+    let thread = std::thread::Builder::new().stack_size(64 << 20);
+    let test = thread.spawn(what_is_too_deep_is_reported);
+    test.unwrap().join().unwrap();
+}
+
+fn what_is_too_deep_is_reported() {
+    let around = |open: &str, close: &str, n| format!("{}x{}", open.repeat(n), close.repeat(n));
+    for (open, close) in [
+        ("{", "}"),
+        ("\\textbf{", "}"),
+        ("\\bf ", ""),
+        ("\\large a \\small b ", ""),
+        ("\\begin{center}", "\\end{center}"),
+        ("\\begin{itemize}\\item ", "\\end{itemize}"),
+    ] {
+        let notes = |n| body(&format!("{{{}}} after", around(open, close, n)));
+        let lost = |c: &amc_convert::Conversion| c.notes.iter().any(|n| n.reason == Reason::Lost);
+        assert!(!lost(&notes(30)), "{open}");
+        let deep = notes(2000);
+        assert!(lost(&deep), "{open}");
+        assert!(deep.typst.ends_with("after"), "{open}");
+    }
+    for (open, close) in [
+        ("{", "}"),
+        ("\\frac{", "}{2}"),
+        ("\\sqrt", ""),
+        ("x^{", "}"),
+        ("\\left(", "\\right)"),
+        ("\\bf ", ""),
+        ("1 \\over ", ""),
+    ] {
+        let formula = |n| body(&format!("${}$ after", around(open, close, n)));
+        assert_eq!(formula(2000).figures.len(), 1, "{open}");
+        assert!(formula(2000).typst.ends_with("after"), "{open}");
+    }
+}

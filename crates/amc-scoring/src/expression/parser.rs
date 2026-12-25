@@ -9,10 +9,23 @@ use super::{
 };
 use crate::value::Value;
 
+/// How many parentheses, signs or choices may contain each other.
+///
+/// Each one takes room on the stack, which would otherwise overflow and stop
+/// the whole program.
+const MAX_DEPTH: usize = 100;
+
+/// `1+1+1…` makes a tree as deep as the formula is long.
+const MAX_TOKENS: usize = 1000;
+
 pub(super) fn parse(tokens: &[Token]) -> Result<Node> {
+    if tokens.len() > MAX_TOKENS {
+        return Err(Unsupported("formula too long".into()));
+    }
     let mut parser = Parser {
         tokens,
         position: 0,
+        depth: 0,
     };
     let node = parser.low_or()?;
     match parser.peek() {
@@ -24,6 +37,7 @@ pub(super) fn parse(tokens: &[Token]) -> Result<Node> {
 struct Parser<'a> {
     tokens: &'a [Token],
     position: usize,
+    depth: usize,
 }
 
 impl Parser<'_> {
@@ -50,6 +64,17 @@ impl Parser<'_> {
         let operator = self.one_of(operators);
         self.position = start;
         operator
+    }
+
+    /// Reads a part that may contain itself, down to a limit.
+    fn nested(&mut self, read: fn(&mut Self) -> Result<Node>) -> Result<Node> {
+        if self.depth == MAX_DEPTH {
+            return Err(Unsupported("too many nested parts".into()));
+        }
+        self.depth += 1;
+        let node = read(self);
+        self.depth -= 1;
+        node
     }
 
     /// Left-associative binary operators.
@@ -89,7 +114,7 @@ impl Parser<'_> {
                 }
                 return Ok(Node::Unary("!", node.into()));
             }
-            return Ok(Node::Unary("!", self.low_not()?.into()));
+            return Ok(Node::Unary("!", self.nested(Self::low_not)?.into()));
         }
         self.list()
     }
@@ -118,9 +143,9 @@ impl Parser<'_> {
         if !self.accept("?") {
             return Ok(condition);
         }
-        let yes = self.choice()?;
+        let yes = self.nested(Self::choice)?;
         self.expect(":")?;
-        let no = self.choice()?;
+        let no = self.nested(Self::choice)?;
         Ok(Node::Choice(condition.into(), yes.into(), no.into()))
     }
 
@@ -175,14 +200,14 @@ impl Parser<'_> {
 
     fn unary(&mut self) -> Result<Node> {
         match self.one_of(&["!", "-", "+"]) {
-            Some("+") => self.unary(),
-            Some("-") => match self.unary()? {
+            Some("+") => self.nested(Self::unary),
+            Some("-") => match self.nested(Self::unary)? {
                 Node::Bareword(word) if word.len() == 1 => {
                     Err(Unsupported(format!("file test -{word}")))
                 }
                 node => Ok(Node::Unary("-", node.into())),
             },
-            Some(operator) => Ok(Node::Unary(operator, self.unary()?.into())),
+            Some(operator) => Ok(Node::Unary(operator, self.nested(Self::unary)?.into())),
             None => self.power(),
         }
     }
@@ -191,7 +216,11 @@ impl Parser<'_> {
         let base = self.primary()?;
         if self.accept("**") {
             // Binds tighter than a sign on its left, but not on its right.
-            return Ok(Node::Binary("**", base.into(), self.unary()?.into()));
+            return Ok(Node::Binary(
+                "**",
+                base.into(),
+                self.nested(Self::unary)?.into(),
+            ));
         }
         Ok(base)
     }
@@ -205,7 +234,7 @@ impl Parser<'_> {
                 if self.accept(")") {
                     return Err(Unsupported("empty list".into()));
                 }
-                let node = self.low_or()?;
+                let node = self.nested(Self::low_or)?;
                 self.expect(")")?;
                 Ok(match node {
                     Node::List(_) => node,
@@ -228,9 +257,9 @@ impl Parser<'_> {
                     && self.starts_value(function)
                 {
                     let arguments = if function.has_one_argument() {
-                        self.addition()?
+                        self.nested(Self::addition)?
                     } else {
-                        self.list()?
+                        self.nested(Self::list)?
                     };
                     self.call(name, vec![arguments])
                 } else if known || is_perl_word(&name) {
@@ -336,7 +365,7 @@ impl Parser<'_> {
         if self.peek() == Some(&Token::Operator(",")) {
             return Err(Unsupported("empty argument".into()));
         }
-        let node = self.low_or()?;
+        let node = self.nested(Self::low_or)?;
         self.expect(")")?;
         Ok(vec![node])
     }
