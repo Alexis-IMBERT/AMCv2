@@ -72,7 +72,7 @@ pub(crate) fn whole_subject(file: &Path) -> Result<Option<Language>> {
 pub(crate) fn subjects(directory: &Path, settings: &Settings) -> Result<Vec<PathBuf>> {
     // Many projects have other texts, such as the list of the students.
     let is_exam = |text: &str| {
-        let starts = |mark| text.lines().any(|line| line.starts_with(mark));
+        let starts = |mark| text.lines().any(|line| line.trim_start().starts_with(mark));
         starts('*') && starts('+')
     };
     let made = settings.filtered_source.file_name();

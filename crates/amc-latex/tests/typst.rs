@@ -320,7 +320,7 @@ fn another_source_changes_nothing_until_the_subject_is_made_again() {
     file("exam.tex", &latex);
     file("part.tex", "\\section{One}");
     file("students.txt", "id:name\n12:Ada");
-    file("questions.txt", "* One?\n+ Yes\n- No\n");
+    file("questions.txt", "  * One?\n  + Yes\n  - No\n");
     write_options(folder.path(), "exam.typ");
     let mut project = Project::open(folder.path()).unwrap();
     let settings = Settings::from_project(&project).unwrap();
