@@ -3,7 +3,7 @@ import { Channel, invoke as call } from "@tauri-apps/api/core";
 import { note, noteError } from "./feedback";
 import { described, isJournalOn, record } from "./journal";
 
-/** Calls the core, and writes it in the journal if the user wants one. */
+/** Calls the core, and writes it in the journal unless the user refuses it. */
 async function invoke<T>(name: string, values?: Record<string, unknown>): Promise<T> {
   const start = Date.now();
   // The end may never come.

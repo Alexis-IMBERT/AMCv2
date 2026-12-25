@@ -61,8 +61,13 @@
     </ul>
   {/if}
   {#if !creating}
-    <Journal />
-    <div class="row"><Guide screen="home" /> <Feedback /></div>
+    <Guide screen="home" />
+    <section data-guide="home-help">
+      <h2>{t("help-title")}</h2>
+      <p>{t("help-text")}</p>
+      <Feedback />
+      <Journal />
+    </section>
   {/if}
 </main>
 
@@ -80,6 +85,17 @@
     max-width: 42rem;
     margin: 0 auto;
     padding: 3rem 1.5rem;
+  }
+  section {
+    display: grid;
+    gap: 0.75rem;
+    justify-items: start;
+    margin-top: 1rem;
+    padding-top: 1rem;
+    border-top: 1px solid var(--border);
+  }
+  section h2 {
+    margin-top: 0;
   }
   header {
     display: flex;

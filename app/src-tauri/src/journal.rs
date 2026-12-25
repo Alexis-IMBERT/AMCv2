@@ -1,5 +1,5 @@
 //! Journal of what the application does, to find out why something went wrong.
-//! It is only written when the user asks for it, and stays on this computer.
+//! The window decides when it is written, and it stays on this computer.
 
 use std::{
     fs::{self, File},

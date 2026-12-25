@@ -1,18 +1,29 @@
-// Journal of what the application does. It is written on this computer only, when
-// the user asks for it.
+// Journal of what the application does. It is written on this computer only,
+// unless the user refuses it.
 import { invoke } from "@tauri-apps/api/core";
 
+/** From `version.txt`, see `vite.config.ts`. */
+declare const __VERSION__: string;
+
 const KEY = "journal";
+/** The first versions keep a journal if the user did not choose. */
+export const isOnByDefault = (version = __VERSION__) => version.startsWith("0.");
 /** A longer value is cut: some have all the students. */
 const LONGEST = 4000;
 
-export const isJournalOn = () => localStorage.getItem(KEY) === "1";
+export function isJournalOn(version = __VERSION__): boolean {
+  const chosen = localStorage.getItem(KEY);
+  return chosen === null ? isOnByDefault(version) : chosen === "1";
+}
 
 export function setJournal(isOn: boolean) {
   if (!isOn) record({ event: "off" });
   localStorage.setItem(KEY, isOn ? "1" : "0");
-  if (isOn) record({ event: "on", program: navigator.userAgent });
+  if (isOn) start();
 }
+
+/** Also when the application starts: what follows is one session. */
+export const start = () => record({ event: "on", version: __VERSION__, program: navigator.userAgent });
 
 /** What the journal shows of a value, without the passwords. */
 export function described(value: unknown): unknown {
