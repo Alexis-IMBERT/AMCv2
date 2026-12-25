@@ -20,7 +20,7 @@ Statut : noyau Rust, application Tauri et licence validés le 22 décembre 2026.
 flowchart LR
   L[LaTeX] --> F[Format commun]
   T[AMC-TXT] --> L
-  Y[Typst, après la V1] -.-> F
+  Y[Typst] --> F
   F --> D[(Projet AMC)]
   S[Scans] --> O[Lecture optique] --> D
   D --> N[Notation et association] --> D
@@ -33,6 +33,7 @@ flowchart LR
 | `amc-project` | options, SQLite, migrations, chemins | `Data`, `DataModule`, `Config` |
 | `amc-source` | interface des langages et format commun | aucun équivalent direct |
 | `amc-latex`, `amc-txt` | compilation LaTeX, lecture des fichiers `.xy` et `.amc`, conversion AMC-TXT | `AMC-prepare`, `AMC-meptex`, `Filter` |
+| `amc-typst` | sujets en Typst | aucun équivalent |
 | `amc-omr` | import des scans, repérage, mesure des cases | `AMC-getimages`, `AMC-analyse`, `AMC-detect` |
 | `amc-scoring` | barèmes, formules | `Scoring`, `ScoringEnv` |
 | `amc-association` | liste d'étudiants, association des copies | `NamesFile`, `AMC-association` |
@@ -52,7 +53,7 @@ Aujourd'hui, LaTeX communique avec AMC par deux canaux : le fichier `.xy` (posit
 
 Chaque langage implémente un même trait Rust qui produit ces quatre éléments. Le reste du noyau ignore le langage d'origine. Le paquet LaTeX d'AMC est conservé tel quel en V1.
 
-Pour Typst, un essai avec la version 0.15 a permis de lire la page et les coordonnées de trois cases par introspection. Le mélange, les barèmes et la feuille séparée restent à démontrer.
+Typst suit le même chemin. La bibliothèque `amc.typ` dessine le sujet et place des métadonnées dans le document : cases, marques, questions, barèmes. `amc-typst` lit leur position dans les pages et écrit les mêmes fichiers `.xy` et `.amc` que LaTeX. Le reste du noyau ne sait pas quel langage a servi.
 
 ## 4. Ouverture transparente des projets AMC
 
@@ -252,6 +253,15 @@ Limites :
 - les fichiers de la source placés hors du projet ne sont pas copiés, sauf le fichier principal ;
 - `print`, `anonymize`, `external`, `gather` et `update-strategy` ne traitent que le sujet du dossier donné : `versions/1` pour le premier ;
 - les copies annotées d'un ancien sujet sont déplacées dans le dossier `cr/corrections` de sa version, et y sont mises à jour.
+
+### Sources Typst
+
+La syntaxe est dans [typst.md](typst.md). Choix techniques :
+
+- `exam` parcourt d'abord le contenu, tire au hasard et numérote toutes les copies, puis les dessine. Il n'utilise pas les états de Typst, qui demanderaient plusieurs passes ;
+- le générateur aléatoire est celui de pgf, que le paquet LaTeX utilise : même graine, même ordre ;
+- les polices viennent du programme, puis du système. Une source sans police particulière donne donc le même sujet sur tous les ordinateurs ;
+- le compilateur ne lit que le dossier du projet, liens symboliques compris, et ne télécharge rien.
 
 ### Sources AMC-TXT
 

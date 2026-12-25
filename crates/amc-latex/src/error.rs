@@ -25,6 +25,8 @@ pub enum Error {
     Write { path: PathBuf, source: io::Error },
     #[error(transparent)]
     Source(#[from] amc_txt::Error),
+    #[error(transparent)]
+    Typst(#[from] amc_typst::Error),
     #[error("the project has no source file")]
     NoSource,
     #[error("the source file {} does not exist", .0.display())]

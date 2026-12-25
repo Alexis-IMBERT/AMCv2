@@ -348,6 +348,38 @@ impl Compiler<'_> {
 
     /// Compiles a document, again if LaTeX asks for it.
     pub fn compile(&mut self, document: Document) -> Result<Output> {
+        self.make(document, false)
+    }
+
+    /// Removes the files that LaTeX wrote.
+    pub fn clean(&self) -> Result<()> {
+        for directory in
+            paths::output_directories(&self.directory, &self.build_directory, &self.engine)
+        {
+            for extension in OUTPUTS.into_iter().chain(["aux", "out", "xdv"]) {
+                remove(&directory.join(format!("{}.{extension}", self.job)))?;
+            }
+        }
+        Ok(())
+    }
+
+    /// Writes files as if LaTeX had made them, by their extensions.
+    pub fn write(&self, files: &[(&str, &[u8])]) -> Result<Output> {
+        self.clean()?;
+        for (extension, content) in files {
+            let path = self
+                .build_directory
+                .join(format!("{}.{extension}", self.job));
+            fs::write(&path, content).map_err(Error::write(&path))?;
+        }
+        Ok(Output {
+            directory: self.build_directory.clone(),
+            job: self.job.clone(),
+            package: None,
+        })
+    }
+
+    fn make(&mut self, document: Document, accepts_errors: bool) -> Result<Output> {
         let directories =
             paths::output_directories(&self.directory, &self.build_directory, &self.engine);
         for directory in directories {
@@ -359,7 +391,7 @@ impl Compiler<'_> {
         // It could be a link to another file.
         remove(&settings)?;
         fs::write(&settings, self.settings(document)).map_err(Error::write(&settings))?;
-        let result = self.run_as_needed(document);
+        let result = self.run_as_needed(document, accepts_errors);
         remove(&settings)?;
         let (run, directory) = result?;
         let output = Output {
@@ -367,8 +399,11 @@ impl Compiler<'_> {
             job: self.job.clone(),
             package: run.package,
         };
-        if document != Document::Strategy {
+        if document != Document::Strategy && !accepts_errors {
             self.make_pdf(&output)?;
+        } else if accepts_errors {
+            // Nothing may be drawn.
+            self.make_pdf(&output).ok();
         }
         Ok(output)
     }
@@ -395,13 +430,17 @@ impl Compiler<'_> {
         settings
     }
 
-    fn run_as_needed(&mut self, document: Document) -> Result<(Run, PathBuf)> {
+    fn run_as_needed(
+        &mut self,
+        document: Document,
+        accepts_errors: bool,
+    ) -> Result<(Run, PathBuf)> {
         let mut run = self.run(document)?;
         // latexmk does it by itself. The strategies do not need references.
         if run.rerun && !run.latexmk && document != Document::Strategy {
             run = self.run(document)?;
         }
-        if !run.errors.is_empty() {
+        if !run.errors.is_empty() && !accepts_errors {
             let errors = run.errors;
             return Err(Error::Latex { document, errors });
         }

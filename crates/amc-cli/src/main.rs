@@ -346,7 +346,7 @@ struct Origin {
     /// Name of an example: see the command models
     #[arg(long)]
     model: Option<String>,
-    /// Source (.tex or .txt), or ZIP archive of all its files. They are copied
+    /// Source (.tex, .typ or .txt), or ZIP archive of all its files. They are copied
     #[arg(long)]
     file: Option<PathBuf>,
 }

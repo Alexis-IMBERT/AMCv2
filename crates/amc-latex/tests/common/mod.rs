@@ -43,6 +43,7 @@ fn same(a: &Json, b: &Json) -> bool {
     }
 }
 
+#[allow(dead_code)]
 pub fn compare(project: &Project, case: &Path) {
     let expected = std::fs::read_to_string(case.join("expected.json")).unwrap();
     let expected: serde_json::Map<String, Json> = serde_json::from_str(&expected).unwrap();

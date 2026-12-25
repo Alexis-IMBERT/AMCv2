@@ -175,7 +175,7 @@ pub fn create(directory: &Path, origin: Origin) -> Result<Project> {
             None
         }
         Origin::File(file) => {
-            if !(has_extension(file, "tex") || has_extension(file, "txt")) {
+            if !["tex", "txt", "typ"].iter().any(|e| has_extension(file, e)) {
                 return Err(Error::NotASource(file.to_owned()));
             }
             let name = file.file_name().unwrap_or_default();
@@ -199,6 +199,8 @@ pub fn create(directory: &Path, origin: Origin) -> Result<Project> {
         };
         let filter = if has_extension(&source, "txt") {
             "plain"
+        } else if has_extension(&source, "typ") {
+            "typst"
         } else {
             "latex"
         };
@@ -262,9 +264,11 @@ fn has_source(project: &Project) -> bool {
     })
 }
 
-/// The only LaTeX file that is a whole document, or the only AMC-TXT file.
+/// The only LaTeX file that is a whole document, or the only file in Typst with an
+/// exam, or the only AMC-TXT file.
 fn main_source(directory: &Path) -> Result<PathBuf> {
     let mut latex = Vec::new();
+    let mut typst = Vec::new();
     let mut texts = Vec::new();
     for entry in fs::read_dir(directory).map_err(Error::write(directory))? {
         let entry = entry.map_err(Error::write(directory))?;
@@ -278,11 +282,19 @@ fn main_source(directory: &Path) -> Result<PathBuf> {
             if content.lines().any(is_code) {
                 latex.push(name);
             }
+        } else if has_extension(&name, "typ") {
+            let content = read(&entry.path())?;
+            if content.contains("exam.with(") || content.contains("#exam(") {
+                typst.push(name);
+            }
         } else if has_extension(&name, "txt") {
             texts.push(name);
         }
     }
-    let mut sources = if latex.is_empty() { texts } else { latex };
+    let found = [latex, typst, texts]
+        .into_iter()
+        .find(|found| !found.is_empty());
+    let mut sources = found.unwrap_or_default();
     sources.sort();
     match (sources.pop(), sources.is_empty()) {
         (Some(source), true) => Ok(source),

@@ -70,6 +70,7 @@ enum Format {
     LatexWithHeader,
     /// AMC-TXT.
     Text,
+    Typst,
 }
 
 impl Settings {
@@ -77,7 +78,12 @@ impl Settings {
         let options = project.options();
         let text = |key| options.text(key).filter(|value| !value.is_empty());
         let path = |key, default| project.shortcuts().resolve(text(key).unwrap_or(default));
+        let source = project
+            .shortcuts()
+            .resolve(text("texsrc").ok_or(Error::NoSource)?);
         let format = match text("filter").unwrap_or_default() {
+            "" if is_typst(&source) => Format::Typst,
+            "typst" => Format::Typst,
             "" => Format::Latex,
             "latex" => Format::LatexWithHeader,
             "plain" => Format::Text,
@@ -103,9 +109,7 @@ impl Settings {
             value.map_or(default, |value| !matches!(value, "" | "0"))
         };
         Ok(Self {
-            source: project
-                .shortcuts()
-                .resolve(text("texsrc").ok_or(Error::NoSource)?),
+            source,
             engine: Engine::new(text("moteur_latex_b").unwrap_or("pdflatex")),
             sheets: sheets(options)?,
             package_options: text("add_package_options").unwrap_or_default().to_owned(),
@@ -126,7 +130,19 @@ impl Settings {
     }
 }
 
+/// Whether this file has the usual extension of the sources in Typst.
+fn is_typst(source: &Path) -> bool {
+    source
+        .extension()
+        .is_some_and(|extension| extension.eq_ignore_ascii_case("typ"))
+}
+
 impl Settings {
+    /// Whether the source is written in Typst, which needs no other program.
+    pub fn is_typst(&self) -> bool {
+        self.format == Format::Typst
+    }
+
     /// Place of a document made from the source.
     pub fn document(&self, document: Document) -> Option<&Path> {
         self.documents.get(&document).map(PathBuf::as_path)
@@ -189,7 +205,7 @@ struct Header {
 impl Header {
     fn new(settings: &Settings, log: &mut dyn FnMut(&str)) -> Result<Self> {
         match settings.format {
-            Format::Latex => Ok(Self::default()),
+            Format::Latex | Format::Typst => Ok(Self::default()),
             Format::LatexWithHeader => Self::read(&settings.source),
             Format::Text => {
                 let translation = amc_txt::translate(&settings.source, settings.language)?;
@@ -243,6 +259,8 @@ struct Builder<'a> {
     settings: &'a Settings,
     header: Header,
     compiler: Compiler<'a>,
+    /// Folder whose files a source in Typst can read.
+    root: PathBuf,
     /// Whether the file that LaTeX compiles is ready.
     preprocessed: bool,
 }
@@ -260,7 +278,7 @@ impl<'a> Builder<'a> {
         let engine = header.engine.as_deref().map(Engine::new);
         let engine = engine.unwrap_or_else(|| settings.engine.clone());
         paths::check(project, settings, &engine)?;
-        if !settings.allow_commands {
+        if !settings.allow_commands && !settings.is_typst() {
             if !header.preprocess.is_empty() {
                 return Err(Error::CommandNotAllowed(header.preprocess.join(" ")));
             }
@@ -304,11 +322,58 @@ impl<'a> Builder<'a> {
                 first_sheet: None,
                 log,
             },
+            root: if paths::is_inside(project, &settings.source) {
+                project.directory().to_owned()
+            } else {
+                source_directory(settings).to_owned()
+            },
             preprocessed: false,
         })
     }
 
     fn build(&mut self, document: Document) -> Result<Output> {
+        if self.settings.is_typst() {
+            return self.build_typst(document);
+        }
+        self.write_source()?;
+        self.compiler.compile(document)
+    }
+
+    /// Writes the same files as LaTeX.
+    fn build_typst(&mut self, document: Document) -> Result<Output> {
+        let compiler = &mut self.compiler;
+        (compiler.log)(&format!("% {document}: {}", self.settings.source.display()));
+        let output = amc_typst::compile(&amc_typst::Job {
+            root: &self.root,
+            source: &self.settings.source,
+            kind: match document {
+                Document::Subject | Document::Strategy => amc_typst::Kind::Subject,
+                Document::Solution => amc_typst::Kind::Solution,
+                Document::Catalog => amc_typst::Kind::Catalog,
+                Document::IndividualSolution => amc_typst::Kind::IndividualSolution,
+            },
+            sheets: (self.settings.sheets > 0).then_some(self.settings.sheets),
+            first_sheet: compiler.first_sheet,
+        })?;
+        for warning in &output.warnings {
+            (compiler.log)(warning);
+        }
+        let inputs = output.inputs.iter();
+        let inputs: String = inputs
+            .map(|path| format!("INPUT {}\n", path.display()))
+            .collect();
+        let inputs = format!("PWD {}\n{inputs}", compiler.directory.display());
+        let files: [(&str, &[u8]); 4] = [
+            ("pdf", &output.pdf),
+            ("xy", output.positions.as_bytes()),
+            ("amc", output.description.as_bytes()),
+            ("fls", inputs.as_bytes()),
+        ];
+        compiler.write(&files)
+    }
+
+    /// Writes the file that LaTeX compiles.
+    fn write_source(&mut self) -> Result<()> {
         if !self.preprocessed || self.header.each_document {
             if let Some(latex) = &self.header.translation {
                 let path = &self.settings.filtered_source;
@@ -318,7 +383,7 @@ impl<'a> Builder<'a> {
             }
             self.preprocessed = true;
         }
-        self.compiler.compile(document)
+        Ok(())
     }
 
     /// Makes a copy of the source, and runs the program that changes it.
