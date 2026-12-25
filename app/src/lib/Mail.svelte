@@ -82,7 +82,7 @@
 {/snippet}
 
 <section>
-  <nav aria-label={t("tab-mail")}>
+  <nav aria-label={t("tab-mail")} data-guide="mail-steps">
     {#each mailSteps as step, index (step)}
       <button
         aria-current={work.step === step ? "step" : undefined}

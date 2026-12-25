@@ -59,6 +59,7 @@
   <div class="actions">
     <button
       class="primary"
+      data-guide="marks-compute"
       disabled={!isMade || busy !== null || isBusy(project)}
       onclick={() => run("marks", core.computeMarks)}
     >
@@ -66,6 +67,7 @@
     </button>
     <button
       disabled={!isMade || busy !== null || isBusy(project)}
+      data-guide="marks-strategy"
       aria-describedby="strategy-hint"
       onclick={() => run("strategy", core.updateStrategy)}
     >
@@ -75,7 +77,7 @@
       <span>{t("average", { count: marks.length, average: number(average) })}</span>
     {/if}
   </div>
-  <div class="actions">
+  <div class="actions" data-guide="marks-rounding">
     <!-- The marks follow this choice at once. -->
     <Rounding
       {project}

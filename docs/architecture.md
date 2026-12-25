@@ -550,6 +550,8 @@ L'application demande avant de lancer d'autres programmes que LaTeX, avant d'eff
 
 Une étape est verrouillée tant que ce dont elle a besoin manque (documents, scans, notes, étudiants, copies annotées), et l'application dit quoi. Une étape qui a déjà des données est ouverte, même dans un projet fait par AMC : seules les bases sont regardées (`app/src/lib/steps.ts`).
 
+Un guide présente chaque écran la première fois qu'il est ouvert, une bulle par élément (`app/src/lib/guide.ts`). Il ne bloque pas la page, se passe, s'arrête ou se relance avec le bouton « Guide », et saute ce que le projet n'a pas encore. Ce qui a été vu est gardé dans l'application, pas dans le projet.
+
 Une page lue peut être déclarée vérifiée, corrigée ou non. AMC n'a pas cette notion : elle est gardée dans `data/amcv2-verified.sqlite`, qu'il ignore, avec la date du scan et les seuils. Un nouveau scan ou d'autres seuils peuvent cocher d'autres cases : la page est alors à vérifier de nouveau.
 
 Un clic sur une case ne change qu'elle : les autres gardent leur état dans la base, même si l'écran est en retard. Un seul travail long (documents, import, notes, association, annotation, exports) tourne à la fois sur un projet, et il continue si l'on change d'onglet.

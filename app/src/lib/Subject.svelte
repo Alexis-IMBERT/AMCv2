@@ -68,14 +68,14 @@
 <section>
   {#if work.subject}
     <h2>{t("source")}</h2>
-    <div class="row">
+    <div class="row" data-guide="subject-source">
       <span class="path">{work.subject.source}</span>
       <button onclick={() => open(null)}>{t("open-source")}</button>
     </div>
     {#if isKept}
       <p class="muted">{t("sheets-count", { count: made })}</p>
     {:else}
-      <label>
+      <label data-guide="subject-sheets">
         {t("set-nombre_copies")}
         <input
           type="number"
@@ -145,6 +145,7 @@
       <div class="actions">
         {#if !isKept}
           <button
+            data-guide="subject-make"
             class={{ primary: mustMake }}
             disabled={isBusy(project) && !settings.busy}
             onclick={make}
@@ -153,6 +154,7 @@
           </button>
         {/if}
         <button
+          data-guide="subject-print"
           class={{ primary: isMade && (isKept || !mustMake) }}
           disabled={!isMade || work.busy}
           onclick={() => (isPrinting = true)}

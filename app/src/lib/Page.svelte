@@ -131,6 +131,7 @@
     <h2>{t("sheet", { sheet: sheetName(page) })}, {t("page", { page: page.page })}</h2>
     {#if page.verified}<span class="verified" role="status">✓ {t("state-verified")}</span>{/if}
     <button
+      data-guide="pages-verify"
       class={["verify", { primary: !page.verified }]}
       disabled={waiting > 0 || blocked || page.status === "missing"}
       title="V"
@@ -151,7 +152,7 @@
   {#if error}<p class="error" role="alert">{error}</p>{/if}
   {#if imageError}<p class="error" role="alert">{t("image-error", { error: imageError })}</p>{/if}
   {#if area && content}
-    <div class="sheet" style:aspect-ratio={`${area.width} / ${area.height}`}>
+    <div class="sheet" data-guide="pages-page" style:aspect-ratio={`${area.width} / ${area.height}`}>
       {#if image}
         <img
           src={image}

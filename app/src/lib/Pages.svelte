@@ -69,10 +69,10 @@
 {:else}
   <div class="pages">
     <aside>
-      <div class="import">
+      <div class="import" data-guide="pages-import">
         <ImportScans {project} />
       </div>
-      <div class="filters">
+      <div class="filters" data-guide="pages-filters">
         {#each filters as name (name)}
           <button aria-pressed={filter === name} onclick={() => choose(name)}>
             {t(`filter-${name}`)} <span class="muted">{count(name)}</span>
@@ -92,7 +92,7 @@
           count: count("verified") + count("unverified"),
         })}
       </p>
-      <ul>
+      <ul data-guide="pages-list">
         {#each shown as entry (key(entry))}
           <li id={`page-${key(entry)}`}>
             <button

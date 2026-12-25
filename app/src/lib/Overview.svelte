@@ -94,9 +94,9 @@
   {/if}
   {#if error}<p class="error" role="alert">{error}</p>{/if}
   {#if !overview.outdated}
-    <ol>
+    <ol data-guide="overview-steps">
       {#each steps as step, index (step)}
-        <li class={{ next: step === next }}>
+        <li class={{ next: step === next }} data-guide={step === next ? "overview-next" : undefined}>
           <span class={["number", { done: isDone(step, overview) }]} aria-hidden="true">
             {isDone(step, overview) ? "✓" : index + 1}
           </span>
