@@ -1377,7 +1377,9 @@
     if item.vertical {
       grid(columns: 1, row-gutter: conf.spacing.code-row, ..cells)
     } else {
-      cells.join(h(conf.spacing.code-column))
+      // On one line, even in a narrow column.
+      let row = cells.join(h(conf.spacing.code-column))
+      context block(width: measure(row).width, row)
     }
     _message("FQ")
   })

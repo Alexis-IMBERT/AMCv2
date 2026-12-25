@@ -514,6 +514,14 @@ impl Converter<'_> {
                     out.line();
                 }
                 self.reader.skip_spaces();
+                // LaTeX drops these spaces at the start of a line.
+                while self.reader.is_command("hspace")
+                    && self.reader.after_spaces(2).last().map(|t| &t.tok) != Some(&Tok::Char('*'))
+                {
+                    self.reader.next();
+                    self.reader.argument();
+                    self.reader.skip_spaces();
+                }
             }
             "par" | "endgraf" => out.paragraph(),
             "noindent" => {
@@ -547,6 +555,20 @@ impl Converter<'_> {
                     self.reader.take_char('*');
                     self.length_argument(name)
                 };
+                // In a paragraph, the space comes after the line: two rows of
+                // dots share it.
+                while out
+                    .out
+                    .trim_end_matches([' ', '\n'])
+                    .ends_with("#name-dots")
+                    && !out.out.ends_with("\n\n")
+                    && self.reader.peek_after_spaces() == Some(&Tok::Cmd("dotfill".into()))
+                {
+                    self.reader.skip_spaces();
+                    self.reader.next();
+                    out.trim_spaces();
+                    out.code("name-dots");
+                }
                 if let Some(length) = length {
                     self.vertical(&length, out);
                 }

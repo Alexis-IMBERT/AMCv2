@@ -206,7 +206,8 @@ impl Converter<'_> {
                 // After its label.
                 let rest = self.reader.swap(std::mem::take(item));
                 let label = self.reader.optional();
-                *item = self.reader.swap(rest).into_iter().rev().collect();
+                *item = self.reader.swap(vec![]).into_iter().rev().collect();
+                self.reader.restore(rest);
                 item.splice(0..0, start.iter().cloned());
                 if let Some(label) = label {
                     let line = self.reader.line;

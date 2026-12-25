@@ -345,3 +345,26 @@ fn the_first_line_of_a_code_is_on_the_line_of_the_text() {
     let conversion = subject("", "", latex);
     assert!(conversion.typst.contains(expected), "{}", conversion.typst);
 }
+
+#[test]
+fn the_text_after_a_list_with_a_style() {
+    for count in 1..=4 {
+        let items = "\\item one\n".repeat(count);
+        let latex = format!("\\begin{{itemize}}\\em\n{items}\\end{{itemize}}\nWhat comes after.");
+        let typst = body(&latex).typst;
+        assert!(typst.ends_with("What comes after."), "{typst}");
+        assert_eq!(typst.matches("one").count(), count, "{typst}");
+    }
+}
+
+#[test]
+fn spaces_where_latex_drops_or_moves_them() {
+    assert_eq!(body("a\\\\\n\\hspace{2em}b").typst, "a \\\nb");
+    assert!(body("a\\\\\n\\hspace*{2em}b").typst.contains("#h(2em)b"));
+    // Both rows of dots are on the same line.
+    let dots = "\\vspace*{1cm}\\dotfill\n";
+    let typst = body(&dots.repeat(2)).typst;
+    assert!(typst.contains("#name-dots#name-dots"), "{typst}");
+    let typst = body(&format!("{dots}\n{dots}")).typst;
+    assert!(!typst.contains("#name-dots#name-dots"), "{typst}");
+}
