@@ -69,11 +69,13 @@
       if (box) await core.setBox(target.project, target.page, box, !box.ticked);
     });
   }
-  function verify() {
-    if (blocked || page.status === "missing") return;
-    const value = !page.verified;
-    change(() => core.setVerified(target.project, target.page, value));
-    if (value) verified();
+  function verify(value: boolean) {
+    if (blocked || waiting > 0 || page.status === "missing") return;
+    change(async () => {
+      await core.setVerified(target.project, target.page, value);
+      // Not before: an error must be seen on its page.
+      if (value && !closed) verified();
+    });
   }
   let section: HTMLElement;
   const scroll = (direction: number) =>
@@ -87,7 +89,7 @@
     else if (event.key === "PageDown") scroll(1);
     else if (event.key === "PageUp") scroll(-1);
     // Not when the key is kept down: several pages would be verified.
-    else if (event.key.toLowerCase() === "v" && !event.repeat) verify();
+    else if (event.key.toLowerCase() === "v" && !event.repeat) verify(true);
     else return;
     event.preventDefault();
   }
@@ -106,8 +108,8 @@
   /** Half of the side of a box. */
   const radius = ([a, b]: core.ReadBox["corners"]) => Math.hypot(b[0] - a[0], b[1] - a[1]) / 2;
 
+  let closed = false;
   onMount(() => {
-    let closed = false;
     void settled().then(load);
     core.pageImage(target.project, target.page).then(
       (file) => {
@@ -135,7 +137,7 @@
       class={["verify", { primary: !page.verified }]}
       disabled={waiting > 0 || blocked || page.status === "missing"}
       title="V"
-      onclick={verify}
+      onclick={() => verify(!page.verified)}
     >
       {t(page.verified ? "unverify" : "verify")}
     </button>

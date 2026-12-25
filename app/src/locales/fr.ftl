@@ -659,3 +659,4 @@ guide-results-export = Pour un tableur, un logiciel de notes ou l'affichage.
 guide-results-annotate = Crée un PDF par copie, avec les cases justes et fausses et la note. Il faut le faire avant l'envoi par courriel.
 guide-mail-start = Étape 6. Chaque étudiant reçoit sa copie annotée. Rien ne part sans votre confirmation.
 guide-mail-steps = Configurez votre compte, relisez les courriels, puis envoyez d'abord un essai à vous-même. Beaucoup d'établissements demandent d'être sur leur réseau ou leur VPN.
+mail-test-abandoned = L'essai est abandonné. S'il était déjà parti, vous le recevrez quand même.

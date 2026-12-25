@@ -651,3 +651,4 @@ guide-results-export = For a spreadsheet, a marks application, or to display.
 guide-results-annotate = Makes a PDF for each sheet, with the right and wrong boxes and the mark. It must be done before sending emails.
 guide-mail-start = Step 6. Each student receives the annotated sheet. Nothing leaves without your confirmation.
 guide-mail-steps = Configure your account, read the emails, then first send a test to yourself. Many institutions require their network or their VPN.
+mail-test-abandoned = The test was given up. If it had already left, you will still receive it.

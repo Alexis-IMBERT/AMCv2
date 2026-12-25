@@ -142,7 +142,11 @@
         {/if}
         <div class="end">
           {#if next && reason(next)}<span class="muted" id="next-reason">{reason(next)}</span>{/if}
-          <button onclick={() => show(previous ?? "overview")}>
+          <button
+            disabled={reason(previous) !== ""}
+            title={reason(previous)}
+            onclick={() => show(previous ?? "overview")}
+          >
             ‹ {t(previous ? "step-previous" : "tab-overview")}
           </button>
           {#if next}

@@ -305,6 +305,7 @@
             <button disabled={work.stopping} onclick={() => work.stop()}>{t("cancel")}</button>
           </div>
         {/if}
+        {#if work.abandoned}<p class="notice" role="status">{t("mail-test-abandoned")}</p>{/if}
         {#if work.tested}<p role="status">{t("mail-tested", { sender: work.mails.sender })}</p>{/if}
       {/if}
     {/if}

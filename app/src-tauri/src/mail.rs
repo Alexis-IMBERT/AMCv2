@@ -60,10 +60,10 @@ pub struct Defaults {
     columns: Vec<String>,
 }
 
-/// Emails that the user has seen: nothing else is sent.
 /// Time between two looks at what the user asked.
 const STEP: Duration = Duration::from_millis(100);
 
+/// Emails that the user has seen: nothing else is sent.
 struct Prepared {
     project: PathBuf,
     mailing: Mailing,
