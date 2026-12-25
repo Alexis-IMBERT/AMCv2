@@ -4,7 +4,9 @@ Réécriture d'[Auto Multiple Choice](https://gitlab.com/auto-multiple-choice/au
 
 [Site en français](https://alexis-imbert.github.io/AMCv2/) · [Website in English](https://alexis-imbert.github.io/AMCv2/en/)
 
-> **En développement.** Aucune version n'est encore publiée : pour l'essayer, il faut le compiler.
+**[Télécharger pour macOS, Windows ou Linux](https://alexis-imbert.github.io/AMCv2/#telechargement)**, avec l'aide au premier lancement (l'application n'est pas signée). Les fichiers sont aussi dans la [dernière version](https://github.com/Alexis-IMBERT/AMCv2/releases/latest).
+
+> **Premières versions.** Travaillez sur une copie de vos projets. LaTeX est nécessaire pour créer un sujet.
 
 ![L'application montre une copie scannée, avec les cases lues comme cochées en rouge](site/images/pages-fr.webp)
 
@@ -45,7 +47,7 @@ La méthode, les écarts et les cas exclus sont dans la [documentation technique
 
 - **Dans l'application** : créer ou ouvrir un projet, fabriquer le sujet, importer les scans, corriger les cases, noter, associer les étudiants, annoter les copies, exporter les notes, imprimer, envoyer les courriels, changer les réglages.
 - **En ligne de commande seulement** : copies anonymes et scores externes, pages réunies par code.
-- **Installateurs** : macOS, Linux et Windows, non signés, joints à la première version quand elle sera publiée.
+- **Installateurs** : macOS, Linux et Windows, non signés, joints à chaque [version](https://github.com/Alexis-IMBERT/AMCv2/releases). Ils contiennent l'application, pas la ligne de commande.
 - **Pas encore** : sujets en Typst, après la V1.
 
 Limites connues :
@@ -56,9 +58,9 @@ Limites connues :
 - aucune vraie imprimante n'a encore été essayée ; sous Windows, l'impression directe l'a été avec l'imprimante PDF du système ;
 - l'application est compilée et testée automatiquement sur les trois systèmes, et a été essayée sous Linux et macOS, pas encore sous Windows.
 
-## Essayer
+## Compiler
 
-Il faut [Rust](https://rustup.rs) et un compilateur C. Travaillez sur une copie de votre projet.
+Pour la ligne de commande, il faut [Rust](https://rustup.rs) et un compilateur C. Travaillez sur une copie de votre projet.
 
 ```sh
 cargo build --release -p amc-cli   # crée target/release/amcv2
@@ -101,7 +103,7 @@ cargo test --workspace
 
 - [Architecture et comparaisons avec AMC](docs/architecture.md)
 - [Inventaire des fonctionnalités d'AMC](docs/inventaire.md)
-- Site : fichiers de `site/`, sans compilation, en français et en anglais. Il est publié quand ces fichiers changent sur `main`.
+- Site : fichiers de `site/`, en français et en anglais. `tools/site.py` y met les liens de la dernière version. Il est publié quand ces fichiers changent sur `main`, et après chaque version.
 
 ## Contribuer
 

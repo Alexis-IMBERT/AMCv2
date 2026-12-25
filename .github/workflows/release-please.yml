@@ -32,3 +32,11 @@ jobs:
       contents: write
     with:
       tag: ${{ needs.release-please.outputs.tag }}
+
+  site:
+    needs: installers
+    uses: ./.github/workflows/site.yml
+    permissions:
+      contents: read
+      pages: write
+      id-token: write

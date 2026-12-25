@@ -6,7 +6,7 @@
     <title>AMCv2 : vos QCM papier, compatibles avec Auto Multiple Choice</title>
     <meta
       name="description"
-      content="AMCv2 ouvre les projets Auto Multiple Choice existants et corrige des défauts d'AMC. Application libre pour Linux, macOS et Windows, en cours de développement."
+      content="AMCv2 ouvre les projets Auto Multiple Choice existants et corrige des défauts d'AMC. Application libre pour Linux, macOS et Windows, à télécharger."
     />
     <link rel="canonical" href="https://alexis-imbert.github.io/AMCv2/" />
     <link rel="alternate" hreflang="fr" href="https://alexis-imbert.github.io/AMCv2/" />
@@ -18,6 +18,7 @@
     <header>
       <nav>
         <strong><img src="images/icon.svg" alt="" width="32" height="32" />AMCv2</strong>
+        <a href="#telechargement">Télécharger</a>
         <a href="#compatibilite">Compatibilité</a>
         <a href="#problemes">Problèmes résolus</a>
         <a href="#avancement">Avancement</a>
@@ -29,13 +30,13 @@
         sujets, lecture des copies scannées, notation. Il garde le format des projets d'AMC et corrige
         plusieurs de ses défauts.
       </p>
-      <p class="state">
-        <strong>En développement.</strong> Aucune version n'est encore publiée : pour l'essayer, il faut
-        le compiler.
-      </p>
       <p class="actions">
-        <a href="https://github.com/Alexis-IMBERT/AMCv2">Suivre le projet sur GitHub</a>
-        <a href="#essayer">Le compiler</a>
+        <a id="download" href="#telechargement">Télécharger</a>
+        <a href="https://github.com/Alexis-IMBERT/AMCv2">Voir le code sur GitHub</a>
+      </p>
+      <p class="state">
+        Version <span data-version></span>, l'une des premières : travaillez sur une copie de vos projets.
+        <a href="#premier-lancement">Aide au premier lancement</a>
       </p>
       <figure>
         <img
@@ -52,6 +53,81 @@
     </header>
 
     <main>
+      <section id="telechargement" class="tint">
+        <h2>Télécharger AMCv2</h2>
+        <p>
+          Version <span data-version></span>, gratuite et libre, pour macOS, Windows et Linux.
+          <a href="https://github.com/Alexis-IMBERT/AMCv2/releases/latest">Nouveautés et empreintes SHA-256</a>.
+        </p>
+        <div class="downloads">
+          <article data-system="macos" data-label="Télécharger pour macOS">
+            <h3>macOS</h3>
+            <p>Un seul fichier pour les Mac Apple Silicon et Intel.</p>
+            <p class="file">
+              <a data-file="dmg" href="https://github.com/Alexis-IMBERT/AMCv2/releases/latest">Télécharger le .dmg</a>
+              <span class="size" data-size="dmg"></span>
+            </p>
+          </article>
+          <article data-system="windows" data-label="Télécharger pour Windows">
+            <h3>Windows</h3>
+            <p>Windows 64 bits.</p>
+            <p class="file">
+              <a data-file="exe" href="https://github.com/Alexis-IMBERT/AMCv2/releases/latest">Télécharger le .exe</a>
+              <span class="size" data-size="exe"></span>
+            </p>
+          </article>
+          <article data-system="linux" data-label="Télécharger pour Linux">
+            <h3>Linux</h3>
+            <p>Ordinateurs x86-64, avec un système au moins aussi récent qu'Ubuntu 22.04.</p>
+            <p class="file">
+              <a data-file="deb" href="https://github.com/Alexis-IMBERT/AMCv2/releases/latest">Télécharger le .deb</a>
+              <span class="size" data-size="deb"></span>
+              <span>Debian, Ubuntu et dérivés</span>
+            </p>
+            <p class="file">
+              <a data-file="rpm" href="https://github.com/Alexis-IMBERT/AMCv2/releases/latest">Télécharger le .rpm</a>
+              <span class="size" data-size="rpm"></span>
+              <span>Fedora</span>
+            </p>
+            <p class="file">
+              <a data-file="AppImage" href="https://github.com/Alexis-IMBERT/AMCv2/releases/latest">Télécharger le .AppImage</a>
+              <span class="size" data-size="AppImage"></span>
+              <span>sans installation</span>
+            </p>
+          </article>
+          <h3 id="others" hidden>Pour les autres systèmes</h3>
+        </div>
+        <p>
+          Pour créer un sujet, il faut aussi installer LaTeX (TeX Live, MacTeX ou MiKTeX). Il n'est pas
+          nécessaire pour lire et noter des copies.
+        </p>
+
+        <h3 id="premier-lancement">Au premier lancement</h3>
+        <p>
+          L'application n'est pas encore signée : macOS et Windows affichent un avertissement. Ne continuez
+          que si le fichier vient de cette page ou de GitHub.
+        </p>
+        <ul>
+          <li>
+            <strong>macOS :</strong> essayez d'ouvrir AMCv2, puis allez dans Réglages Système, « Confidentialité et
+            sécurité », et cliquez sur « Ouvrir quand même »
+            (<a href="https://support.apple.com/fr-fr/102445">aide d'Apple</a>). Un Mac géré par un
+            établissement peut l'interdire.
+          </li>
+          <li>
+            <strong>Windows :</strong> dans la fenêtre bleue, cliquez sur « Informations complémentaires », puis
+            « Exécuter quand même ». Si le Contrôle intelligent des applications de Windows 11 est
+            actif, il peut bloquer AMCv2 sans proposer d'exception
+            (<a href="https://support.microsoft.com/windows/smart-app-control-faq-285ea03d-fa88-4d56-882e-6698afdb7003"
+              >aide de Microsoft</a
+            >).
+          </li>
+          <li>
+            <strong>AppImage :</strong> rendez le fichier exécutable (<code>chmod +x</code>) avant de l'ouvrir.
+          </li>
+        </ul>
+      </section>
+
       <section id="compatibilite">
         <h2>Compatible avec vos projets AMC</h2>
         <ul>
@@ -239,10 +315,6 @@
           <div>
             <h3>Pas encore</h3>
             <ul>
-              <li>
-                version à télécharger : les installateurs pour macOS, Linux et Windows sont prêts, mais
-                pas encore publiés
-              </li>
               <li>sujets écrits en Typst, après la V1</li>
             </ul>
           </div>
@@ -275,6 +347,7 @@
       <section id="essayer" class="tint">
         <h2>Compiler AMCv2</h2>
         <p>
+          Pour la ligne de commande, qui n'est pas dans les fichiers à télécharger, ou pour participer.
           Il faut Git, un compilateur C et <a href="https://rustup.rs">Rust</a>. Travaillez sur une copie
           de votre projet.
         </p>
@@ -284,7 +357,7 @@ cargo run --release -p amc-cli -- info /chemin/vers/un/projet-amc</code></pre>
         <p>
           <code>info</code> décrit le projet sans le modifier. Les autres commandes et l'application sont
           décrites dans le
-          <a href="https://github.com/Alexis-IMBERT/AMCv2#essayer">README</a>. Un projet AMC s'ouvre mal ?
+          <a href="https://github.com/Alexis-IMBERT/AMCv2#compiler">README</a>. Un projet AMC s'ouvre mal ?
           <a href="https://github.com/Alexis-IMBERT/AMCv2/issues">Signalez-le</a>, sans joindre de données
           d'étudiants.
         </p>
@@ -301,5 +374,6 @@ cargo run --release -p amc-cli -- info /chemin/vers/un/projet-amc</code></pre>
         est l'œuvre d'Alexis Bienvenüe et de ses contributeurs. AMCv2 est un projet distinct.
       </p>
     </footer>
+    <script src="download.js"></script>
   </body>
 </html>
