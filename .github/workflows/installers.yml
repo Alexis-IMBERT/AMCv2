@@ -110,6 +110,12 @@ jobs:
           mkdir release
           find installers -type f -exec mv -n -t release {} +
           cd release
+          # Without the version: the site links to releases/latest/download/<name>.
+          mv -- *.dmg AMCv2-macos-universal.dmg
+          mv -- *.exe AMCv2-windows-x64-setup.exe
+          for kind in AppImage deb rpm; do
+            mv -- *."$kind" "AMCv2-linux-x86_64.$kind"
+          done
           for kind in dmg deb rpm AppImage exe; do
             test "$(find . -name "*.$kind" | wc -l)" -eq 1
           done

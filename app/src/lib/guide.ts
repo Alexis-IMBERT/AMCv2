@@ -7,7 +7,7 @@ export type Screen = "home" | Tab;
  * it is about, with the same `data-guide`. The first one is about the whole
  * screen. */
 export const guides: Record<Screen, readonly string[]> = {
-  home: ["start", "open", "new"],
+  home: ["start", "open", "new", "help"],
   overview: ["start", "steps", "next", "again"],
   subject: ["start", "source", "sheets", "make", "print", "settings", "next"],
   pages: ["start", "import", "filters", "list", "page", "verify"],
@@ -36,7 +36,13 @@ function read(): Stored {
     return { off: false, seen: [] };
   }
 }
-const store = (state: Stored) => localStorage.setItem(KEY, JSON.stringify(state));
+function store(state: Stored) {
+  try {
+    localStorage.setItem(KEY, JSON.stringify(state));
+  } catch {
+    // The guide will show itself again.
+  }
+}
 
 /** Whether the guide must show itself on a screen, which is then known. */
 export function visit(screen: Screen): boolean {

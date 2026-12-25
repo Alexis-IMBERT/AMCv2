@@ -323,8 +323,9 @@
   }
   section {
     grid-auto-rows: max-content;
-    height: 100%;
-    padding: 1.2rem 1.5rem;
+    /* Not a fixed height: the space at the end would be hidden by a long form. */
+    min-height: 100%;
+    padding: 1.2rem 1.5rem 3rem;
   }
   form,
   fieldset {

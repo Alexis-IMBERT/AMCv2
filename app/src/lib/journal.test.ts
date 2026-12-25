@@ -1,5 +1,5 @@
-import { expect, test } from "vitest";
-import { described } from "./journal";
+import { expect, test, vi } from "vitest";
+import { described, isJournalOn } from "./journal";
 
 test("never shows a password", () => {
   const values = { project: "/a", password: "secret", account: { user: "me", Password: "x" } };
@@ -10,6 +10,16 @@ test("never shows a password", () => {
     account: { user: "me", Password: "(hidden)" },
   });
   expect(described({ password: null })).toEqual({ password: null });
+});
+
+test("is on by default in the first versions only, and follows the choice of the user", () => {
+  let chosen: string | null = null;
+  vi.stubGlobal("localStorage", { getItem: () => chosen });
+  expect([isJournalOn("0.1.0"), isJournalOn("1.0.0"), isJournalOn("10.0.0")]).toEqual([true, false, false]);
+  chosen = "0";
+  expect(isJournalOn("0.1.0")).toBe(false);
+  chosen = "1";
+  expect(isJournalOn("1.0.0")).toBe(true);
 });
 
 test("cuts what is long", () => {
