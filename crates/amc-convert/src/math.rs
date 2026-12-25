@@ -63,15 +63,26 @@ pub fn convert(
     names: &[String],
 ) -> Result<String, String> {
     let rest = reader.swap(tokens);
-    let result = Math { reader, names }.sequence(&|_| false);
+    let result = Math {
+        reader,
+        names,
+        nested: 0,
+    }
+    .sequence(&|_| false);
     reader.restore(rest);
     result
 }
+
+/// How many pieces of a formula may contain each other. LaTeX draws the formulas
+/// that have more.
+const MOST_NESTED: usize = 100;
 
 struct Math<'a> {
     reader: &'a mut Reader,
     /// Variables of the Typst source, with the same names as their macros.
     names: &'a [String],
+    /// Pieces that are being read, one inside the other.
+    nested: usize,
 }
 
 /// A piece of a formula.
@@ -90,7 +101,25 @@ fn atom(text: impl Into<String>) -> Option<Atom> {
 }
 
 impl Math<'_> {
+    /// Reads a part that may contain itself, down to a limit.
+    fn within<T>(
+        &mut self,
+        read: impl FnOnce(&mut Self) -> Result<T, String>,
+    ) -> Result<T, String> {
+        if self.nested == MOST_NESTED {
+            return Err("nested".into());
+        }
+        self.nested += 1;
+        let result = read(self);
+        self.nested -= 1;
+        result
+    }
+
     fn sequence(&mut self, is_end: &dyn Fn(&Tok) -> bool) -> Result<String, String> {
+        self.within(|math| math.pieces(is_end))
+    }
+
+    fn pieces(&mut self, is_end: &dyn Fn(&Tok) -> bool) -> Result<String, String> {
         let mut out = String::new();
         while let Some(tok) = self.reader.peek() {
             if is_end(tok) {
@@ -286,6 +315,10 @@ impl Math<'_> {
     }
 
     fn atom(&mut self) -> Result<Option<Atom>, String> {
+        self.within(Self::one_atom)
+    }
+
+    fn one_atom(&mut self) -> Result<Option<Atom>, String> {
         let Some(tok) = self.reader.next() else {
             return Ok(None);
         };

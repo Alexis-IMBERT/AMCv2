@@ -1,6 +1,7 @@
 import { FluentBundle, FluentResource, type FluentVariable } from "@fluent/bundle";
 import en from "../locales/en.ftl?raw";
 import fr from "../locales/fr.ftl?raw";
+import { store, stored } from "./storage";
 
 export const languages = { en: "English", fr: "Français" } as const;
 export type Language = keyof typeof languages;
@@ -14,7 +15,7 @@ function bundle(language: string, text: string): FluentBundle {
 }
 
 function initial(): Language {
-  const chosen = localStorage.getItem("language") ?? navigator.language;
+  const chosen = stored("language") ?? navigator.language;
   return chosen.startsWith("fr") ? "fr" : "en";
 }
 
@@ -24,7 +25,7 @@ export const language = () => state.language;
 
 export function setLanguage(language: Language) {
   state.language = language;
-  localStorage.setItem("language", language);
+  store("language", language);
   document.documentElement.lang = language;
 }
 

@@ -1,6 +1,7 @@
 // Journal of what the application does. It is written on this computer only,
 // unless the user refuses it.
 import { invoke } from "@tauri-apps/api/core";
+import { store, stored } from "./storage";
 
 /** From `version.txt`, see `vite.config.ts`. */
 declare const __VERSION__: string;
@@ -12,13 +13,13 @@ export const isOnByDefault = (version = __VERSION__) => version.startsWith("0.")
 const LONGEST = 4000;
 
 export function isJournalOn(version = __VERSION__): boolean {
-  const chosen = localStorage.getItem(KEY);
+  const chosen = stored(KEY);
   return chosen === null ? isOnByDefault(version) : chosen === "1";
 }
 
 export function setJournal(isOn: boolean) {
   if (!isOn) record({ event: "off" });
-  localStorage.setItem(KEY, isOn ? "1" : "0");
+  store(KEY, isOn ? "1" : "0");
   if (isOn) start();
 }
 

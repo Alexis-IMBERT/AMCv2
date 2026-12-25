@@ -20,6 +20,10 @@ const STARTS_TEXT: &[&str] = &[
     "\\begin{tabular}",
 ];
 
+/// How many groups and switches may contain each other: each one takes room on
+/// the stack, which would otherwise overflow and stop the whole program.
+const MOST_NESTED: usize = 300;
+
 impl Converter<'_> {
     /// Converts these tokens, that make a group.
     pub(super) fn run(&mut self, tokens: Vec<Token>) -> String {
@@ -36,11 +40,19 @@ impl Converter<'_> {
     /// Converts all that is left in the current group.
     pub(super) fn rest(&mut self) -> String {
         let mut out = Markup::default();
+        if self.nested == MOST_NESTED {
+            let mut rest = self.reader.swap(vec![]);
+            rest.reverse();
+            self.lost(&lex::source(&rest), &mut out);
+            return out.out;
+        }
+        self.nested += 1;
         while !self.reader.is_empty() {
             if !self.reader.expand() {
                 self.step(&mut out);
             }
         }
+        self.nested -= 1;
         out.out
     }
 
