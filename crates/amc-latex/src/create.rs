@@ -9,7 +9,10 @@ use std::{
 use amc_project::Project;
 use serde::Serialize;
 
-use crate::{Error, Result, files::read};
+use crate::{
+    Error, Result,
+    sources::{Language, whole_subject},
+};
 
 /// Folders that AMC makes in its projects.
 const FOLDERS: [&str; 6] = [
@@ -64,6 +67,7 @@ macro_rules! model {
 
 const MODELS: &[Files] = &[
     model!("en/simple", "options.xml", "simple.tex"),
+    model!("en/typst", "options.xml", "typst.typ"),
     model!("en/simple-txt", "options.xml", "simple-txt.txt"),
     model!("en/separate", "options.xml", "separate.tex"),
     model!("en/groups", "groups.tex", "options.xml"),
@@ -88,6 +92,7 @@ const MODELS: &[Files] = &[
         "students.csv"
     ),
     model!("fr/simple", "options.xml", "simple.tex"),
+    model!("fr/typst", "options.xml", "typst.typ"),
     model!("fr/simple-txt", "options.xml", "simple-txt.txt"),
     model!("fr/ensemble", "ensemble.tex", "options.xml"),
     model!("fr/groupes", "groupes.tex", "options.xml"),
@@ -175,7 +180,7 @@ pub fn create(directory: &Path, origin: Origin) -> Result<Project> {
             None
         }
         Origin::File(file) => {
-            if !["tex", "txt", "typ"].iter().any(|e| has_extension(file, e)) {
+            if Language::of(file).is_none() {
                 return Err(Error::NotASource(file.to_owned()));
             }
             let name = file.file_name().unwrap_or_default();
@@ -197,13 +202,7 @@ pub fn create(directory: &Path, origin: Origin) -> Result<Project> {
             Some(source) => source,
             None => main_source(new.path())?,
         };
-        let filter = if has_extension(&source, "txt") {
-            "plain"
-        } else if has_extension(&source, "typ") {
-            "typst"
-        } else {
-            "latex"
-        };
+        let filter = Language::of(&source).unwrap_or(Language::Latex).filter();
         let source = format!("%PROJET/{}", source.to_string_lossy());
         project.set_options(&[("texsrc", &*source), ("filter", filter)])?;
     }
@@ -267,34 +266,24 @@ fn has_source(project: &Project) -> bool {
 /// The only LaTeX file that is a whole document, or the only file in Typst with an
 /// exam, or the only AMC-TXT file.
 fn main_source(directory: &Path) -> Result<PathBuf> {
-    let mut latex = Vec::new();
-    let mut typst = Vec::new();
-    let mut texts = Vec::new();
+    let mut found = Vec::new();
     for entry in fs::read_dir(directory).map_err(Error::write(directory))? {
         let entry = entry.map_err(Error::write(directory))?;
-        let name = PathBuf::from(entry.file_name());
-        if has_extension(&name, "tex") {
-            let content = read(&entry.path())?;
-            let is_code = |line: &str| {
-                let code = line.split('%').next().unwrap_or_default();
-                code.contains("\\documentclass") || code.contains("\\documentstyle")
-            };
-            if content.lines().any(is_code) {
-                latex.push(name);
-            }
-        } else if has_extension(&name, "typ") {
-            let content = read(&entry.path())?;
-            if content.contains("exam.with(") || content.contains("#exam(") {
-                typst.push(name);
-            }
-        } else if has_extension(&name, "txt") {
-            texts.push(name);
+        if let Some(language) = whole_subject(&entry.path())? {
+            found.push((language, PathBuf::from(entry.file_name())));
         }
     }
-    let found = [latex, typst, texts]
+    let of = |wanted| {
+        let same = found
+            .iter()
+            .filter(move |(language, _)| *language == wanted);
+        same.map(|(_, name)| name.clone()).collect::<Vec<_>>()
+    };
+    let mut sources = [Language::Latex, Language::Typst, Language::Text]
         .into_iter()
-        .find(|found| !found.is_empty());
-    let mut sources = found.unwrap_or_default();
+        .map(of)
+        .find(|sources| !sources.is_empty())
+        .unwrap_or_default();
     sources.sort();
     match (sources.pop(), sources.is_empty()) {
         (Some(source), true) => Ok(source),

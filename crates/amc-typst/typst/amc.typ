@@ -114,7 +114,7 @@
 )
 
 #let _one-line(name) = {
-  assert("\n" not in name, message: "the name of a question must be on one line")
+  assert("\n" not in name and "\r" not in name, message: "the name of a question must be on one line")
   name
 }
 

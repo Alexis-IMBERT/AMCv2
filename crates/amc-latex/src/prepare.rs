@@ -27,6 +27,9 @@ const PREVIOUS: &str = "previous-";
 /// Name of the variable with the letters that the subject misses.
 const MISSING_LETTERS: &str = "build:missingletters";
 
+/// Name of the variable with the source of the subject, in the project.
+const MADE_FROM: &str = "build:source";
+
 /// Start of the names of the variables that are options of the project.
 const OPTION: &str = "project:";
 /// Options that the LaTeX package or the source may give. The others
@@ -47,6 +50,9 @@ pub struct Settings {
     pub individual_solution: bool,
     /// Accepts to run the programs that the project asks for.
     pub allow_commands: bool,
+    /// Accepts to read the scoring from a source that has another name than that
+    /// of the subject, whose file is missing: somebody knows that it is the same.
+    pub renamed: bool,
     /// Accepts to erase the scans and the marks, after a backup.
     pub erase_captures: bool,
     /// Keeps the previous subject with its scans and its marks, for sheets that
@@ -117,6 +123,7 @@ impl Settings {
             catalog: boolean("prepare_catalog", true),
             individual_solution: boolean("prepare_indiv_solution", false),
             allow_commands: false,
+            renamed: false,
             erase_captures: false,
             keep_previous: false,
             language: Language::default(),
@@ -552,6 +559,7 @@ pub fn prepare(
             )?;
         }
         write_missing_letters(db, &missing_letters)?;
+        write_made_from(db, &versions::name_in_project(project, &settings.source))?;
         annotations_outdated(db)?;
         for (document, path) in &settings.documents {
             replaced.replace(path, files.get(document).map(PathBuf::as_path))?;
@@ -634,6 +642,63 @@ pub fn missing_letters(project: &Project) -> Result<Vec<String>> {
     Ok(letters.lines().map(str::to_owned).collect())
 }
 
+fn write_made_from(db: &Transaction, name: &str) -> Result<()> {
+    db.execute(
+        "INSERT OR REPLACE INTO layout_variables (name,value) VALUES (?,?)",
+        [MADE_FROM, name],
+    )?;
+    Ok(())
+}
+
+/// The source that made the current subject, relative to the project. It is not
+/// known if AMC made the subject, and the source did not change since.
+pub(crate) fn made_from(project: &Project) -> Result<Option<String>> {
+    let db = match project.database(Module::Layout) {
+        Err(amc_project::Error::Missing(_)) => return Ok(None),
+        db => db?,
+    };
+    let sql = "SELECT value FROM layout_variables WHERE name=?";
+    let name = db
+        .query_row(sql, [MADE_FROM], |row| row.get(0))
+        .optional()?;
+    Ok(name)
+}
+
+/// Keeps the name of the source that made the current subject, before another
+/// one takes its place in the options.
+pub(crate) fn keep_made_from(project: &Project, settings: &Settings) -> Result<()> {
+    if made_from(project)?.is_none() && has_sheets(project)? {
+        let name = versions::name_in_project(project, &settings.source);
+        update(project, Module::Layout, &[], |db| {
+            write_made_from(db, &name)
+        })?;
+    }
+    Ok(())
+}
+
+fn has_sheets(project: &Project) -> Result<bool> {
+    let db = match project.database(Module::Layout) {
+        Err(amc_project::Error::Missing(_)) => return Ok(false),
+        db => db?,
+    };
+    let sql = "SELECT EXISTS (SELECT * FROM layout_page)";
+    Ok(db.query_row(sql, [], |row| row.get(0))?)
+}
+
+/// Whether the current subject was made from another source than that of the
+/// project.
+pub fn is_other_source(project: &Project, settings: &Settings) -> Result<bool> {
+    if !has_sheets(project)? {
+        return Ok(false);
+    }
+    let Some(name) = made_from(project)? else {
+        // AMC does not know Typst.
+        return Ok(settings.is_typst());
+    };
+    Ok(name != versions::name_in_project(project, &settings.source)
+        && !versions::is_renamed(project, settings, &name))
+}
+
 /// Options that the source gives to the project, chosen as AMC does.
 fn project_options(variables: &BTreeMap<String, String>) -> BTreeMap<String, String> {
     let is_set = |name: &str| {
@@ -694,6 +759,19 @@ pub fn update_strategy(
     settings: &Settings,
     log: &mut dyn FnMut(&str),
 ) -> Result<Strategy> {
+    // Another source may not have the same questions, or the same answers.
+    if is_other_source(project, settings)? {
+        let name = made_from(project)?;
+        let is_missing = name
+            .as_ref()
+            .is_some_and(|name| !project.directory().join(name).is_file());
+        if !(is_missing && settings.renamed) {
+            return Err(match name {
+                Some(name) if is_missing => Error::MissingOriginal(name),
+                name => Error::OtherSource { name },
+            });
+        }
+    }
     let mut settings = settings.clone();
     // The code boxes and the number of sheets must be those of the subject.
     let mut digits = String::from("dot");
@@ -733,6 +811,9 @@ pub fn update_strategy(
     });
     let strategy = store_strategy(project, &output.file("amc")?)?;
     // This source is now the one of the current subject.
+    update(project, Module::Layout, &[], |db| {
+        write_made_from(db, &versions::name_in_project(project, &settings.source))
+    })?;
     versions::remember_source(project, &settings, &inputs.unwrap_or_default()).ok();
     Ok(strategy)
 }

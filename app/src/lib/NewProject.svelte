@@ -36,7 +36,9 @@
     folder = (await choose({ directory: true, defaultPath: folder ?? undefined })) ?? folder;
   }
   async function chooseFile() {
-    const filters = [{ name: "LaTeX, AMC-TXT, ZIP", extensions: ["tex", "txt", "zip"] }];
+    const filters = [
+      { name: "LaTeX, Typst, AMC-TXT, ZIP", extensions: ["tex", "typ", "txt", "zip"] },
+    ];
     file = (await choose({ multiple: false, filters })) ?? file;
   }
   async function create(event: SubmitEvent) {

@@ -5,9 +5,11 @@ mod common;
 
 use std::{collections::BTreeMap, fs, path::Path};
 
-use amc_latex::{Settings, convert, prepare, update_strategy};
-use amc_project::Project;
-use common::{case, rows};
+use amc_latex::{
+    Error, Settings, convert, is_other_source, other_sources, prepare, update_strategy, use_source,
+};
+use amc_project::{Module, Project};
+use common::{case, engine, rows};
 use serde_json::{Map, Value as Json};
 
 fn write_options(folder: &Path, source: &str) {
@@ -177,4 +179,195 @@ fn a_mistake_has_its_place_in_the_source() {
     let error = prepare(&project, &settings, &mut |_| {}).unwrap_err();
     assert_eq!(error.to_string(), "exam.typ:5: unknown variable: god");
     assert!(!folder.path().join("DOC-sujet.pdf").exists());
+}
+
+/// Writes a source, as if it was `seconds` after now.
+fn write_at(path: &Path, content: &str, seconds: i64) {
+    fs::write(path, content).unwrap();
+    let delay = std::time::Duration::from_secs(seconds.unsigned_abs());
+    let now = std::time::SystemTime::now();
+    let time = if seconds < 0 {
+        now - delay
+    } else {
+        now + delay
+    };
+    let file = fs::File::options().write(true).open(path).unwrap();
+    file.set_modified(time).unwrap();
+}
+
+/// Makes the subject look like one that AMC made.
+fn forget_source(project: &Project) {
+    fs::remove_dir_all(project.directory().join("versions/source")).unwrap();
+    let db = project.writable(Module::Layout, &[]).unwrap();
+    let sql = "DELETE FROM layout_variables WHERE name='build:source'";
+    assert_eq!(db.execute(sql, []).unwrap(), 1);
+}
+
+#[test]
+fn two_sources_in_the_same_language_are_not_mixed_up() {
+    for is_known in [true, false] {
+        let folder = tempfile::tempdir().unwrap();
+        let files = case("exam");
+        let latex = |comment: &str| {
+            format!(
+                "\\documentclass{{article}}\\usepackage{{automultiplechoice}}% {comment}\nfiles={}\n",
+                files.display()
+            )
+        };
+        // Both are older than the subject.
+        write_at(&folder.path().join("exam.tex"), &latex("exam"), -60);
+        write_at(&folder.path().join("other.tex"), &latex("other"), -60);
+        fs::write(folder.path().join("text.txt"), "* One?\n+ Yes\n- No\n").unwrap();
+        write_options(folder.path(), "exam.tex");
+        let mut project = Project::open(folder.path()).unwrap();
+        let settings = |project: &Project| {
+            let mut settings = Settings::from_project(project).unwrap();
+            settings.engine = engine("");
+            settings.allow_commands = true;
+            settings
+        };
+        prepare(&project, &settings(&project), &mut |_| {}).unwrap();
+        if !is_known {
+            forget_source(&project);
+        }
+
+        for name in ["text.txt", "other.tex"] {
+            use_source(&mut project, name).unwrap();
+            assert!(is_other_source(&project, &settings(&project)).unwrap());
+            let error = update_strategy(&project, &settings(&project), &mut |_| {}).unwrap_err();
+            assert!(
+                matches!(&error, Error::OtherSource { name: Some(name) } if name == "exam.tex"),
+                "{error}"
+            );
+        }
+
+        let mut next = settings(&project);
+        next.keep_previous = true;
+        prepare(&project, &next, &mut |_| {}).unwrap();
+        assert!(!is_other_source(&project, &next).unwrap());
+        update_strategy(&project, &next, &mut |_| {}).unwrap();
+        let kept = Project::open(&folder.path().join("versions/1")).unwrap();
+        let source = settings(&kept).source;
+        assert_eq!(source, kept.directory().join("exam.tex"));
+        assert_eq!(fs::read_to_string(source).unwrap(), latex("exam"));
+        update_strategy(&kept, &settings(&kept), &mut |_| {}).unwrap();
+
+        // The current source may have another name since.
+        let rename = |from: &str, to: &str| {
+            fs::rename(folder.path().join(from), folder.path().join(to)).unwrap();
+        };
+        rename("other.tex", "renamed.tex");
+        use_source(&mut project, "renamed.tex").unwrap();
+        update_strategy(&project, &settings(&project), &mut |_| {}).unwrap();
+
+        // Another one must not take its place, unless somebody says that it is the same.
+        fs::remove_file(folder.path().join("renamed.tex")).unwrap();
+        use_source(&mut project, "exam.tex").unwrap();
+        let mut settings = settings(&project);
+        let error = update_strategy(&project, &settings, &mut |_| {}).unwrap_err();
+        assert!(
+            matches!(&error, Error::MissingOriginal(name) if name == "renamed.tex"),
+            "{error}"
+        );
+        settings.renamed = true;
+        update_strategy(&project, &settings, &mut |_| {}).unwrap();
+        settings.renamed = false;
+        update_strategy(&project, &settings, &mut |_| {}).unwrap();
+    }
+}
+
+#[test]
+fn a_source_that_changed_since_the_subject_is_not_kept() {
+    let folder = tempfile::tempdir().unwrap();
+    let source = |points: u32| {
+        format!(
+            "#import \"amc.typ\": *\n\
+             #exam[#question(\"q\", scoring: \"b={points}\", good[1], bad[2])[?]]"
+        )
+    };
+    for (name, points) in [("exam.typ", 1), ("other.typ", 3)] {
+        write_at(&folder.path().join(name), &source(points), -60);
+    }
+    write_options(folder.path(), "exam.typ");
+    let mut project = Project::open(folder.path()).unwrap();
+    let settings = Settings::from_project(&project).unwrap();
+    prepare(&project, &settings, &mut |_| {}).unwrap();
+    forget_source(&project);
+    use_source(&mut project, "other.typ").unwrap();
+    write_at(&folder.path().join("exam.typ"), &source(2), 60);
+    let mut next = Settings::from_project(&project).unwrap();
+    next.keep_previous = true;
+    prepare(&project, &next, &mut |_| {}).unwrap();
+    let kept = folder.path().join("versions/1");
+    // Neither of them is given to these sheets.
+    let settings = Settings::from_project(&Project::open(&kept).unwrap()).unwrap();
+    assert_eq!(settings.source, kept.join("exam.typ"));
+    assert!(!settings.source.exists());
+}
+
+#[test]
+fn another_source_changes_nothing_until_the_subject_is_made_again() {
+    let folder = tempfile::tempdir().unwrap();
+    let file = |name: &str, content: &str| fs::write(folder.path().join(name), content).unwrap();
+    file(
+        "exam.typ",
+        "#import \"amc.typ\": *\n#exam[#question(\"q\", good[1], bad[2])[?]]",
+    );
+    let latex = format!(
+        "\\documentclass{{article}}\\usepackage{{automultiplechoice}}\nfiles={}\n",
+        case("exam").display()
+    );
+    file("exam.tex", &latex);
+    file("part.tex", "\\section{One}");
+    file("students.txt", "id:name\n12:Ada");
+    file("questions.txt", "  * One?\n  + Yes\n  - No\n");
+    write_options(folder.path(), "exam.typ");
+    let mut project = Project::open(folder.path()).unwrap();
+    let settings = Settings::from_project(&project).unwrap();
+    assert_eq!(
+        other_sources(&project, &settings).unwrap(),
+        ["exam.tex", "questions.txt"]
+    );
+    prepare(&project, &settings, &mut |_| {}).unwrap();
+    update_strategy(&project, &settings, &mut |_| {}).unwrap();
+
+    use_source(&mut project, "exam.tex").unwrap();
+    assert_eq!(project.options().text("filter"), Some("latex"));
+    let settings = Settings::from_project(&project).unwrap();
+    assert_eq!(
+        other_sources(&project, &settings).unwrap(),
+        ["exam.typ", "questions.txt"]
+    );
+    // The scoring of the sheets is that of the source that made them.
+    let error = update_strategy(&project, &settings, &mut |_| {}).unwrap_err();
+    assert!(
+        matches!(&error, Error::OtherSource { name: Some(name) } if name == "exam.typ"),
+        "{error}"
+    );
+
+    for name in ["part.tex", "students.txt", "../exam.typ", "missing.tex"] {
+        assert!(use_source(&mut project, name).is_err(), "{name}");
+    }
+    use_source(&mut project, "exam.typ").unwrap();
+    let settings = Settings::from_project(&project).unwrap();
+    update_strategy(&project, &settings, &mut |_| {}).unwrap();
+
+    // A subject that was handed out keeps its own source. AMC does not remember it.
+    for (number, new, old) in [(1, "exam.tex", "exam.typ"), (2, "exam.typ", "exam.tex")] {
+        if number == 2 {
+            forget_source(&project);
+        }
+        use_source(&mut project, new).unwrap();
+        let mut settings = Settings::from_project(&project).unwrap();
+        settings.keep_previous = true;
+        settings.engine = engine("");
+        settings.allow_commands = true;
+        prepare(&project, &settings, &mut |_| {}).unwrap();
+        let kept = Project::open(&folder.path().join(format!("versions/{number}"))).unwrap();
+        let mut settings = Settings::from_project(&kept).unwrap();
+        settings.engine = engine("");
+        settings.allow_commands = true;
+        assert_eq!(settings.source, kept.directory().join(old));
+        update_strategy(&kept, &settings, &mut |_| {}).unwrap();
+    }
 }

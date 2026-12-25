@@ -23,7 +23,7 @@ fn archive(path: &Path, files: &[(&str, &str)]) {
 fn starts_from_the_examples() {
     let folder = folder();
     let models = models();
-    assert_eq!(models.len(), 18);
+    assert_eq!(models.len(), 20);
     for model in models {
         assert!(!model.title.is_empty() && !model.description.is_empty());
         let directory = folder.path().join(model.id.replace('/', "-"));

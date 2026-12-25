@@ -37,7 +37,7 @@ Un sujet peut être écrit en [Typst](https://typst.app/docs) au lieu de LaTeX. 
 #open("relief", scores: (0, 1, 2), lines: 4)[Décrire le relief du Jura.]
 ```
 
-Dans `options.xml`, `texsrc` désigne le fichier `.typ` et `filter` vaut `typst`. `amcv2 create` et `amcv2 prepare` acceptent ces sources. Une source ne lit que les fichiers du projet, et ne lance aucun programme. Les paquets de Typst Universe ne sont pas encore acceptés.
+Dans `options.xml`, `texsrc` désigne le fichier `.typ` et `filter` vaut `typst`. `amcv2 create` et `amcv2 prepare` acceptent ces sources. Une source ne lit que les fichiers du projet, et ne lance aucun programme. « Nouveau projet » propose un exemple. Les paquets de Typst Universe ne sont pas encore acceptés.
 
 Le nom `amc.typ` désigne la bibliothèque d'AMCv2, depuis n'importe quel dossier du projet. Un fichier de ce nom dans le projet passe avant elle, par exemple pour garder une version de la bibliothèque avec un sujet.
 
@@ -72,7 +72,9 @@ Les barèmes s'écrivent comme avec AMC. Avec la même graine, les questions et 
 amcv2 convert PROJET
 ```
 
-La commande écrit un fichier `.typ` à côté de la source, qui ne change pas, et donne la liste des passages à relire. Pour utiliser la traduction, mettre son nom dans `texsrc`.
+La commande écrit un fichier `.typ` à côté de la source, qui ne change pas, et donne la liste des passages à relire. `amcv2 use-source PROJET SUJET.typ` utilise la traduction pour les prochains documents, et `amcv2 use-source PROJET SUJET.tex` revient à l'original. Dans l'application, ces deux actions sont dans l'étape « Sujet ».
+
+Le nom de la source qui a fait le sujet est gardé dans `layout.sqlite` (variable `build:source`, qu'AMC efface quand il refait un sujet). Après un changement de source, relire le barème est refusé tant que les documents ne sont pas recréés : l'autre source peut avoir d'autres réponses. Une source renommée est reconnue si son contenu n'a pas changé. Si elle a aussi été corrigée, l'application demande de confirmer que c'est le même sujet (`amcv2 update-strategy --renamed`).
 
 **Les copies déjà imprimées doivent être lues avec le sujet d'origine** : la mise en page de la traduction est proche, pas identique, et les cases peuvent être déplacées de plusieurs millimètres.
 
@@ -105,3 +107,5 @@ Les huit différences :
 - `pdfform-pages` : LaTeX laisse une page vide à la fin de certaines copies.
 
 Dans ces 83 sujets, l'écart médian entre les cases des deux versions est de 5 points (1,8 mm). Il dépasse 30 points (1 cm) dans un seul sujet, `base2decimals`, où il atteint 59 points : LaTeX étire les espaces entre ses questions et leurs grandes grilles. Ailleurs, il vient des polices et des espaces entre les blocs.
+
+**Sujets sur deux colonnes** (`\documentclass[twocolumn]`) : LaTeX étire les espaces pour que chaque colonne pleine descende jusqu'en bas de la page ; la traduction ne le fait pas. Les cases peuvent donc être décalées de quelques centimètres, et une question proche du bas d'une colonne peut passer dans l'autre.

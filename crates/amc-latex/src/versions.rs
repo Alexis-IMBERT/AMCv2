@@ -22,6 +22,8 @@ use tempfile::TempDir;
 use crate::{
     Error, Result, Settings,
     files::{modified, read},
+    prepare::{self, is_other_source},
+    sources::{Language, subjects},
 };
 
 /// Files of the source of the current subject, and the positions made from it.
@@ -182,13 +184,15 @@ pub(crate) fn store(project: &Project, settings: &Settings) -> Result<Kept> {
         .map_err(Error::write(&versions))?;
 
     let data = project.data_directory();
-    let source = in_version(project, &settings.source);
+    let source = made_from(project, settings)?;
+    let made_from = project.directory().join(&source);
     copy_folder(project.directory(), new.path(), &|path| {
         let name = path.file_name().unwrap_or_default().to_string_lossy();
         path == versions
             || path == data
             // The source may already be that of the next subject.
             || path == settings.source
+            || path == made_from
             || path.parent() == Some(project.directory()) && name.starts_with(TEMPORARY)
     })?;
     copy_source(project, settings, &source, new.path())?;
@@ -208,6 +212,11 @@ pub(crate) fn store(project: &Project, settings: &Settings) -> Result<Kept> {
 
     move_options(project, new.path())?;
     let mut options = vec![("data", "%PROJET/data".to_owned())];
+    if source != in_version(project, &settings.source)
+        && let Some(language) = Language::of(&source)
+    {
+        options.push(("filter", language.filter().to_owned()));
+    }
     let source = Path::new("%PROJET").join(source);
     options.push(("texsrc", source.to_string_lossy().replace('\\', "/")));
     let reports = project.report_directory();
@@ -341,22 +350,65 @@ pub(crate) fn remove_annotated(project: &Project, kept: &Kept) -> Result<()> {
     Ok(())
 }
 
+/// Path in the copies of the source of the current subject. The project may already
+/// have another one, such as its translation.
+fn made_from(project: &Project, settings: &Settings) -> Result<PathBuf> {
+    let known = prepare::made_from(project)?.map(PathBuf::from);
+    let source = known.unwrap_or_else(|| in_version(project, &settings.source));
+    if let Some(files) = remembered(project, settings)
+        && !files.join(&source).is_file()
+        && let Some(path) = subjects(&files, settings)?.first()
+        && let Some(name) = path.file_name()
+    {
+        return Ok(name.into());
+    }
+    Ok(source)
+}
+
+/// Whether the source of the project is the one that made the current subject,
+/// which had this name and is not there anymore.
+pub(crate) fn is_renamed(project: &Project, settings: &Settings, name: &str) -> bool {
+    let original = remembered(project, settings).and_then(|files| fs::read(files.join(name)).ok());
+    !project.directory().join(name).is_file()
+        && original.is_some()
+        && original == fs::read(&settings.source).ok()
+}
+
+/// Files of the source that made the current subject, if they are known.
+fn remembered(project: &Project, settings: &Settings) -> Option<PathBuf> {
+    let directory = project.versions_directory().join(SOURCE);
+    let same = fs::read(directory.join(POSITIONS)).ok()? == fs::read(&settings.positions).ok()?;
+    same.then(|| directory.join(FILES))
+}
+
 /// Copies the source of the current subject. If it is not known, the version
 /// has none: another source would give wrong strategies.
 fn copy_source(project: &Project, settings: &Settings, source: &Path, to: &Path) -> Result<()> {
-    let remembered = project.versions_directory().join(SOURCE);
-    let same = |path: &Path| Some(fs::read(path).ok()? == fs::read(&settings.positions).ok()?);
-    if same(&remembered.join(POSITIONS)) == Some(true) {
-        return copy_folder(&remembered.join(FILES), to, &|_| false);
+    if let Some(files) = remembered(project, settings) {
+        return copy_folder(&files, to, &|_| false);
     }
     // Made by AMC, or by an older version of this program.
-    let unchanged = settings.source.is_file()
+    let path = if in_version(project, &settings.source) == source {
+        if prepare::made_from(project)?.is_none() && is_other_source(project, settings)? {
+            return Ok(());
+        }
+        settings.source.clone()
+    } else {
+        project.directory().join(source)
+    };
+    let unchanged = path.is_file()
         && settings.positions.is_file()
-        && modified(&settings.source) < modified(&settings.positions);
+        && modified(&path) < modified(&settings.positions);
     if unchanged {
-        copy_file(&settings.source, &to.join(source))?;
+        copy_file(&path, &to.join(source))?;
     }
     Ok(())
+}
+
+/// The path in the copies, as the options and the databases write it.
+pub(crate) fn name_in_project(project: &Project, path: &Path) -> String {
+    let path = in_version(project, path);
+    path.to_string_lossy().replace('\\', "/")
 }
 
 /// Path in the copies of a file of the project. Files that are elsewhere are

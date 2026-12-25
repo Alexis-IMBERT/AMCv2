@@ -2,6 +2,7 @@
 
 use std::path::{Path, PathBuf};
 
+use amc_latex::Engine;
 use amc_project::{Module, Project};
 use rusqlite::types::ValueRef;
 use serde_json::{Value as Json, json};
@@ -10,6 +11,20 @@ pub fn case(name: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("tests/fixtures")
         .join(name)
+}
+
+/// The program that stands for LaTeX.
+#[allow(dead_code)]
+pub fn engine(arguments: &str) -> Engine {
+    let tests = std::env::current_exe().unwrap();
+    let name = format!("fake-latex{}", std::env::consts::EXE_SUFFIX);
+    let path = tests
+        .ancestors()
+        .nth(2)
+        .unwrap()
+        .join("examples")
+        .join(name);
+    Engine::new(&format!("{} {arguments}", path.display()))
 }
 
 pub fn rows(project: &Project, table: &str) -> Vec<Vec<Json>> {
@@ -52,10 +67,11 @@ pub fn compare(project: &Project, case: &Path) {
         let mut expected: Vec<Vec<Json>> = serde_json::from_value(expected).unwrap();
         let mut found = rows(project, &table);
         for rows in [&mut expected, &mut found] {
-            // The date of the preparation, and what the interface of AMC adds.
+            // The date of the preparation, what the interface of AMC adds, and the
+            // name of the source, that AMC does not write.
             rows.retain(|row| {
                 let name = row[0].as_str().unwrap_or_default();
-                name != "extracted" && !name.starts_with("tex:")
+                name != "extracted" && name != "build:source" && !name.starts_with("tex:")
             });
             // The order has no meaning.
             rows.sort_by_key(|row| {

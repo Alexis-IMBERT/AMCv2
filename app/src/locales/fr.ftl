@@ -11,7 +11,7 @@ from-example = Un exemple
 from-file = Un de mes fichiers
 example = Exemple
 choose-source = Choisir le fichier
-source-hint = Un fichier LaTeX (.tex) ou AMC-TXT (.txt), ou une archive ZIP si la source a besoin d'images ou d'autres fichiers. Il est copié dans le projet.
+source-hint = Un fichier LaTeX (.tex), Typst (.typ) ou AMC-TXT (.txt), ou une archive ZIP si la source a besoin d'images ou d'autres fichiers. Il est copié dans le projet.
 create-project = Créer le projet
 cancel = Annuler
 created-in = Le projet sera dans { $path }.
@@ -20,7 +20,7 @@ error-name = Un projet ne peut pas avoir ce nom. Évitez / \ : * ? " < > |, un p
 error-large = Cette archive est trop grande : son contenu ne doit pas dépasser 1 Gio.
 error-archive = Cette archive ZIP ne peut pas être lue. { $error }
 error-several = Plusieurs fichiers peuvent être la source : n'en laissez qu'un seul au premier niveau de l'archive. { $error }
-error-source = Cette archive n'a pas de source : le fichier .tex ou .txt doit être au premier niveau, pas dans un sous-dossier.
+error-source = Cette archive n'a pas de source : le fichier .tex, .typ ou .txt doit être au premier niveau, pas dans un sous-dossier.
 recent-projects = Projets récents
 close-project = Fermer
 language = Langue
@@ -64,6 +64,38 @@ cancel = Annuler
 
 source = Fichier source
 open-source = Ouvrir la source
+convert = Traduire en Typst
+convert-hint = Avec Typst, LaTeX n'est plus nécessaire pour créer le sujet. La traduction est un nouveau fichier, l'original reste.
+converting = Traduction en cours…
+converted = Traduction écrite dans { $name }. Relisez le sujet qu'elle donne avant de l'imprimer.
+note-lost = { $count ->
+    [one] Un passage à réécrire, encadré en rouge dans le sujet
+   *[other] { $count } passages à réécrire, encadrés en rouge dans le sujet
+}
+note-file = { $count ->
+    [one] Un fichier introuvable
+   *[other] { $count } fichiers introuvables
+}
+note-figure = { $count ->
+    [one] Un passage que LaTeX a dessiné : c'est une image dans le sujet
+   *[other] { $count } passages que LaTeX a dessinés : ce sont des images dans le sujet
+}
+note-option = { $count ->
+    [one] Un réglage ignoré
+   *[other] { $count } réglages ignorés
+}
+note-changed = { $count ->
+    [one] Un passage ne donne pas tout à fait le même résultat
+   *[other] { $count } passages ne donnent pas tout à fait le même résultat
+}
+note-preamble = { $count ->
+    [one] Une définition du préambule ignorée
+   *[other] { $count } définitions du préambule ignorées
+}
+note-line = ligne { $line } :
+other-sources = Autres sources du projet
+other-sources-hint = Changer de source ne touche ni au sujet déjà créé, ni à ses scans, ni à ses notes, tant que vous ne recréez pas les documents.
+use-source = Utiliser
 sheets-count = { $count ->
     [0] Le nombre de copies est écrit dans la source.
     [one] { $count } copie
@@ -77,7 +109,7 @@ document-catalog = Catalogue des questions
 document-missing = pas encore créé
 open = Ouvrir
 prepare = Créer les documents
-preparing = LaTeX travaille…
+preparing = Création en cours…
 strategy-error = Les documents sont créés, mais leur barème n'a pas pu être lu : { $error }
 prepared = Les documents sont prêts.
 missing-letters = { $count ->
@@ -87,7 +119,7 @@ missing-letters = { $count ->
         [one] l'a
        *[other] les a
     } pas : { $letters }. Ne l'imprimez pas avant d'avoir changé la police ou le texte.
-log = Messages de LaTeX
+log = Messages de la compilation
 commands-question = Cette source doit lancer d'autres programmes sur votre ordinateur. N'acceptez que si vous faites confiance à la personne qui l'a écrite.
 commands-yes = Lancer ces programmes
 previous-question = Il y a déjà un sujet. Si des étudiants l'ont reçu, gardez-le : leurs copies pourront encore être corrigées, et les nouvelles auront d'autres numéros.
@@ -127,7 +159,12 @@ next = Page suivante
 
 compute-marks = Calculer les notes
 read-strategy = Relire le barème de la source
-read-strategy-hint = Relire le barème lance LaTeX, puis calcule les notes. C'est utile si vous avez changé le barème après l'examen.
+other-source-error =
+    Les copies n'ont pas été créées avec la source actuelle, mais avec { $name }. Choisissez de nouveau cette source à l'étape « Sujet », ou recréez les documents.
+missing-source-error =
+    Les copies ont été créées avec { $name }, qui n'est plus dans le projet. Si la source actuelle est ce même sujet, renommé puis corrigé, vous pouvez relire son barème. Sinon, les notes seraient fausses : remettez { $name } dans le projet.
+missing-source-yes = C'est le même sujet : relire le barème
+read-strategy-hint = Relire le barème compile la source, puis calcule les notes. C'est utile si vous avez changé le barème après l'examen.
 computing = Calcul en cours…
 marks-stale = Des cases, des copies ou des réglages ont changé depuis ces notes : recalculez-les.
 marks-unchecked = Impossible de savoir si ces notes sont à jour : { $error }
@@ -639,7 +676,7 @@ guide-overview-again = Vous pouvez aussi passer d'une étape à l'autre ici, et 
 guide-subject-start = Étape 1. Ici, la source du QCM devient des documents à imprimer : le sujet et son corrigé.
 guide-subject-source = La source contient les questions et le barème. Elle s'ouvre dans votre éditeur ; enregistrez-la avant de créer les documents.
 guide-subject-sheets = Chaque copie a un autre ordre des questions et des réponses, et son propre numéro. Prévoyez au moins une copie par étudiant.
-guide-subject-make = LaTeX crée les documents. Si un sujet existe déjà, l'application demande si des étudiants l'ont reçu : dans ce cas, gardez-le, il restera corrigeable.
+guide-subject-make = Crée les documents, avec LaTeX ou Typst selon la source. Si un sujet existe déjà, l'application demande si des étudiants l'ont reçu : dans ce cas, gardez-le, il restera corrigeable.
 guide-subject-print = Vérifiez l'aperçu, puis imprimez à la taille réelle. Ne changez plus le sujet après l'avoir distribué.
 guide-subject-settings = La roue ouvre les réglages de l'étape où vous êtes.
 guide-subject-next = Quand c'est prêt, « Suivant » ouvre l'étape d'après. S'il est gris, la raison est écrite à côté.

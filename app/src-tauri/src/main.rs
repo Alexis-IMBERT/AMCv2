@@ -37,6 +37,8 @@ fn main() {
             commands::import_scans,
             commands::subject,
             commands::prepare,
+            commands::convert_source,
+            commands::use_source,
             commands::open_document,
             students::students,
             students::choose_students,

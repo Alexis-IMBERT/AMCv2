@@ -2,6 +2,7 @@
   import { onMount, untrack } from "svelte";
   import * as core from "./core";
   import ErrorText from "./ErrorText.svelte";
+  import Source from "./Source.svelte";
   import { t } from "./i18n.svelte";
   import PrintView from "./Print.svelte";
   import { isBusy, preparation, projectSettings } from "./work.svelte";
@@ -68,10 +69,7 @@
 <section>
   {#if work.subject}
     <h2>{t("source")}</h2>
-    <div class="row" data-guide="subject-source">
-      <span class="path">{work.subject.source}</span>
-      <button onclick={() => open(null)}>{t("open-source")}</button>
-    </div>
+    <Source {project} {work} subject={work.subject} {isKept} open={() => open(null)} />
     {#if isKept}
       <p class="muted">{t("sheets-count", { count: made })}</p>
     {:else}
@@ -268,7 +266,6 @@
   .notice:focus {
     outline: 2px solid var(--warning);
   }
-  .path,
   .error {
     overflow-wrap: anywhere;
     white-space: pre-wrap;

@@ -27,6 +27,18 @@ pub enum Error {
     Source(#[from] amc_txt::Error),
     #[error(transparent)]
     Typst(#[from] amc_typst::Error),
+    #[error(
+        "the sheets were not made with this source, but with {}: choose it again, or make the documents again",
+        .name.as_deref().unwrap_or("another one")
+    )]
+    OtherSource {
+        /// The one that made them, if it is known.
+        name: Option<String>,
+    },
+    #[error(
+        "the sheets were made with {0}, which is not in the project anymore: is the current source the same one, with another name?"
+    )]
+    MissingOriginal(String),
     #[error("the source is already in Typst")]
     AlreadyTypst,
     #[error("the project has no source file")]
@@ -77,7 +89,7 @@ pub enum Error {
     InvalidName(PathBuf),
     #[error("there is no example {0:?}")]
     UnknownModel(String),
-    #[error("{} is neither a source (.tex or .txt) nor a ZIP archive", .0.display())]
+    #[error("{} is neither a source (.tex, .typ or .txt) nor a ZIP archive", .0.display())]
     NotASource(PathBuf),
     #[error("cannot read the archive {}: {source}", .path.display())]
     Archive {

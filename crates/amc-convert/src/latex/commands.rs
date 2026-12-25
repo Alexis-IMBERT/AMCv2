@@ -515,11 +515,18 @@ impl Converter<'_> {
                 }
                 self.reader.skip_spaces();
                 // LaTeX drops these spaces at the start of a line.
-                while self.reader.is_command("hspace")
-                    && self.reader.after_spaces(2).last().map(|t| &t.tok) != Some(&Tok::Char('*'))
-                {
-                    self.reader.next();
-                    self.reader.argument();
+                loop {
+                    let has_star =
+                        self.reader.after_spaces(2).last().map(|t| &t.tok) == Some(&Tok::Char('*'));
+                    if self.reader.is_command("hspace") && !has_star {
+                        self.reader.next();
+                        self.reader.argument();
+                    } else if self.reader.is_command("hskip") {
+                        self.reader.next();
+                        self.length_tokens();
+                    } else {
+                        break;
+                    }
                     self.reader.skip_spaces();
                 }
             }

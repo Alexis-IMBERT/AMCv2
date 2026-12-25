@@ -128,9 +128,19 @@ enum Command {
         #[command(flatten)]
         options: LatexOptions,
     },
+    /// Use another source of the project, such as its translation
+    ///
+    /// Without a name, lists these sources.
+    UseSource {
+        project: PathBuf,
+        name: Option<String>,
+    },
     /// Read the scoring strategies again, after a change in the source
     UpdateStrategy {
         project: PathBuf,
+        /// The source that made the sheets has another name now
+        #[arg(long)]
+        renamed: bool,
         #[command(flatten)]
         options: LatexOptions,
     },
@@ -982,9 +992,25 @@ fn run(user: &User, command: Command) -> Result<serde_json::Value, Box<dyn std::
             let log = &mut |line: &str| eprintln!("{line}");
             serde_json::json!(amc_latex::convert(&project, &settings, log)?)
         }
-        Command::UpdateStrategy { project, options } => {
+        Command::UseSource { project, name } => {
+            let mut project = user.open(&project)?;
+            if let Some(name) = name {
+                amc_latex::use_source(&mut project, &name)?;
+            }
+            let settings = amc_latex::Settings::from_project(&project)?;
+            serde_json::json!({
+                "source": settings.source,
+                "others": amc_latex::other_sources(&project, &settings)?,
+            })
+        }
+        Command::UpdateStrategy {
+            project,
+            renamed,
+            options,
+        } => {
             let project = user.open(&project)?;
-            let settings = options.settings(&project)?;
+            let mut settings = options.settings(&project)?;
+            settings.renamed = renamed;
             let log = &mut |line: &str| eprintln!("{line}");
             serde_json::json!(amc_latex::update_strategy(&project, &settings, log)?)
         }
