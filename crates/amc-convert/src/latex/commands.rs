@@ -1,5 +1,6 @@
 //! The commands of the text.
 
+use super::switches::Kind;
 use super::*;
 
 /// Commands and environments that start a line of text.
@@ -20,8 +21,10 @@ const STARTS_TEXT: &[&str] = &[
     "\\begin{tabular}",
 ];
 
-/// How many groups and switches may contain each other: each one takes room on
-/// the stack, which would otherwise overflow and stop the whole program.
+/// How many groups may contain each other: each one takes room on the stack, which
+/// would otherwise overflow and stop the whole program. Switches follow each other
+/// and do not count. Typst refuses sooner: from about 25 sizes in each other, or 10
+/// tables or minipages.
 const MOST_NESTED: usize = 100;
 
 impl Converter<'_> {
@@ -319,7 +322,18 @@ impl Converter<'_> {
         length
     }
 
+    /// The argument of a box: one line, or some paragraphs.
+    fn boxed(&mut self, in_line: bool) -> String {
+        let outer = std::mem::replace(&mut self.in_line, in_line);
+        let inside = self.argument();
+        self.in_line = outer;
+        inside
+    }
+
     pub(super) fn vertical(&mut self, length: &str, out: &mut Markup) {
+        if self.in_line {
+            return;
+        }
         out.block(&format!("v({length})"));
     }
 
@@ -368,8 +382,15 @@ impl Converter<'_> {
                 out.markup(&inside);
             }
             "maketitle" => self.title(out),
-            "textbf" => self.function("strong", out),
-            "emph" | "textit" | "textsl" => self.function("emph", out),
+            "textbf" => self.styled(&[(Kind::Weight, "strong")], out),
+            "textit" | "textsl" => self.styled(&[(Kind::Shape, "emph")], out),
+            "emph" => {
+                let shape = if self.is_italic { "upright" } else { "emph" };
+                self.styled(&[(Kind::Shape, shape)], out);
+            }
+            "textmd" => self.styled(&[(Kind::Weight, "medium")], out),
+            "textup" => self.styled(&[(Kind::Shape, "upright")], out),
+            "textnormal" => self.styled(&[(Kind::Weight, "medium"), (Kind::Shape, "upright")], out),
             "underline" | "uline" | "ul" => self.function("underline", out),
             "texttt" => {
                 let is_typewriter = std::mem::replace(&mut self.is_typewriter, true);
@@ -407,8 +428,11 @@ impl Converter<'_> {
                     out,
                 );
             }
-            "textrm" | "textnormal" | "textup" | "textmd" | "mbox" | "hbox" | "text" => {
-                let inside = self.argument();
+            "textrm" | "mbox" | "hbox" | "text" => {
+                let inside = match name {
+                    "mbox" | "hbox" => self.boxed(true),
+                    _ => self.argument(),
+                };
                 if name.ends_with("box") && inside.trim().contains(' ') && !inside.contains('\n') {
                     out.code(&format!("box[{}]", inside.trim()));
                 } else {
@@ -471,7 +495,7 @@ impl Converter<'_> {
                 self.reader.optional();
                 self.reader.optional();
                 let width = self.length_argument(name).unwrap_or("100%".into());
-                let inside = self.argument();
+                let inside = self.boxed(false);
                 out.code(&minipage(&width, position.trim(), &inside));
             }
             "raisebox" => {
@@ -494,6 +518,15 @@ impl Converter<'_> {
                     // An empty line, then a paragraph.
                     out.trim_spaces();
                     out.formula(" \\\n~");
+                } else if out
+                    .out
+                    .trim_end()
+                    .lines()
+                    .last()
+                    .is_some_and(|l| l.starts_with("#v("))
+                    && !out.out.ends_with("\n\n")
+                {
+                    // The space was in the line that ends here, and has already cut it.
                 } else if self.reader.peek_after_spaces().is_some() {
                     out.trim_spaces();
                     out.formula(" \\");
@@ -609,7 +642,7 @@ impl Converter<'_> {
                     {
                         self.reader.next();
                     }
-                    out.block("line(length: 100%, stroke: 0.4pt)");
+                    out.block("separator");
                 }
             }
             "newpage" | "pagebreak" if self.has_columns => {
@@ -905,7 +938,7 @@ impl Converter<'_> {
 
     /// `\fbox`, whose width is that of the paragraph in it.
     pub(super) fn framed(&mut self, out: &mut Markup) {
-        let inside = self.argument();
+        let inside = self.boxed(true);
         out.code(&frame(&inside));
     }
 

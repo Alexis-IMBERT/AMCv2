@@ -51,7 +51,7 @@ impl Converter<'_> {
     /// Applies a switch, up to the end of the group or to one that replaces it.
     pub(super) fn switch(&mut self, switch: Switch, out: &mut Markup) {
         let kind = switch.kind();
-        if !self.end_switches(&[kind], Some(switch.clone())) {
+        if !self.end_switches(&[kind], vec![switch.clone()]) {
             self.apply(vec![switch], out);
         }
     }
@@ -64,9 +64,60 @@ impl Converter<'_> {
         } else {
             &[kind]
         };
-        if !self.end_switches(ended, Some(switch.clone())) {
+        if !self.end_switches(ended, vec![switch.clone()]) {
             self.apply(vec![switch], out);
         }
+    }
+
+    /// Goes back to the font of the text, also where another group has changed it.
+    fn plain(&mut self, kinds: &[Kind], out: &mut Markup) {
+        let next: Vec<_> = [(Weight, "medium"), (Shape, "upright")]
+            .into_iter()
+            .filter(|(kind, _)| kinds.contains(kind))
+            .map(|(kind, name)| Switch::Function(kind, name.into()))
+            .collect();
+        if !self.end_switches(kinds, next.clone()) {
+            self.apply(next, out);
+        }
+    }
+
+    /// The Typst function that gives this weight or shape to the text, if it does
+    /// not have it already: in Typst, two emphases cancel each other.
+    pub(super) fn restyle(&mut self, kind: Kind, name: &str) -> Option<String> {
+        match (kind, name) {
+            (Weight, _) => {
+                let is_bold = name == "strong";
+                let function = if is_bold {
+                    "strong"
+                } else {
+                    "strong(delta: -300)"
+                };
+                (std::mem::replace(&mut self.is_bold, is_bold) != is_bold).then(|| function.into())
+            }
+            (Shape, "emph" | "upright") => {
+                let is_italic = name == "emph";
+                (std::mem::replace(&mut self.is_italic, is_italic) != is_italic)
+                    .then(|| "emph".into())
+            }
+            _ => Some(name.into()),
+        }
+    }
+
+    /// `\textbf{…}` and the like.
+    pub(super) fn styled(&mut self, styles: &[(Kind, &str)], out: &mut Markup) {
+        let state = (self.is_bold, self.is_italic);
+        let functions: Vec<_> = styles
+            .iter()
+            .filter_map(|(kind, name)| self.restyle(*kind, name))
+            .collect();
+        let mut inside = self.argument();
+        (self.is_bold, self.is_italic) = state;
+        for function in functions {
+            let mut outside = Markup::default();
+            self.wrapped(&inside, &function, &mut outside);
+            inside = outside.out;
+        }
+        out.markup(&inside);
     }
 
     /// Whether this command is a switch, which is then applied.
@@ -76,47 +127,30 @@ impl Converter<'_> {
             "bf" | "bfseries" => self.font(Weight, "strong", is_old, out),
             "it" | "itshape" | "sl" | "slshape" => self.font(Shape, "emph", is_old, out),
             "em" => {
-                let is_emphasized = self.switches.open.iter().any(|(group, switch)| {
-                    *group == self.reader.group
-                        && matches!(switch, Switch::Function(Shape, name) if name == "emph")
-                });
-                if is_emphasized {
-                    self.end_switches(&[Shape], None);
-                } else {
-                    self.font(Shape, "emph", false, out);
-                }
+                let shape = if self.is_italic { "upright" } else { "emph" };
+                self.font(Shape, shape, false, out);
             }
             "sc" | "scshape" => self.font(Shape, "smallcaps", is_old, out),
             "tt" | "ttfamily" => self.font(Family, "typewriter", is_old, out),
-            "rm" | "normalfont" => {
-                self.end_switches(&[Family, Weight, Shape], None);
-            }
-            "rmfamily" => {
-                self.end_switches(&[Family], None);
-            }
-            "mdseries" | "md" => {
-                self.end_switches(&[Weight], None);
-            }
-            "upshape" | "up" => {
-                self.end_switches(&[Shape], None);
-            }
+            "rm" | "normalfont" => self.plain(&[Family, Weight, Shape], out),
+            "rmfamily" => self.plain(&[Family], out),
+            "mdseries" | "md" => self.plain(&[Weight], out),
+            "upshape" | "up" => self.plain(&[Shape], out),
             "sf" | "sffamily" => {
                 self.note(Reason::Changed, &format!("\\{name}"));
-                self.end_switches(
-                    if is_old {
-                        &[Family, Weight, Shape]
-                    } else {
-                        &[Family]
-                    },
-                    None,
-                );
+                let kinds: &[Kind] = if is_old {
+                    &[Family, Weight, Shape]
+                } else {
+                    &[Family]
+                };
+                self.plain(kinds, out);
             }
             "centering" | "center" => {
                 self.switch(Switch::Function(Align, "align(center)".into()), out);
             }
             "raggedleft" => self.switch(Switch::Function(Align, "align(right)".into()), out),
             "raggedright" => {
-                self.end_switches(&[Align], None);
+                self.end_switches(&[Align], vec![]);
             }
             "color" => {
                 let color = self.color_argument();
@@ -130,7 +164,7 @@ impl Converter<'_> {
 
     /// Ends the switches of these kinds in the current group. The others that were
     /// inside go on after, then `next`. False if there is none.
-    fn end_switches(&mut self, kinds: &[Kind], next: Option<Switch>) -> bool {
+    fn end_switches(&mut self, kinds: &[Kind], next: Vec<Switch>) -> bool {
         let group = self.reader.group;
         let is_ended =
             |(of, switch): &(usize, Switch)| *of == group && kinds.contains(&switch.kind());
@@ -157,7 +191,7 @@ impl Converter<'_> {
                 return;
             };
             let index = self.switches.open.len();
-            let state = (self.size, self.is_typewriter);
+            let state = (self.size, self.is_typewriter, self.is_bold, self.is_italic);
             let function = match &switch {
                 Switch::Size(size) => {
                     let relative = size / self.size;
@@ -167,7 +201,7 @@ impl Converter<'_> {
                 }
                 Switch::Function(kind, function) => {
                     self.is_typewriter |= *kind == Family;
-                    Some(function.clone())
+                    self.restyle(*kind, function)
                 }
             };
             self.switches.open.push((self.reader.group, switch));
@@ -175,7 +209,7 @@ impl Converter<'_> {
             self.apply(others, &mut inside);
             self.rest_into(&mut inside);
             self.switches.open.truncate(index);
-            (self.size, self.is_typewriter) = state;
+            (self.size, self.is_typewriter, self.is_bold, self.is_italic) = state;
             match function {
                 Some(function) => self.wrapped(&inside.out, &function, out),
                 None => out.markup(&inside.out),
