@@ -1,5 +1,39 @@
 # Changelog
 
+## [0.2.0](https://github.com/Alexis-IMBERT/AMCv2/compare/v0.1.0...v0.2.0) (2026-12-26)
+
+
+### Features
+
+* accept more scoring formulas of Perl ([707f78b](https://github.com/Alexis-IMBERT/AMCv2/commit/707f78b85ebe57c0491d3c5d2f1a91e973f20011))
+* accept more scoring formulas of Perl ([342a5d7](https://github.com/Alexis-IMBERT/AMCv2/commit/342a5d73dd9bd0d3b9ccc7fdfe28742e29433538)), refs [#23](https://github.com/Alexis-IMBERT/AMCv2/issues/23)
+* find and install new versions from the application ([1496037](https://github.com/Alexis-IMBERT/AMCv2/commit/1496037277b3297fbf759a56b9a549aab499e0b3))
+* find and install new versions from the application ([c5f8ab5](https://github.com/Alexis-IMBERT/AMCv2/commit/c5f8ab55a3ddc4d33bc8ca5fee5463e53c0c0140)), refs [#58](https://github.com/Alexis-IMBERT/AMCv2/issues/58)
+* make subjects written in Typst ([d1de656](https://github.com/Alexis-IMBERT/AMCv2/commit/d1de65621b79e66a49fb987736b93ab1a15cfd95))
+* make subjects written in Typst ([4b6bd4e](https://github.com/Alexis-IMBERT/AMCv2/commit/4b6bd4e06afd71adc559237cf7176feeb3df2567))
+* translate LaTeX and AMC-TXT subjects to Typst ([97c01ef](https://github.com/Alexis-IMBERT/AMCv2/commit/97c01ef15771b44357a66358ad2232890789631f))
+* translate LaTeX and AMC-TXT subjects to Typst ([b2cc98b](https://github.com/Alexis-IMBERT/AMCv2/commit/b2cc98bd9e63a94f9fd5310c1c8e23d07b25cace))
+* use Typst and the translation in the application ([dcd9826](https://github.com/Alexis-IMBERT/AMCv2/commit/dcd98260751b7e35b8bf6a7499e32c4054f2bdfc))
+* use Typst and the translation in the application ([97b9a88](https://github.com/Alexis-IMBERT/AMCv2/commit/97b9a88b1f01676c7be626f07e7dc9e8b6c90ee6))
+
+
+### Bug Fixes
+
+* ask before another source takes the place of one that is missing ([735de54](https://github.com/Alexis-IMBERT/AMCv2/commit/735de54c26f8508213fb3f2d299737ff951b18e3))
+* do not name two files the same way but for a capital ([e805185](https://github.com/Alexis-IMBERT/AMCv2/commit/e805185cbb060cf6d02adb08634aa616e956f1cd))
+* drop `\hskip` after a line break, as LaTeX does ([a17dcde](https://github.com/Alexis-IMBERT/AMCv2/commit/a17dcde4e30375b780ca8ff8747fc84ae419ef61))
+* end a font, size or colour where another one replaces it ([fc896f0](https://github.com/Alexis-IMBERT/AMCv2/commit/fc896f0df1c6445121298dec272c314e50c1acc5))
+* end a font, size or colour where another one replaces it ([af039be](https://github.com/Alexis-IMBERT/AMCv2/commit/af039be57a82bb8f55abef9cd076cfa9d9bad2ae))
+* keep each text of a Typst subject on one line ([c295772](https://github.com/Alexis-IMBERT/AMCv2/commit/c295772f313af4c5bce1399c15deb2fdf5cf3ce4))
+* keep the choices when the storage of the application is full ([42e668e](https://github.com/Alexis-IMBERT/AMCv2/commit/42e668e4c6fdd1e20cffbd9c337b30d68a9f043d))
+* link the question about a missing source to its explanation ([aa9fb7e](https://github.com/Alexis-IMBERT/AMCv2/commit/aa9fb7eeecbf635a154accee903ed985aa164b4d))
+* never read the scoring from a source that did not make the sheets ([bf5dd35](https://github.com/Alexis-IMBERT/AMCv2/commit/bf5dd355bee24dbc3b54285933ef7f36de9a3e72))
+* offer sources in AMC-TXT whose questions are indented ([53c2a30](https://github.com/Alexis-IMBERT/AMCv2/commit/53c2a3074eaa40cfe8ee00f093aa0f91a9bec8b5))
+* read what follows a list with a style in the right order ([4039920](https://github.com/Alexis-IMBERT/AMCv2/commit/4039920fb66e7b3be264e50198f253b0f629417b))
+* refuse formulas and sources nested too deeply instead of stopping ([98e2752](https://github.com/Alexis-IMBERT/AMCv2/commit/98e2752240e3f8e3becc8d2450282183add2ff26))
+* refuse formulas and sources nested too deeply instead of stopping ([a1f6fa8](https://github.com/Alexis-IMBERT/AMCv2/commit/a1f6fa8f9c90d01ce7a18bd42d350ee849959815))
+* translate what the review found in LaTeX subjects ([35149f8](https://github.com/Alexis-IMBERT/AMCv2/commit/35149f8091817295d88487ac7724ff300d7f8246))
+
 ## 0.1.0 (2026-12-25)
 
 
