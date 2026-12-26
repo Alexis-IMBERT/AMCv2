@@ -7,6 +7,12 @@ on:
       tag:
         type: string
         required: true
+    secrets:
+      # Without them, the application only says that there is a new version.
+      TAURI_SIGNING_PRIVATE_KEY:
+        required: false
+      TAURI_SIGNING_PRIVATE_KEY_PASSWORD:
+        required: false
   workflow_dispatch:
   pull_request:
     paths:
@@ -27,7 +33,9 @@ jobs:
         include:
           - os: macos-latest
             arguments: --target universal-apple-darwin
-            files: target/universal-apple-darwin/release/bundle/dmg/*.dmg
+            files: |
+              target/universal-apple-darwin/release/bundle/dmg/*.dmg
+              target/universal-apple-darwin/release/bundle/dmg/*.app.tar.gz
           # The oldest one: the program needs at least its version of glibc.
           - os: ubuntu-22.04
             files: |
@@ -79,6 +87,9 @@ jobs:
           /tmp/AMCv2.app/Contents/MacOS/amcv2-app &
           sleep 20
           kill $!
+      - name: Pack the application for its updates (macOS)
+        if: runner.os == 'macOS'
+        run: COPYFILE_DISABLE=1 tar -czf target/universal-apple-darwin/release/bundle/dmg/AMCv2.app.tar.gz -C /tmp AMCv2.app
       - name: Try the installer (Windows)
         if: runner.os == 'Windows'
         run: |
@@ -112,14 +123,15 @@ jobs:
           cd release
           # Without the version: the site links to releases/latest/download/<name>.
           mv -- *.dmg AMCv2-macos-universal.dmg
+          mv -- *.app.tar.gz AMCv2-macos-universal.app.tar.gz
           mv -- *.exe AMCv2-windows-x64-setup.exe
           for kind in AppImage deb rpm; do
             mv -- *."$kind" "AMCv2-linux-x86_64.$kind"
           done
-          for kind in dmg deb rpm AppImage exe; do
+          for kind in dmg app.tar.gz deb rpm AppImage exe; do
             test "$(find . -name "*.$kind" | wc -l)" -eq 1
           done
-          test "$(find . -type f | wc -l)" -eq 5
+          test "$(find . -type f | wc -l)" -eq 6
           sha256sum -- * | tee ../SHA256SUMS.txt
           mv ../SHA256SUMS.txt .
       - uses: actions/upload-artifact@v7
@@ -136,15 +148,45 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
       - uses: actions/download-artifact@v8
         with:
           name: release
           path: release
+      - run: sha256sum --check SHA256SUMS.txt
+        working-directory: release
+      - run: npm ci --ignore-scripts
+        working-directory: app
+      # Here rather than when they are built, where many programs run.
+      - name: Sign the updates
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          TAG: ${{ inputs.tag }}
+        working-directory: app
+        run: |
+          mkdir ../signatures
+          if [ -z "$TAURI_SIGNING_PRIVATE_KEY" ]; then
+            echo "::notice::No key: the application will not install this version by itself."
+            exit
+          fi
+          for file in macos-universal.app.tar.gz linux-x86_64.AppImage windows-x64-setup.exe; do
+            npx tauri signer sign --app-version "${TAG#v}" "../release/AMCv2-$file" > /dev/null
+          done
+          mv ../release/*.sig ../signatures
+      - run: python3 tools/updates.py "$TAG" signatures
+        env:
+          TAG: ${{ inputs.tag }}
       - name: Add the files to the release
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ inputs.tag }}
         run: |
-          cd release
-          sha256sum --check SHA256SUMS.txt
-          gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" --clobber -- *
+          gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" --clobber -- release/*
+          # Last: it names the others.
+          gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" --clobber -- signatures/latest.json

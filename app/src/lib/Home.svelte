@@ -4,8 +4,10 @@
   import Guide from "./Guide.svelte";
   import Journal from "./Journal.svelte";
   import NewProject from "./NewProject.svelte";
+  import Updates from "./Updates.svelte";
   import { language, languages, setLanguage, t, type Language } from "./i18n.svelte";
   import { forget, recent } from "./recent";
+  import { updates } from "./versions.svelte";
 
   let { open }: { open: (path: string) => void } = $props();
   let paths = $state(recent());
@@ -17,6 +19,13 @@
   }
   const name = (path: string) => path.split(/[\\/]/).filter(Boolean).at(-1) ?? path;
 </script>
+
+{#snippet newVersions()}
+  <section>
+    <h2>{t("updates")}</h2>
+    <Updates />
+  </section>
+{/snippet}
 
 <main>
   <header>
@@ -33,6 +42,7 @@
       </select>
     </label>
   </header>
+  {#if !creating && updates.isNews}{@render newVersions()}{/if}
   {#if creating}
     <NewProject created={open} cancel={() => (creating = false)} />
   {:else}
@@ -68,6 +78,7 @@
       <Feedback />
       <Journal />
     </section>
+    {#if !updates.isNews}{@render newVersions()}{/if}
   {/if}
 </main>
 

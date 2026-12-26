@@ -10,6 +10,8 @@ const running = new SvelteSet<string>();
 
 /** Whether some work is changing the project. */
 export const isBusy = (project: string) => running.has(project);
+/** The same, for any project: the application must not stop. */
+export const isWorking = () => running.size > 0;
 
 /** Runs `action`, unless other work is changing the project. */
 export async function exclusive<T>(project: string, action: () => Promise<T>): Promise<T> {
