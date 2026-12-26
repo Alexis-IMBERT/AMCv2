@@ -7,7 +7,7 @@
   import Updates from "./Updates.svelte";
   import { language, languages, setLanguage, t, type Language } from "./i18n.svelte";
   import { forget, recent } from "./recent";
-  import { updates } from "./updates.svelte";
+  import { updates } from "./versions.svelte";
 
   let { open }: { open: (path: string) => void } = $props();
   let paths = $state(recent());

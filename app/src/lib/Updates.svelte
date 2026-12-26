@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { t } from "./i18n.svelte";
-  import { updates } from "./updates.svelte";
+  import { updates } from "./versions.svelte";
   import { isWorking } from "./work.svelte";
 
   const version = $derived(updates.found?.version ?? "");

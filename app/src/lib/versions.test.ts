@@ -2,7 +2,7 @@ import { beforeEach, expect, test, vi } from "vitest";
 
 const core = vi.hoisted(() => ({ lookForUpdate: vi.fn(), downloadUpdate: vi.fn() }));
 vi.mock("./core", () => core);
-import { Updates } from "./updates.svelte";
+import { Updates } from "./versions.svelte";
 
 const DAY = 24 * 60 * 60 * 1000;
 const NOW = 1000 * DAY;
