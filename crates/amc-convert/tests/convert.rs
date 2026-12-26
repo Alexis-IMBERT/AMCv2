@@ -383,8 +383,6 @@ fn what_is_too_deep_is_reported() {
     for (open, close) in [
         ("{", "}"),
         ("\\textbf{", "}"),
-        ("\\bf ", ""),
-        ("\\large a \\small b ", ""),
         ("\\begin{center}", "\\end{center}"),
         ("\\begin{itemize}\\item ", "\\end{itemize}"),
     ] {
@@ -408,4 +406,46 @@ fn what_is_too_deep_is_reported() {
         assert_eq!(formula(2000).figures.len(), 1, "{open}");
         assert!(formula(2000).typst.ends_with("after"), "{open}");
     }
+}
+
+#[test]
+fn a_switch_ends_where_another_one_replaces_it() {
+    let red = "#text(fill: rgb(\"#ff0000\"))[b]";
+    for (latex, typst) in [
+        (r"a {\bf b \it c} d", "a *b* _c_ d".to_owned()),
+        (r"a {\bfseries b \itshape c} d", "a *b _c_* d".into()),
+        (r"a {\bfseries b \mdseries c} d", "a *b* c d".into()),
+        (r"a {\em b \em c} d", "a _b_ c d".into()),
+        (r"a {\itshape b \slshape c} d", "a _b_ _c_ d".into()),
+        (
+            r"a {\bfseries b \itshape c \normalfont d} e",
+            "a *b _c_* d e".into(),
+        ),
+        // What is inside goes on.
+        (
+            r"a {\bfseries\itshape b \mdseries c} d",
+            "a *_b_* _c_ d".into(),
+        ),
+        (
+            r"a {\color{red}b \color{black}c} d",
+            format!("a {red} #text(fill: black)[c] d"),
+        ),
+        // Not beyond the group.
+        (r"a {\em b {\em c} d} e", "a #emph[b _c_ d] e".into()),
+        (
+            r"a {\small b \normalsize c \small d} e",
+            "a #text(size: 0.9em)[b] c #text(size: 0.9em)[d] e".into(),
+        ),
+    ] {
+        assert_eq!(body(latex).typst, typst, "{latex}");
+    }
+    let many =
+        r"\small a \color{red}b \normalsize c \color{black}\bfseries d \mdseries ".repeat(500);
+    let conversion = body(&format!("{{{many}}}"));
+    assert!(conversion.notes.is_empty(), "{:?}", conversion.notes);
+    let depth = conversion.typst.chars().scan(0, |depth, c| {
+        *depth += i32::from(c == '[') - i32::from(c == ']');
+        Some(*depth)
+    });
+    assert!(depth.max() < Some(5));
 }

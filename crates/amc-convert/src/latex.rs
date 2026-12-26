@@ -5,6 +5,7 @@ mod layout;
 mod lists;
 mod questions;
 mod settings;
+mod switches;
 mod write;
 
 use std::collections::HashMap;
@@ -198,6 +199,7 @@ pub struct Converter<'a> {
     has_columns: bool,
     /// Size of the text of the document in LaTeX.
     points: f64,
+    switches: switches::Switches,
     /// Groups that are open.
     depth: usize,
     /// Groups and switches that are being read, one inside the other.
@@ -262,7 +264,6 @@ const IGNORED: &[&str] = &[
     "nobreak",
     "allowbreak",
     "indent",
-    "raggedright",
     "raggedbottom",
     "raggedcolumns",
     "flushcolumns",
@@ -372,6 +373,7 @@ impl<'a> Converter<'a> {
             has_spaced_lists: false,
             has_columns: false,
             points: 10.,
+            switches: switches::Switches::default(),
             depth: 0,
             nested: 0,
             start: vec![],
@@ -604,13 +606,12 @@ impl<'a> Converter<'a> {
         }
         // The document ends at \end{document}.
         let mut body = vec![];
-        let tokens = self.reader.swap(vec![]);
-        let tokens: Vec<_> = tokens.into_iter().rev().collect();
+        let tokens = self.reader.take();
         self.reader.push(tokens);
         body.append(&mut self.start);
         body.extend(self.reader.environment_body("document"));
         body.append(&mut self.end);
-        self.reader.restore(vec![]);
+        self.reader.take();
         self.read_definitions(&body);
         if self.has_spaced_lists && self.settings.has("french-lists") {
             self.settings.set("french-lists", "\"spaced\"");

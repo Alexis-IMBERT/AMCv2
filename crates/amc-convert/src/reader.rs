@@ -57,6 +57,8 @@ pub struct Reader {
     /// The next token is the last one.
     stack: Vec<Token>,
     pub line: u32,
+    /// Number of the calls of `swap` that wait for `restore`.
+    pub group: usize,
     pub macros: HashMap<String, Macro>,
     pub environments: HashMap<String, Environment>,
     expansions: u32,
@@ -72,11 +74,18 @@ impl Reader {
         let mut stack = tokens;
         stack.reverse();
         std::mem::swap(&mut self.stack, &mut stack);
+        self.group += 1;
         stack
     }
 
     pub fn restore(&mut self, stack: Vec<Token>) {
         self.stack = stack;
+        self.group -= 1;
+    }
+
+    /// All the tokens that are left.
+    pub fn take(&mut self) -> Vec<Token> {
+        self.stack.drain(..).rev().collect()
     }
 
     pub fn peek(&self) -> Option<&Tok> {
