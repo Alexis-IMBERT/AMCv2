@@ -43,3 +43,15 @@ jobs:
       contents: read
       pages: write
       id-token: write
+    secrets:
+      APT_SIGNING_KEY: ${{ secrets.APT_SIGNING_KEY }}
+
+  homebrew:
+    needs: [release-please, installers]
+    uses: ./.github/workflows/homebrew.yml
+    permissions:
+      contents: read
+    with:
+      tag: ${{ needs.release-please.outputs.tag }}
+    secrets:
+      HOMEBREW_TAP_KEY: ${{ secrets.HOMEBREW_TAP_KEY }}

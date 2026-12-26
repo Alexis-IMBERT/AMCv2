@@ -1,0 +1,41 @@
+name: apt
+
+on:
+  pull_request:
+    paths: [tools/apt.sh, .github/workflows/apt.yml]
+
+permissions:
+  contents: read
+
+jobs:
+  # With the last version and a key for this trial.
+  install:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Make a repository
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download --repo "$GITHUB_REPOSITORY" --pattern AMCv2-linux-x86_64.deb
+          gpg --batch --passphrase '' --quick-generate-key 'Trial <trial@example.org>' ed25519 sign never
+          APT_SIGNING_KEY=$(gpg --batch --armor --export-secret-keys) \
+            sh tools/apt.sh "$RUNNER_TEMP/apt" AMCv2-linux-x86_64.deb
+      - name: Install the application
+        run: |
+          python3 -m http.server --directory "$RUNNER_TEMP/apt" 8000 &
+          sleep 2
+          curl -fsS http://localhost:8000/amcv2.gpg | sudo tee /usr/share/keyrings/amcv2.gpg > /dev/null
+          echo "deb [arch=amd64 signed-by=/usr/share/keyrings/amcv2.gpg] http://localhost:8000 stable main" |
+            sudo tee /etc/apt/sources.list.d/amcv2.list
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends amcv2
+          dpkg-query --show amcv2
+          sudo apt-get remove --yes amcv2

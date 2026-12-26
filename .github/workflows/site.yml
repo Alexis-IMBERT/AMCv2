@@ -3,9 +3,12 @@ name: Site
 on:
   push:
     branches: [main]
-    paths: [site/**, tools/site.py, .github/workflows/site.yml]
+    paths: [site/**, tools/site.py, tools/apt.sh, .github/workflows/site.yml]
   # After the installers of a new version, for its links.
   workflow_call:
+    secrets:
+      APT_SIGNING_KEY:
+        required: false
   workflow_dispatch:
 
 permissions:
@@ -43,7 +46,28 @@ jobs:
         if: steps.pages.outputs.enabled
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python3 tools/site.py "$RUNNER_TEMP/site"
+        id: site
+        run: |
+          python3 tools/site.py "$RUNNER_TEMP/site" | tee links.txt
+          echo "version=$(sed -n 's/^links of version //p' links.txt)" >> "$GITHUB_OUTPUT"
+      # The site is published whole: the packages for apt go with it each time.
+      - name: Add the packages for apt
+        if: steps.pages.outputs.enabled
+        env:
+          APT_SIGNING_KEY: ${{ secrets.APT_SIGNING_KEY }}
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.site.outputs.version }}
+        run: |
+          if [ -z "$APT_SIGNING_KEY" ]; then
+            echo "::notice::No key: the site has no packages for apt."
+            exit
+          fi
+          mkdir package
+          cd package
+          gh release download "v$VERSION" --repo "$GITHUB_REPOSITORY" \
+            --pattern AMCv2-linux-x86_64.deb --pattern SHA256SUMS.txt
+          sha256sum --check --ignore-missing SHA256SUMS.txt
+          sh ../tools/apt.sh "$RUNNER_TEMP/site/apt" AMCv2-linux-x86_64.deb
       - if: steps.pages.outputs.enabled
         uses: actions/upload-pages-artifact@v5
         with:
