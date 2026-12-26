@@ -1,6 +1,6 @@
 import { beforeEach, expect, test, vi } from "vitest";
 
-const core = vi.hoisted(() => ({ lookForUpdate: vi.fn(), downloadUpdate: vi.fn() }));
+const core = vi.hoisted(() => ({ lookForUpdate: vi.fn(), downloadUpdate: vi.fn(), installUpdate: vi.fn() }));
 vi.mock("./core", () => core);
 import { Updates } from "./versions.svelte";
 
@@ -66,4 +66,13 @@ test("shows what it found by itself, but not twice what was asked", async () => 
   const updates = new Updates();
   await updates.start(NOW + DAY);
   expect([updates.step, updates.isNews]).toEqual(["found", true]);
+});
+
+test("installs once", async () => {
+  const updates = new Updates();
+  updates.step = "ready";
+  core.installUpdate.mockReset().mockRejectedValueOnce("disk full");
+  await Promise.all([updates.install(), updates.install()]);
+  expect(core.installUpdate).toHaveBeenCalledTimes(1);
+  expect([updates.step, updates.error]).toEqual(["ready", "disk full"]);
 });

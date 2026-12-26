@@ -26,7 +26,8 @@
       <p>{t("updates-none")}</p>
     {:else if updates.step === "found"}
       <p><strong>{t("updates-found", { version })}</strong></p>
-    {:else if updates.step === "ready"}
+      {#if updates.found?.must_move}<p>{t("updates-move")}</p>{/if}
+    {:else if updates.step === "ready" || updates.step === "installing"}
       <p><strong>{t("updates-ready", { version })}</strong></p>
       {#if isWorking()}<p>{t("updates-working")}</p>{/if}
     {/if}
@@ -43,11 +44,11 @@
         {t("updates-download")}
       </button>
     {/if}
-    {#if updates.step === "ready"}
+    {#if updates.step === "ready" || updates.step === "installing"}
       <button
         type="button"
         class="primary"
-        disabled={isWorking()}
+        disabled={isWorking() || updates.step === "installing"}
         onclick={() => updates.install()}>{t("updates-install")}</button
       >
     {/if}
@@ -60,7 +61,9 @@
     {/if}
   </div>
   {#if updates.error}
-    <p class="error" role="alert">{t("updates-error", { error: updates.error })}</p>
+    <p class="error" role="alert">{updates.error === "unpublished"
+        ? t("updates-unpublished")
+        : t("updates-error", { error: updates.error })}</p>
   {/if}
 </div>
 
