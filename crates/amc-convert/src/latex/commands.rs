@@ -418,15 +418,15 @@ impl Converter<'_> {
             }
             "colorbox" => {
                 let color = self.color_argument();
-                self.function(&format!("frame(stroke: none, fill: {color})"), out);
+                let inside = self.boxed(true);
+                self.wrapped(&inside, &format!("frame(stroke: none, fill: {color})"), out);
             }
             "fcolorbox" => {
                 let color = self.color_argument();
                 let fill = self.color_argument();
-                self.function(
-                    &format!("frame(stroke: 0.4pt + {color}, fill: {fill})"),
-                    out,
-                );
+                let inside = self.boxed(true);
+                let function = format!("frame(stroke: 0.4pt + {color}, fill: {fill})");
+                self.wrapped(&inside, &function, out);
             }
             "textrm" | "mbox" | "hbox" | "text" => {
                 let inside = match name {
@@ -475,7 +475,7 @@ impl Converter<'_> {
                 } else {
                     ""
                 };
-                let inside = self.argument();
+                let inside = self.boxed(true);
                 let inside = if align == "center" {
                     inside
                 } else {
