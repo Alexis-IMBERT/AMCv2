@@ -156,7 +156,7 @@
       <button class="primary" disabled={!editor.isChanged} onclick={() => save()}>{t("edit-save")}</button>
       <button disabled={editor.past.length === 0} onclick={() => editor.undo()}>{t("edit-undo")}</button>
       <button disabled={editor.future.length === 0} onclick={() => editor.redo()}>{t("edit-redo")}</button>
-      <span class="muted" role="status">{editor.now ? t(editor.isChanged ? "edit-unsaved" : "edit-saved") : ""}</span>
+      <span class="muted" role="status">{editor.now ? t(editor.isChanged || editor.isRefused ? "edit-unsaved" : "edit-saved") : ""}</span>
       {#if !showsSource}
         <div class="tools" role="toolbar" aria-label={t("edit-tools")}>
           {#each tools as { name, id, action } (id)}

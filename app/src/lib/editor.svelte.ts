@@ -19,10 +19,20 @@ export interface Tools {
   send: () => void;
 }
 
+/** The field that sends its text. */
+export interface Sender {
+  /** Numbers of the parts when the user wrote in it. */
+  numbers: number;
+  /** Whether the user has written since. The field then sends all its text again. */
+  isAhead: () => boolean;
+}
+
 /** Changes of the same text, close in time, are undone together. */
 const TOGETHER = 1500;
 const KEPT = 200;
 const PAUSE = 250;
+/** Changes after which a number may be that of something else. */
+const REORDERS = ["move", "group", "move_answer", "remove_answer"];
 
 const key = (project: string) => `draft ${project}`;
 const kinds = (moment: Moment) => moment.outline.parts.map(({ part }) => part).join(" ");
@@ -57,8 +67,11 @@ export class Editor {
   isChanged = $derived(this.now !== null && this.now.source !== this.saved);
 
   #project: string;
-  /** Grows when the parts have other numbers. */
-  #numbers = 0;
+  /** Grows when the parts, or the answers, have other numbers. What a field sends
+   * with older numbers is refused. */
+  numbers = $state(0);
+  /** A field has a text that the core refused: the source does not have it. */
+  isRefused = $state(false);
   #last = { name: "", time: 0 };
   /** The changes are made one after the other. */
   #queue: Promise<unknown> = Promise.resolve();
@@ -112,27 +125,32 @@ export class Editor {
   }
 
   #set(next: Moment) {
-    if (this.now && kinds(this.now) !== kinds(next)) this.#numbers++;
+    if (this.now && kinds(this.now) !== kinds(next)) this.numbers++;
     this.now = next;
     store(key(this.#project), next.source === this.saved ? "" : JSON.stringify(next.source));
     this.#draw();
   }
 
   /** Makes a change, and tells whether the core accepted it. */
-  change(change: core.Change, name = ""): Promise<boolean> {
-    const numbers = this.#numbers;
+  change(change: core.Change, name = "", sender?: Sender): Promise<boolean> {
+    const numbers = sender?.numbers ?? this.numbers;
     return this.#run(async () => {
       // The change before this one gave other numbers to the parts.
-      if (!this.now || numbers !== this.#numbers) return false;
+      if (!this.now || numbers !== this.numbers) return false;
       try {
         const former = this.now.outline.parts.length;
         const { source, outline, part } = await core.changeDraft(this.now.source, change);
+        // The field goes away when a text is cut: its last letters come first.
+        const isCut = kinds(this.now) !== kinds({ source, outline });
+        if (isCut && sender?.isAhead()) return false;
         this.error = "";
+        this.isRefused = false;
+        if (REORDERS.includes(change.change)) this.numbers++;
         this.#show({ source, outline }, name);
         if (name === "") {
           if (part !== null && part !== this.selected) this.arrivals++;
           this.selected = part;
-        } else if (numbers !== this.#numbers) {
+        } else if (numbers !== this.numbers) {
           // The text has a question: the field that has it must show its part only.
           const after = this.tools?.after() ?? 0;
           this.version++;
@@ -149,6 +167,7 @@ export class Editor {
       } catch (reason) {
         const { code, message } = failure(reason);
         this.error = code ? t(`edit-error-${code}`) : (message ?? "");
+        this.isRefused = sender !== undefined;
         return false;
       }
     });
@@ -180,8 +199,10 @@ export class Editor {
       this[to] = [...this[to], this.now];
       this.#last.name = "";
       this.error = "";
+      this.isRefused = false;
       if ((this.selected ?? 0) >= next.outline.parts.length) this.selected = null;
       this.#set(next);
+      this.numbers++;
       this.version++;
     });
   }
@@ -192,7 +213,7 @@ export class Editor {
     return this.#run(async () => {
       if (!this.now) return false;
       const { source } = this.now;
-      this.error = "";
+      if (!this.isRefused) this.error = "";
       try {
         const old = force ? (await core.openDraft(this.#project)).source : this.saved;
         await core.saveDraft(this.#project, old, source);

@@ -3,7 +3,7 @@
   // once; `change` receives its pieces a little later.
   import { onMount, untrack } from "svelte";
   import type { Piece } from "./core";
-  import type { Tools } from "./editor.svelte";
+  import type { Sender, Tools } from "./editor.svelte";
   import { t } from "./i18n.svelte";
   import { chip, describe, end, read, render, same } from "./rich";
 
@@ -11,6 +11,7 @@
     pieces,
     label,
     version,
+    numbers,
     lines = true,
     use,
     change,
@@ -21,11 +22,13 @@
     label: string;
     /** Grows when the text must be shown again, even while it is used. */
     version: number;
+    /** Grows when the parts have other numbers. */
+    numbers: number;
     /** Whether it can have several paragraphs. */
     lines?: boolean;
     /** Tells what the tools of the window act on. */
     use: (tools: Tools | null) => void;
-    change: (pieces: Piece[]) => void;
+    change: (pieces: Piece[], sender: Sender) => void;
     /** Instead of a new line. */
     enter?: () => void;
     /** The key backspace, in an empty text. */
@@ -41,8 +44,9 @@
   let codeField = $state<HTMLTextAreaElement>();
   const isMath = $derived(open?.dataset["kind"] === "math");
 
-  let sent: Piece[] = [];
+  let sent: Piece[] | null = [];
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let written = untrack(() => numbers);
 
   function show() {
     clearTimeout(timer);
@@ -66,11 +70,19 @@
     clearTimeout(timer);
     timer = undefined;
     const now = read(field);
-    if (same(now, sent)) return;
+    if (sent && same(now, sent)) return;
     sent = now;
-    change(now);
+    change(now, {
+      numbers: written,
+      isAhead: () => {
+        // This text is not kept: the next one is sent, even if it is the same.
+        if (timer) sent = null;
+        return sent !== now;
+      },
+    });
   }
   function changed() {
+    written = numbers;
     end(field);
     isEmpty = field.textContent === "" && !field.querySelector("br:not([data-end])");
     clearTimeout(timer);

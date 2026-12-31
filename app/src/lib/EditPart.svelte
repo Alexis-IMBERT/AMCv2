@@ -126,10 +126,11 @@
       pieces={part.body}
       label={t("edit-text")}
       version={editor.version}
+        numbers={editor.numbers}
       use={(tools) => (editor.tools = tools)}
-      change={(body) => {
+      change={(body, sender) => {
         // An empty text is no longer a part: it goes away with the button.
-        if (body.length > 0) void editor.change({ change: "body", part: index, body }, `body ${index}`);
+        if (body.length > 0) void editor.change({ change: "body", part: index, body }, `body ${index}`, sender);
       }}
     />
   {:else if part.part === "group"}
@@ -155,8 +156,9 @@
         pieces={part.body}
         label={t("edit-question-text")}
         version={editor.version}
+        numbers={editor.numbers}
         use={(tools) => (editor.tools = tools)}
-        change={(body) => void editor.change({ change: "body", part: index, body }, `body ${index}`)}
+        change={(body, sender) => void editor.change({ change: "body", part: index, body }, `body ${index}`, sender)}
       />
     </div>
     {#if part.kind === "choice"}
@@ -182,10 +184,11 @@
                 pieces={answer.body}
                 label={t("edit-answer", { number: place + 1 })}
                 version={editor.version}
+        numbers={editor.numbers}
                 use={(tools) => (editor.tools = tools)}
                 lines={false}
-                change={(body) =>
-                  void editor.change({ change: "answer", part: index, answer: place, body }, `answer ${index} ${place}`)}
+                change={(body, sender) =>
+                  void editor.change({ change: "answer", part: index, answer: place, body }, `answer ${index} ${place}`, sender)}
                 enter={addAnswer}
                 leave={() => removeAnswer(place)}
               />
