@@ -125,6 +125,7 @@ export class Editor {
       // The change before this one gave other numbers to the parts.
       if (!this.now || numbers !== this.#numbers) return false;
       try {
+        const former = this.now.outline.parts.length;
         const { source, outline, part } = await core.changeDraft(this.now.source, change);
         this.error = "";
         this.#show({ source, outline }, name);
@@ -138,8 +139,10 @@ export class Editor {
           const { parts } = outline;
           const from = "part" in change ? (change.part ?? 0) : 0;
           const question = parts.findIndex((other, index) => index >= from && other.part !== "text");
-          // The text that follows, or else the question.
-          const part = parts[question + 1]?.part === "text" ? question + 1 : question;
+          // The rest of the same text, or else the question.
+          const last = from + parts.length - former;
+          const hasRest = question < last && parts[question + 1]?.part === "text";
+          const part = hasRest ? question + 1 : question;
           if (question >= 0) this.next = { from, part, after };
         }
         return true;

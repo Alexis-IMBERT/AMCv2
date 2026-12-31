@@ -74,7 +74,10 @@
     end(field);
     isEmpty = field.textContent === "" && !field.querySelector("br:not([data-end])");
     clearTimeout(timer);
-    timer = setTimeout(send, 250);
+    timer = undefined;
+    // Some code is only sent once it is written: it may cut the text.
+    const isWritten = !open || isMath || document.activeElement !== codeField;
+    if (isWritten) timer = setTimeout(send, 250);
   }
   onMount(() => () => {
     // The component goes away before the pause ends.
@@ -89,9 +92,11 @@
     return field.contains(range.commonAncestorContainer) ? range : null;
   }
   function after(): number {
-    const place = range()?.cloneRange();
-    if (!place) return 0;
-    place.collapse(false);
+    const used = range();
+    if (!open && !used) return 0;
+    const place = document.createRange();
+    if (used) place.setStart(used.endContainer, used.endOffset);
+    else if (open) place.setStartAfter(open);
     place.setEnd(field, field.childNodes.length);
     return place.toString().length;
   }
@@ -149,10 +154,10 @@
     if (code.trim() === "" || code.trim() === "#") {
       place.setStartBefore(element);
       element.remove();
-      changed();
     } else {
       place.setStartAfter(element);
     }
+    changed();
     field.focus();
     const selection = getSelection();
     selection?.removeAllRanges();

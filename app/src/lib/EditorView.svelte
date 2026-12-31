@@ -52,7 +52,8 @@
       const used = document.activeElement;
       // The user may already be somewhere else.
       const isThere = list?.querySelector(`[data-part="${next.from}"]`)?.contains(used);
-      if (isThere || used === document.body) void focus(`[data-part="${next.part}"]`, next.after);
+      const isNowhere = used === document.body && editor.selected === next.from;
+      if (isThere || isNowhere) void focus(`[data-part="${next.part}"]`, next.after);
     });
   });
   async function focus(selector: string, after = 0) {
