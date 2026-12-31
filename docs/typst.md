@@ -94,8 +94,10 @@ Rien n'est perdu sans le dire. Chaque note indique la ligne et la raison :
 - `figure` : LaTeX a dessiné le passage (TikZ, `\includegraphics` d'un fichier EPS, commande inconnue), et la traduction montre ce dessin, gardé dans `SUJET.figures.pdf` ;
 - `lost` : passage à réécrire. Il apparaît encadré en rouge dans le sujet. C'est le cas quand LaTeX n'est pas installé, ou quand le passage contient des questions : un dessin n'aurait pas de cases à lire ;
 - `option` : une option ou une longueur est ignorée ;
-- `changed` : le résultat est proche, mais pas identique. Les nombres tirés au hasard sont autres, les valeurs d'un fichier CSV lu par `datatool` sont copiées (la traduction ne suit plus ce fichier), une police sans empattement est remplacée ;
-- `preamble` : une définition du préambule est ignorée ;
+- `copied` : les valeurs d'un fichier CSV lu par `datatool` sont copiées. Si ce fichier change, il faut refaire la traduction ;
+- `random` : les nombres tirés au hasard ne sont pas les mêmes qu'avec LaTeX ;
+- `changed` : une police sans empattement est remplacée ;
+- `preamble` : une commande du préambule est ignorée. Les commandes de taille et de police n'y sont pas signalées : `\begin{document}` les annule ;
 - `file` : un fichier n'a pas été trouvé.
 
 Ce qui reste à refaire à la main : les boucles et calculs écrits en TeX (`\loop`, `\tikzmath`), le code Lua ou Python, les questions construites par un autre paquet, les en-têtes redéfinis.

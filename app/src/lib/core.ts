@@ -116,7 +116,7 @@ export interface Imported {
 /** What must be read again in a translated source. */
 export interface Note {
   line: number;
-  reason: "figure" | "lost" | "option" | "changed" | "preamble" | "file";
+  reason: "figure" | "lost" | "option" | "copied" | "random" | "changed" | "preamble" | "file";
   latex: string;
 }
 

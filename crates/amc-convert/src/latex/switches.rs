@@ -221,3 +221,30 @@ impl Converter<'_> {
         }
     }
 }
+
+/// Whether a command only changes the letters that follow.
+pub(super) fn is_font(name: &str) -> bool {
+    SIZES.iter().any(|(size, _)| *size == name)
+        || matches!(
+            name,
+            "bf" | "bfseries"
+                | "it"
+                | "itshape"
+                | "sl"
+                | "slshape"
+                | "em"
+                | "sc"
+                | "scshape"
+                | "tt"
+                | "ttfamily"
+                | "rm"
+                | "rmfamily"
+                | "normalfont"
+                | "mdseries"
+                | "md"
+                | "upshape"
+                | "up"
+                | "sf"
+                | "sffamily"
+        )
+}

@@ -24,7 +24,7 @@
   $effect(() => question?.focus());
 
   /** The most important first. */
-  const reasons = ["lost", "file", "figure", "changed", "option", "preamble"] as const;
+  const reasons = ["lost", "file", "figure", "copied", "random", "changed", "option", "preamble"] as const;
   const groups = $derived(
     reasons
       .map((reason) => ({ reason, notes: notes(reason) }))
@@ -72,6 +72,7 @@
       {#each groups as { reason, notes } (reason)}
         <details open={reason === "lost" || reason === "file"}>
           <summary>{t(`note-${reason}`, { count: notes.length })}</summary>
+          <p class="muted">{t(`note-${reason}-hint`)}</p>
           <ul>
             {#each notes as note, index (index)}
               <li>{t("note-line", { line: note.line })} <code>{note.latex}</code></li>
@@ -125,6 +126,9 @@
   }
   .result p {
     margin: 0 0 0.4rem;
+  }
+  .result details p {
+    margin: 0.2rem 0 0;
   }
   summary {
     cursor: pointer;

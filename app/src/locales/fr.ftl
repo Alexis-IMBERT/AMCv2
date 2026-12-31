@@ -72,26 +72,42 @@ note-lost = { $count ->
     [one] Un passage à réécrire, encadré en rouge dans le sujet
    *[other] { $count } passages à réécrire, encadrés en rouge dans le sujet
 }
+note-lost-hint = Typst n'a pas d'équivalent connu : écrivez ce passage vous-même dans la traduction.
 note-file = { $count ->
     [one] Un fichier introuvable
    *[other] { $count } fichiers introuvables
 }
+note-file-hint = Placez-le dans le dossier du projet, puis refaites la traduction.
 note-figure = { $count ->
     [one] Un passage que LaTeX a dessiné : c'est une image dans le sujet
    *[other] { $count } passages que LaTeX a dessinés : ce sont des images dans le sujet
 }
+note-figure-hint = Rien à faire si l'image vous convient. Pour la changer, modifiez l'original et refaites la traduction.
 note-option = { $count ->
     [one] Un réglage ignoré
    *[other] { $count } réglages ignorés
 }
+note-option-hint = Ce réglage n'a pas d'équivalent. Vérifiez l'aspect du sujet à cet endroit.
+note-copied = { $count ->
+    [one] Un fichier recopié dans la traduction
+   *[other] { $count } fichiers recopiés dans la traduction
+}
+note-copied-hint = Rien à faire, sauf si ce fichier change : la traduction ne le relit pas, il faudra la refaire.
+note-random = { $count ->
+    [one] Un nombre tiré au hasard autrement
+   *[other] { $count } nombres tirés au hasard autrement
+}
+note-random-hint = Rien à faire : le calcul est le même, mais les copies n'ont pas les mêmes nombres qu'avec LaTeX.
 note-changed = { $count ->
-    [one] Un passage ne donne pas tout à fait le même résultat
-   *[other] { $count } passages ne donnent pas tout à fait le même résultat
+    [one] Un passage avec une autre police
+   *[other] { $count } passages avec une autre police
 }
+note-changed-hint = Rien à faire si l'aspect vous convient : la police sans empattement n'est pas reprise.
 note-preamble = { $count ->
-    [one] Une définition du préambule ignorée
-   *[other] { $count } définitions du préambule ignorées
+    [one] Une commande du préambule non reprise
+   *[other] { $count } commandes du préambule non reprises
 }
+note-preamble-hint = À vérifier seulement si l'aspect du sujet a changé.
 note-line = ligne { $line } :
 other-sources = Autres sources du projet
 other-sources-hint = Changer de source ne touche ni au sujet déjà créé, ni à ses scans, ni à ses notes, tant que vous ne recréez pas les documents.

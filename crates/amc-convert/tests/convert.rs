@@ -296,7 +296,7 @@ fn rows_of_a_list() {
     assert!(conversion.typst.contains(expected), "{}", conversion.typst);
     // The translation does not follow the file any more.
     let reasons: Vec<_> = conversion.notes.iter().map(|n| n.reason).collect();
-    assert_eq!(reasons, [Reason::Changed]);
+    assert_eq!(reasons, [Reason::Copied]);
 
     let conversion = subject("", "", latex);
     assert!(conversion.typst.contains("todo("), "{}", conversion.typst);
@@ -322,7 +322,21 @@ fn what_changes_has_a_note() {
     let source = "\\usepackage[storebox]{automultiplechoice}";
     let conversion = subject("", source, "\\onecopy{1}{\\FPrandom\\x \\x}");
     let notes: Vec<_> = conversion.notes.iter().map(|n| n.reason).collect();
-    assert_eq!(notes, [Reason::Option, Reason::Changed]);
+    assert_eq!(notes, [Reason::Option, Reason::Random]);
+}
+
+/// `\\begin{document}` goes back to the usual letters.
+#[test]
+fn letters_of_the_preamble() {
+    let latex = "\\onecopy{1}{Text}";
+    let plain = subject("", "", latex);
+    for command in ["\\scriptsize", "\\bfseries", "\\sffamily", "{\\Large\\it}"] {
+        let conversion = subject("", command, latex);
+        assert_eq!(conversion.notes, [], "{command}");
+        assert_eq!(conversion.typst, plain.typst, "{command}");
+    }
+    let conversion = subject("", "\\unknown", latex);
+    assert_eq!(conversion.notes[0].reason, Reason::Preamble);
 }
 
 #[test]

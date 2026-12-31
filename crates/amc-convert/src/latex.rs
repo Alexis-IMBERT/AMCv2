@@ -593,6 +593,10 @@ impl<'a> Converter<'a> {
                     let Some(Tok::Cmd(name)) = self.reader.next() else {
                         unreachable!()
                     };
+                    // The document starts with the usual letters.
+                    if switches::is_font(&name) {
+                        continue;
+                    }
                     if !self.setting(&name, &mut out) && !self.reader.macros.contains_key(&name) {
                         let latex = self.unknown_source(&name);
                         self.note(Reason::Preamble, &latex);

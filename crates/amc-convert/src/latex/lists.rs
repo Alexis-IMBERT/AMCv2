@@ -83,7 +83,7 @@ impl Converter<'_> {
             rows.insert(0, names);
         }
         // The values are written in the translation: it does not follow the file.
-        self.note(Reason::Changed, &latex);
+        self.note(Reason::Copied, &latex);
         self.lists.insert(name, rows);
     }
 

@@ -361,7 +361,7 @@ impl Converter<'_> {
             Some(found) if name.chars().all(|c| c.is_ascii_alphabetic()) => {
                 if found.draws > 0 {
                     // They are drawn in another way: the numbers are not the same.
-                    self.note(Reason::Changed, &format!("\\{command}\\{name}"));
+                    self.note(Reason::Random, &format!("\\{command}\\{name}"));
                 }
                 self.draws += found.draws;
                 if !self.variables.contains(&name) {

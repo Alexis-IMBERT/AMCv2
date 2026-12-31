@@ -67,26 +67,42 @@ note-lost = { $count ->
     [one] One passage to write again, framed in red in the subject
    *[other] { $count } passages to write again, framed in red in the subject
 }
+note-lost-hint = Typst has no known equivalent: write this passage yourself in the translation.
 note-file = { $count ->
     [one] One file was not found
    *[other] { $count } files were not found
 }
+note-file-hint = Put it in the folder of the project, then translate again.
 note-figure = { $count ->
     [one] One passage drawn by LaTeX: it is a picture in the subject
    *[other] { $count } passages drawn by LaTeX: they are pictures in the subject
 }
+note-figure-hint = Nothing to do if the picture is right. To change it, change the original and translate again.
 note-option = { $count ->
     [one] One setting was ignored
    *[other] { $count } settings were ignored
 }
+note-option-hint = This setting has no equivalent. Check how the subject looks there.
+note-copied = { $count ->
+    [one] One file copied into the translation
+   *[other] { $count } files copied into the translation
+}
+note-copied-hint = Nothing to do, unless this file changes: the translation does not read it, and must then be made again.
+note-random = { $count ->
+    [one] One random number drawn in another way
+   *[other] { $count } random numbers drawn in another way
+}
+note-random-hint = Nothing to do: the computation is the same, but the sheets do not have the same numbers as with LaTeX.
 note-changed = { $count ->
-    [one] One passage does not give quite the same result
-   *[other] { $count } passages do not give quite the same result
+    [one] One passage with another font
+   *[other] { $count } passages with another font
 }
+note-changed-hint = Nothing to do if it looks right: the sans serif font is not kept.
 note-preamble = { $count ->
-    [one] One definition of the preamble was ignored
-   *[other] { $count } definitions of the preamble were ignored
+    [one] One command of the preamble was not kept
+   *[other] { $count } commands of the preamble were not kept
 }
+note-preamble-hint = To check only if the subject looks different.
 note-line = line { $line }:
 other-sources = Other sources of the project
 other-sources-hint = Another source changes neither the subject that is already made, nor its scans and marks, until you make the documents again.
