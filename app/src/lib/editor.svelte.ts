@@ -25,6 +25,10 @@ export interface Sender {
   numbers: number;
   /** Whether the user has written since. The field then sends all its text again. */
   isAhead: () => boolean;
+  /** The same for all that a field sends. */
+  field: () => HTMLElement;
+  /** Tells the field whether its text was refused: it then keeps it. */
+  refuse: (isRefused: boolean) => void;
 }
 
 /** Changes of the same text, close in time, are undone together. */
@@ -70,8 +74,11 @@ export class Editor {
   /** Grows when the parts, or the answers, have other numbers. What a field sends
    * with older numbers is refused. */
   numbers = $state(0);
-  /** A field has a text that the core refused: the source does not have it. */
-  isRefused = $state(false);
+  /** The fields with a text that the core refused: the source does not have it. */
+  #refused = $state.raw<{ field: HTMLElement; message: string }[]>([]);
+  /** What the user must know first. */
+  problem = $derived(this.error || (this.#refused[0]?.message ?? ""));
+  isRefused = $derived(this.#refused.length > 0);
   #last = { name: "", time: 0 };
   /** The changes are made one after the other. */
   #queue: Promise<unknown> = Promise.resolve();
@@ -93,6 +100,7 @@ export class Editor {
       this.conflict = false;
       this.past = [];
       this.future = [];
+      this.#refused = [];
       this.version++;
       this.#draw();
       const draft = JSON.parse(stored(key(this.#project)) || "null") as string | null;
@@ -125,7 +133,7 @@ export class Editor {
   }
 
   #set(next: Moment) {
-    if (this.now && kinds(this.now) !== kinds(next)) this.numbers++;
+    if (this.now && kinds(this.now) !== kinds(next)) this.#renumber();
     this.now = next;
     store(key(this.#project), next.source === this.saved ? "" : JSON.stringify(next.source));
     this.#draw();
@@ -144,8 +152,9 @@ export class Editor {
         const isCut = kinds(this.now) !== kinds({ source, outline });
         if (isCut && sender?.isAhead()) return false;
         this.error = "";
-        this.isRefused = false;
-        if (REORDERS.includes(change.change)) this.numbers++;
+        this.#accept(sender);
+        sender?.refuse(false);
+        if (REORDERS.includes(change.change)) this.#renumber();
         this.#show({ source, outline }, name);
         if (name === "") {
           if (part !== null && part !== this.selected) this.arrivals++;
@@ -166,11 +175,27 @@ export class Editor {
         return true;
       } catch (reason) {
         const { code, message } = failure(reason);
-        this.error = code ? t(`edit-error-${code}`) : (message ?? "");
-        this.isRefused = sender !== undefined;
+        const problem = code ? t(`edit-error-${code}`) : (message ?? "");
+        this.#accept(sender);
+        sender?.refuse(true);
+        if (sender) this.#refused = [...this.#refused, { field: sender.field(), message: problem }];
+        else this.error = problem;
         return false;
       }
     });
+  }
+
+  /** The text of this field is no longer refused, nor are those that went away. */
+  #accept(sender?: Sender) {
+    const field = sender?.field();
+    this.#refused = this.#refused.filter((one) => one.field !== field && one.field.isConnected);
+  }
+
+  /** A text that was refused cannot stay in its field. Its message does. */
+  #renumber() {
+    this.numbers++;
+    this.error ||= this.#refused[0]?.message ?? "";
+    this.#refused = [];
   }
 
   /** Once all the changes are made. */
@@ -199,10 +224,10 @@ export class Editor {
       this[to] = [...this[to], this.now];
       this.#last.name = "";
       this.error = "";
-      this.isRefused = false;
+      this.#refused = [];
       if ((this.selected ?? 0) >= next.outline.parts.length) this.selected = null;
       this.#set(next);
-      this.numbers++;
+      this.#renumber();
       this.version++;
     });
   }
@@ -213,7 +238,7 @@ export class Editor {
     return this.#run(async () => {
       if (!this.now) return false;
       const { source } = this.now;
-      if (!this.isRefused) this.error = "";
+      this.error = "";
       try {
         const old = force ? (await core.openDraft(this.#project)).source : this.saved;
         await core.saveDraft(this.#project, old, source);

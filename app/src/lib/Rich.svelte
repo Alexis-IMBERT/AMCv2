@@ -38,6 +38,8 @@
   let field: HTMLElement;
   let isUsed = $state(false);
   let isEmpty = $state(true);
+  /** The source does not have this text: it stays here. */
+  let isRefused = $state(false);
   /** The formula, or the code, that the user changes. */
   let open = $state.raw<HTMLElement | null>(null);
   let code = $state("");
@@ -49,6 +51,7 @@
   let written = untrack(() => numbers);
 
   function show() {
+    isRefused = false;
     clearTimeout(timer);
     timer = undefined;
     open = null;
@@ -57,12 +60,16 @@
     isEmpty = pieces.length === 0;
   }
   let shown = -1;
+  let place = -1;
   $effect(() => {
     const isForced = version !== shown;
     shown = version;
+    // This field may now be that of another text.
+    if (numbers !== place) untrack(() => (isRefused = false));
+    place = numbers;
     const next = pieces;
     untrack(() => {
-      if (isForced || (!isUsed && !timer && !same(next, read(field)))) show();
+      if (isForced || (!isUsed && !timer && !isRefused && !same(next, read(field)))) show();
     });
   });
 
@@ -73,6 +80,8 @@
     if (sent && same(now, sent)) return;
     sent = now;
     change(now, {
+      field: () => field,
+      refuse: (isNow) => (isRefused = isNow),
       numbers: written,
       isAhead: () => {
         // This text is not kept: the next one is sent, even if it is the same.
@@ -218,7 +227,8 @@
 >
   <!-- svelte-ignore a11y_click_events_have_key_events -->
   <div
-    class={["field", { empty: isEmpty }]}
+    class={["field", { empty: isEmpty, refused: isRefused }]}
+    aria-invalid={isRefused}
     contenteditable="true"
     role="textbox"
     tabindex="0"
@@ -296,6 +306,9 @@
     outline: none;
     border-color: var(--accent);
     background: var(--surface);
+  }
+  .field.refused {
+    border-color: var(--error);
   }
   .empty::before {
     float: left;

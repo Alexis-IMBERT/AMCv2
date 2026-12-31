@@ -209,7 +209,7 @@
         <button onclick={() => editor.forget()}>{t("edit-discard")}</button>
       </div>
     {/if}
-    {#if editor.error}<p class="error message" role="alert">{editor.error}</p>{/if}
+    {#if editor.problem}<p class="error message" role="alert">{editor.problem}</p>{/if}
     <div class="columns">
       <div class="left" bind:this={list}>
         {#if !editor.now}
