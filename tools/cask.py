@@ -18,6 +18,8 @@ cask "amcv2" do
   desc "Multiple choice exams with automated marking"
   homepage "https://github.com/Alexis-IMBERT/AMCv2"
 
+  depends_on :macos
+
   app "AMCv2.app"
 
   zap trash: [
