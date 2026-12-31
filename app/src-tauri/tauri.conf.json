@@ -19,7 +19,7 @@
   "plugins": {
     "updater": {
       "endpoints": ["https://github.com/Alexis-IMBERT/AMCv2/releases/latest/download/latest.json"],
-      "pubkey": "",
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDM4QTVEQjZGODhEMEE0QjMKUldTenBOQ0liOXVsT0d4dTh1YWdEaUNEZHBJaUhFSGg2SEtOZHNObUhrM2ZtLytpaE00T1Z1MHkK",
       "requireSignedVersion": true
     }
   },

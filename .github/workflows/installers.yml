@@ -154,6 +154,12 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY=$(cat "$RUNNER_TEMP/key") TAURI_SIGNING_PRIVATE_KEY_PASSWORD= \
             sh tools/sign.sh 9.9.9 ../release ../signatures
           sed -i "s|\"pubkey\": \"[^\"]*\"|\"pubkey\": \"$(cat "$RUNNER_TEMP/key.pub")\"|" app/src-tauri/tauri.conf.json
+          sudo apt-get update && sudo apt-get install -y minisign
+          sh tools/check_signatures.sh ../release ../signatures
+          # Without the secrets, a version is announced all the same.
+          mkdir ../unsigned
+          python3 tools/updates.py v9.9.9 ../unsigned
+          test "$(jq '.platforms | length' ../unsigned/latest.json)" -eq 0
           python3 tools/updates.py v9.9.9 ../signatures
           test "$(jq '.platforms | length' ../signatures/latest.json)" -eq 4
 
@@ -185,6 +191,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ inputs.tag }}
         run: gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" --clobber -- release/*
+      - run: sudo apt-get update && sudo apt-get install -y minisign
       # Here rather than when they are built, where many programs run.
       - name: Sign the updates
         env:
@@ -195,6 +202,7 @@ jobs:
           mkdir signatures
           if [ -n "$TAURI_SIGNING_PRIVATE_KEY" ]; then
             sh tools/sign.sh "${TAG#v}" release signatures
+            sh tools/check_signatures.sh release signatures
           else
             echo "::notice::No key: the application will not install this version by itself."
           fi
