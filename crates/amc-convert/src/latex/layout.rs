@@ -55,9 +55,22 @@ impl Converter<'_> {
                     _ => options.push("to: left".to_owned()),
                 }
                 let size = self.size / self.document_size;
-                if size != 1. {
+                // LaTeX adds some space between two paragraphs.
+                let is_between = out.out.ends_with("\n\n")
+                    || out
+                        .out
+                        .trim_end()
+                        .lines()
+                        .last()
+                        .is_some_and(|l| l.starts_with("#insert-group("));
+                let space = match is_between {
+                    false => 0.8,
+                    true if self.points <= 10. => 1.,
+                    true => 1.09,
+                };
+                if size != 1. || space != 0.8 {
                     // The space is that of the document.
-                    options.push(format!("space: {}em", length::number(0.8 / size)));
+                    options.push(format!("space: {}em", length::number(space / size)));
                 }
                 let options = if options.is_empty() {
                     String::new()
@@ -91,7 +104,9 @@ impl Converter<'_> {
                 let tokens = self.reader.environment_body(name);
                 let questions = self.list_depth;
                 self.list_depth += 1;
+                let in_line = std::mem::take(&mut self.in_line);
                 let inside = self.run(tokens);
+                self.in_line = in_line;
                 self.list_depth = questions;
                 out.code(&minipage(&width, position.trim(), &inside));
             }

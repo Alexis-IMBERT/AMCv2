@@ -189,6 +189,8 @@ pub struct Converter<'a> {
     is_french: bool,
     /// The text is in a typewriter font, where babel adds no space.
     is_typewriter: bool,
+    is_bold: bool,
+    is_italic: bool,
     /// `\AMCBoxedAnswers` was read in this group.
     has_boxed_answers: bool,
     /// Size of the text of the document, compared to that of its class.
@@ -222,6 +224,8 @@ pub struct Converter<'a> {
     /// The indent of the paragraphs after the current one, when a group that
     /// changed it is over.
     next_indent: Option<String>,
+    /// In a box of one line, which loses its vertical spaces.
+    in_line: bool,
     list_depth: usize,
     /// Macros that the source computes.
     variables: Vec<String>,
@@ -368,6 +372,8 @@ impl<'a> Converter<'a> {
             size: 1.,
             is_french: false,
             is_typewriter: false,
+            is_bold: false,
+            is_italic: false,
             has_boxed_answers: false,
             document_size: 1.,
             has_spaced_lists: false,
@@ -387,6 +393,7 @@ impl<'a> Converter<'a> {
             students: None,
             lengths: HashMap::new(),
             next_indent: None,
+            in_line: false,
             list_depth: 0,
             variables: vec![],
             draws: 0,

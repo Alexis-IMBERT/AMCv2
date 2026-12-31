@@ -436,6 +436,18 @@ fn a_switch_ends_where_another_one_replaces_it() {
             r"a {\small b \normalsize c \small d} e",
             "a #text(size: 0.9em)[b] c #text(size: 0.9em)[d] e".into(),
         ),
+        // The font of the text, in a group whose font is another one.
+        (r"{\bf a {\rm b} c}", "*a #strong(delta: -300)[b] c*".into()),
+        (r"\textit{a \textup{b} c}", "#emph[a _b_ c]".into()),
+        (
+            r"\textbf{a \textnormal{b}}",
+            "*a #strong(delta: -300)[b]*".into(),
+        ),
+        // Typst would cancel an emphasis in another one.
+        (
+            r"{\it a {\it b} \textit{c} \emph{d}}",
+            "#emph[a b c _d_]".into(),
+        ),
     ] {
         assert_eq!(body(latex).typst, typst, "{latex}");
     }
@@ -448,4 +460,23 @@ fn a_switch_ends_where_another_one_replaces_it() {
         Some(*depth)
     });
     assert!(depth.max() < Some(5));
+}
+
+#[test]
+fn vertical_spaces_are_those_of_latex() {
+    for (latex, typst) in [
+        // A box of one line loses them, unless it holds paragraphs.
+        (r"\fbox{\vspace*{3mm}a\vspace{1cm}}", "#frame[a]"),
+        (r"a\vspace{2mm}\\b", "a\n#v(2mm)\nb"),
+        ("a\n\\begin{center}b\\end{center}", "a\n#centered[b]"),
+        (
+            "a\n\n\\begin{center}b\\end{center}",
+            "a\n\n#centered(space: 1em)[b]",
+        ),
+        (r"\hrule", "#separator"),
+    ] {
+        assert_eq!(body(latex).typst, typst, "{latex}");
+    }
+    let nested = body(r"\fbox{\begin{minipage}{5cm}a\vspace{1cm}\end{minipage}}").typst;
+    assert!(nested.contains("#v(1cm)"), "{nested}");
 }

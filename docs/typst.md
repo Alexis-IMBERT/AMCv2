@@ -95,17 +95,21 @@ Ce qui reste à refaire à la main : les boucles et calculs écrits en TeX (`\lo
 
 | Résultat | Sujets |
 |---|---|
-| Mêmes pages, mêmes cases, mêmes barèmes, mêmes notes | 83 |
+| Mêmes pages, mêmes cases, mêmes barèmes, mêmes notes | 82 |
 | L'original ne se compile pas ici (paquet, police ou fichier absent, réglage propre au test) | 12 |
-| Différent | 8 |
+| Différent | 9 |
 
-Les huit différences :
+Les neuf différences :
 
 - `fp`, `numeric` : LaTeX tire au hasard les nombres des énoncés ; ceux de Typst sont autres, avec des barèmes justes pour ces nombres ;
 - `answersloop`, `survey` : questions construites par des boucles TikZ ou TeX, signalées ;
 - `multicode`, `npages`, `version-id` : numéros de page et en-têtes calculés en TeX, signalés ;
-- `pdfform-pages` : LaTeX laisse une page vide à la fin de certaines copies.
+- `pdfform-pages` : LaTeX laisse une page vide à la fin de certaines copies ;
+- `base2decimals` : LaTeX serre les espaces autour de grandes grilles centrées pour mettre plus de questions sur chaque page ; la traduction garde ces espaces et prend six pages au lieu de quatre.
 
-Dans ces 83 sujets, l'écart médian entre les cases des deux versions est de 5 points (1,8 mm). Il dépasse 30 points (1 cm) dans un seul sujet, `base2decimals`, où il atteint 59 points : LaTeX étire les espaces entre ses questions et leurs grandes grilles. Ailleurs, il vient des polices et des espaces entre les blocs.
+Dans ces 82 sujets, l'écart médian entre les cases des deux versions est de 2,2 points (0,8 mm). Il dépasse 20 points (7 mm) dans un seul sujet, `formes`. Il vient des polices et de deux choix :
+
+- **Page pleine** : LaTeX serre ses espaces élastiques pour ajouter une ligne ou une question en bas de page. La traduction garde les espaces normaux et laisse la dernière ligne descendre un peu plus bas. Une question peut donc changer de page.
+- **Texte collé à une question avec l'option `box`** : sans ligne vide entre les deux, LaTeX met le texte et la question sur la même ligne, et la question sort de la marge à droite. La traduction met le texte au-dessus de la question, comme s'il y avait une ligne vide.
 
 **Sujets sur deux colonnes** (`\documentclass[twocolumn]`) : LaTeX étire les espaces pour que chaque colonne pleine descende jusqu'en bas de la page ; la traduction ne le fait pas. Les cases peuvent donc être décalées de quelques centimètres, et une question proche du bas d'une colonne peut passer dans l'autre.

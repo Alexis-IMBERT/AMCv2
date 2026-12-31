@@ -145,6 +145,10 @@
 // ---------------------------------------------------------------------------
 // Layout, with the sizes of LaTeX
 
+// LaTeX puts a high box right under the letters of the line above, and most lines
+// have letters that go below them.
+#let _box-raise = 0.07em
+
 /// Space below a line of text.
 #let line-depth = 0.36em
 
@@ -152,13 +156,33 @@
 #let _raised(depth) = (at: bottom, shift: depth)
 #let _centred = _raised(50% - 0.25em)
 
+// Whether some content starts, or ends, with a box rather than a line of text.
+#let _boxed-end(body, of) = {
+  let within = child => _boxed-end(child, of)
+  if body == none or type(body) != content { return false }
+  let fields = body.fields()
+  if body.func() == std.box { return true }
+  if body.func() == metadata {
+    let item = body.value
+    return type(item) == dictionary and item.at("kind", default: none) == "zone" and within(item.body)
+  }
+  if "children" in fields {
+    let children = body.children.filter(it => it not in ([ ], parbreak()) and it.func() != std.h)
+    if children.len() == 0 { return false }
+    return within(children.at(of))
+  }
+  within(fields.at("body", default: fields.at("child", default: none)))
+}
+
 /// A paragraph of a given width in a line. It is centred on this line, unless
 /// `align` puts its top or its bottom there.
 #let minipage(width, align: horizon, frame: false, body) = {
   let inset = if frame { 3 * _pt } else { 0pt }
   // LaTeX puts a high box closer to the line above it, and measures its text
   // without the space around its first and last lines.
-  let raise = 0.26em
+  let raise = _box-raise
+  let above = if _boxed-end(body, 0) { raise } else { -0.13em }
+  let below = if _boxed-end(body, -1) { 0pt } else { -0.3em }
   std.box(
     width: width + 2 * inset,
     baseline: if align == top { 0pt } else if align == bottom { _raised(0.1em + inset) } else {
@@ -166,7 +190,7 @@
     },
     pad(top: -raise, block(
       width: 100%, stroke: if frame { 0.4 * _pt }, inset: inset,
-      pad(top: -0.13em, bottom: -0.3em, {
+      pad(top: above, bottom: below, {
         set par(first-line-indent: 0pt, justify: true)
         std.align(start, body)
       }),
@@ -179,6 +203,13 @@
   width: width, stroke: stroke, fill: fill, inset: (x: inset, y: calc.max(0pt, inset - 2 * _pt)),
   { set par(first-line-indent: 0pt); if width == auto { body } else { std.align(center, body) } },
 )
+
+/// A line across the page, close to the letters above and below it.
+#let separator = {
+  v(-0.1em)
+  std.line(length: 100%, stroke: 0.4pt)
+  v(-0.1em)
+}
 
 /// Lines with a space above and below.
 #let centered(to: center, space: 0.8em, body) = block(width: 100%, above: space, below: space, {
@@ -895,16 +926,18 @@
   } else {
     [#h(1fr)#frame]
     let content = if options.content != none { options.content } else {
-      for i in range(options.lines) {
+      // The frame is around the letters.
+      pad(top: -0.73 * conf.size, bottom: -0.34 * conf.size, for i in range(options.lines) {
         v(options.line-height)
         block(inset: (x: 0.5em), width: 100%, {
           if i == 0 and solution != none { box(width: 0pt, box(width: 100cm, solution)) }
           if options.dots { name-dots } else { sym.zws }
         })
-      }
+      })
     }
-    align(right, block(width: options.width + 6 * _pt, stroke: options.border-width + options.border, inset: 3 * _pt, content))
-    v(conf.spacing.after-open)
+    v(0.33 * conf.size)
+    align(right, block(width: options.width + 6 * _pt + options.border-width + 0.333 * conf.size, stroke: options.border-width + options.border, inset: 3 * _pt, content))
+    v(conf.spacing.after-open + 0.3 * conf.size)
   }
 }
 
@@ -1249,7 +1282,7 @@
   } else {
     grid(columns: 3, align: bottom, drawn.first(), h(options.hspace) + options.exponent-text + h(options.hspace), drawn.last())
   }
-  v(1.5 * _ex * conf.size, weak: true)
+  v(1.5 * _ex * conf.size + 0.09 * conf.size, weak: in-sheet)
   context {
     let is-centered = align.alignment.x == center
     pad(left: if sheet-indent != none { sheet-indent } else if conf.box or is-centered { 0pt } else { conf.paragraph-indent }, block(
@@ -1258,7 +1291,10 @@
       align(left, block(width: measure(content).width, _fit(conf, style, content))),
     ))
   }
-  v(if conf.separate { 0.36em } else { conf.spacing.after-numeric })
+  // LaTeX measures what follows from the frame, not from a line of text.
+  v(if conf.separate { 0.36em } else {
+    conf.spacing.after-numeric + if conf.box { 0.28 * conf.size } else { 0.08 * conf.size }
+  })
 }
 
 // ---------------------------------------------------------------------------
@@ -1317,9 +1353,23 @@
     context draw(it.value, position.get().first())
     position.step()
   }
+  let end(name) = label("amc-end-" + str(cx.copy) + "-" + name)
   let place = body => if conf.box {
-    block(width: 100%, breakable: false, { set par(first-line-indent: 0pt); body })
-  } else { block(width: 100%, body) }
+    // Except after another question, LaTeX puts it closer to what is above, as any
+    // high box: under the letters instead of a whole line.
+    context {
+      let names = cx.plan.questions.keys()
+      let index = names.position(n => n == name)
+      let former = if index > 0 { query(end(names.at(index - 1))).at(0, default: none) }
+      let is-next = former != none and former.location().position() == here().position()
+      block(width: 100%, breakable: false, above: if is-next { conf.question-raise } else { 0pt }, pad(
+        top: -conf.question-raise, { set par(first-line-indent: 0pt); body },
+      ))
+    }
+  } else {
+    // Without a block, so that the space below its last centred lines is kept.
+    parbreak() + body + parbreak()
+  }
   place({
     if not conf.box and item.numbered { no-indent }
     let number = if cx.is-catalog {
@@ -1345,6 +1395,7 @@
   })
   v(if conf.box { conf.question-space } else { conf.spacing.loose-question })
   _message("FQ")
+  if conf.box [#metadata(none)#end(name)]
 }
 
 // The columns of characters of a code.
@@ -1845,6 +1896,7 @@
     indent: if french-lists == true { list-indent + calc.max(size, style.width + 2 * style.rule) + 0.5 * size } else { left-margin },
     label-space: 0.5 * size, item-space: item-space, list-space: list-space,
     question-space: spacing.question + 1 * _pt + 0.915 * size - line, spacing: spacing,
+    question-raise: line - 1 * _pt - 0.988 * size,
     margin: page-margin, text-top: page-margin.top + size - 0.7 * line, head-space: head-space, foot-space: foot-space, id-position: id-position,
     footer: footer, head: if is-catalog { texts.catalog } else { texts.solution },
     box-style: style, numeric: numeric, open: open,
@@ -1914,10 +1966,23 @@
   show math.equation.where(block: true): set block(above: 0.7em, below: 0.7em)
   // French has a thin space before these signs.
   show regex("\u{a0}[;!?]"): it => if lang == "fr" [#sym.wj#std.h(0.167em)#sym.wj#it.text.last()] else { it }
-  show heading: set block(above: 1.5em, below: 1em)
-  show heading.where(level: 1): set text(size: 1.44em / 1.4)
-  show heading.where(level: 2): set text(size: 1.2em / 1.2)
-  show heading.where(level: 3): set text(size: 1em)
+  // The sizes, lines and spaces of LaTeX.
+  let titles = if calc.round(size / _pt) >= 12 { ((17.28, 22), (14.4, 18)) } else { ((14.4, 18), (12, 14)) }
+  let titles = (
+    ..titles.zip((3.5, 3.25), (2.3, 1.5)).map((((size, line), ..spaces)) => (size * _pt, line * _pt, ..spaces)),
+    (size, line, 3.25, 1.5),
+  )
+  show heading: it => {
+    let (title-size, title-line, above, below) = titles.at(calc.min(it.level, 3) - 1)
+    let edge = title-size * (line / size)
+    set text(size: title-size)
+    let above = above * _ex * size - 0.3 * line - 0.7 * edge + if box {
+      // After a question, most of the time: its last line and this one are close.
+      line + 0.694 * title-size - 0.994 * size
+    } else { title-line }
+    set block(above: above, below: below * _ex * size + 0.3 * line - 0.3 * edge)
+    it
+  }
   // As wide as the typewriter font of LaTeX.
   show raw: set text(size: 1.09em)
   show raw.where(block: true): set block(above: 0.8 * size, below: 0.8 * size)
@@ -1939,8 +2004,9 @@
       has-marks: not is-solution, draw: _draw,
     )
     // As in LaTeX, the first line of a page is lower and the last one may go below the
-    // margin.
-    let text-margin = page-margin + (top: conf.text-top, bottom: page-margin.bottom - if conf.box { 0.95 } else { 0.3 } * line)
+    // margin. LaTeX also tightens the spaces of a page for one more line: here, this
+    // line goes a little lower.
+    let text-margin = page-margin + (top: conf.text-top, bottom: page-margin.bottom - 1.2 * line)
     set page(width: width, height: height, margin: text-margin, background: _background(cx, width, height), columns: columns)
     set std.columns(gutter: spacing.columns)
     if cx.counted == copy { [#metadata(none)#label("amc-start-" + str(copy))] }
