@@ -1,0 +1,89 @@
+name: Homebrew
+
+on:
+  pull_request:
+    paths: [tools/cask.py, .github/workflows/homebrew.yml]
+  # After the installers of a new version.
+  workflow_call:
+    inputs:
+      tag:
+        type: string
+        required: true
+    secrets:
+      HOMEBREW_TAP_KEY:
+        required: false
+
+permissions:
+  contents: read
+
+env:
+  GH_TOKEN: ${{ github.token }}
+  TAP: Alexis-IMBERT/homebrew-amcv2
+
+jobs:
+  # In a pull request, with the last version.
+  cask:
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Write the cask
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          tag=${TAG:-$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)}
+          gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern SHA256SUMS.txt
+          python3 tools/cask.py "$tag" SHA256SUMS.txt > amcv2.rb
+          cat amcv2.rb
+      - name: Install and remove the application
+        run: |
+          brew tap-new --no-git trial/amcv2
+          tap=$(brew --repository trial/amcv2)
+          mkdir -p "$tap/Casks"
+          cp amcv2.rb "$tap/Casks"
+          brew style trial/amcv2
+          brew install --cask trial/amcv2/amcv2
+          test -d /Applications/AMCv2.app
+          brew uninstall --cask trial/amcv2/amcv2
+          test ! -e /Applications/AMCv2.app
+      - uses: actions/upload-artifact@v7
+        with:
+          name: cask
+          path: amcv2.rb
+
+  publish:
+    if: inputs.tag
+    needs: cask
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: cask
+      - name: Publish the cask
+        env:
+          # This key can only write to the repository of the cask.
+          HOMEBREW_TAP_KEY: ${{ secrets.HOMEBREW_TAP_KEY }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          if [ -z "$HOMEBREW_TAP_KEY" ]; then
+            echo "::notice::No key: the cask is not published."
+            exit
+          fi
+          umask 077
+          printf '%s\n' "$HOMEBREW_TAP_KEY" > "$RUNNER_TEMP/key"
+          # The keys of GitHub, from its own service.
+          gh api meta --jq '.ssh_keys[] | "github.com " + .' > "$RUNNER_TEMP/known_hosts"
+          export GIT_SSH_COMMAND="ssh -i $RUNNER_TEMP/key -o IdentitiesOnly=yes -o UserKnownHostsFile=$RUNNER_TEMP/known_hosts"
+          git clone "git@github.com:$TAP.git" tap
+          mkdir -p tap/Casks
+          cp amcv2.rb tap/Casks
+          cd tap
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add Casks/amcv2.rb
+          git diff --cached --quiet && exit
+          git commit --message "AMCv2 ${TAG#v}"
+          git push origin HEAD

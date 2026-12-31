@@ -139,6 +139,23 @@ jobs:
           name: release
           path: release
           if-no-files-found: error
+      # As for a version, with a key for this trial.
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          path: source
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Try the signatures of the updates
+        working-directory: source
+        run: |
+          (cd app && npm ci --ignore-scripts && npx tauri signer generate --ci -w "$RUNNER_TEMP/key" > /dev/null)
+          TAURI_SIGNING_PRIVATE_KEY=$(cat "$RUNNER_TEMP/key") TAURI_SIGNING_PRIVATE_KEY_PASSWORD= \
+            sh tools/sign.sh 9.9.9 ../release ../signatures
+          sed -i "s|\"pubkey\": \"[^\"]*\"|\"pubkey\": \"$(cat "$RUNNER_TEMP/key.pub")\"|" app/src-tauri/tauri.conf.json
+          python3 tools/updates.py v9.9.9 ../signatures
+          test "$(jq '.platforms | length' ../signatures/latest.json)" -eq 4
 
   publish:
     if: inputs.tag
@@ -162,31 +179,30 @@ jobs:
         working-directory: release
       - run: npm ci --ignore-scripts
         working-directory: app
+      # First, so that a mistake in the signatures does not keep them from users.
+      - name: Add the files to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" --clobber -- release/*
       # Here rather than when they are built, where many programs run.
       - name: Sign the updates
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
           TAG: ${{ inputs.tag }}
-        working-directory: app
         run: |
-          mkdir ../signatures
-          if [ -z "$TAURI_SIGNING_PRIVATE_KEY" ]; then
+          mkdir signatures
+          if [ -n "$TAURI_SIGNING_PRIVATE_KEY" ]; then
+            sh tools/sign.sh "${TAG#v}" release signatures
+          else
             echo "::notice::No key: the application will not install this version by itself."
-            exit
           fi
-          for file in macos-universal.app.tar.gz linux-x86_64.AppImage windows-x64-setup.exe; do
-            npx tauri signer sign --app-version "${TAG#v}" "../release/AMCv2-$file" > /dev/null
-          done
-          mv ../release/*.sig ../signatures
       - run: python3 tools/updates.py "$TAG" signatures
         env:
           TAG: ${{ inputs.tag }}
-      - name: Add the files to the release
+      - name: Announce the version to the application
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ inputs.tag }}
-        run: |
-          gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" --clobber -- release/*
-          # Last: it names the others.
-          gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" --clobber -- signatures/latest.json
+        run: gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" --clobber -- signatures/latest.json

@@ -8,7 +8,7 @@ const DAY = 24 * 60 * 60 * 1000;
 
 export class Updates {
   automatic = $state(stored(AUTOMATIC) !== "0");
-  step = $state<"idle" | "looking" | "none" | "found" | "downloading" | "ready">("idle");
+  step = $state<"idle" | "looking" | "none" | "found" | "downloading" | "ready" | "installing">("idle");
   found = $state.raw<core.NewVersion | null>(null);
   progress = $state(0);
   /** Found without a request of the user, who must then see it. */
@@ -58,11 +58,14 @@ export class Updates {
     }
   }
   async install() {
+    if (this.step !== "ready") return;
+    this.step = "installing";
     this.error = "";
     try {
       await core.installUpdate();
     } catch (reason) {
       this.error = String(reason);
+      this.step = "ready";
     }
   }
   async open() {

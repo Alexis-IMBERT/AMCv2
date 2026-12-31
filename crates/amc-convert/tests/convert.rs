@@ -477,6 +477,15 @@ fn vertical_spaces_are_those_of_latex() {
     ] {
         assert_eq!(body(latex).typst, typst, "{latex}");
     }
+    for command in [
+        r"\framebox[3cm]",
+        r"\makebox[3cm][l]",
+        r"\colorbox{red}",
+        r"\fcolorbox{red}{blue}",
+    ] {
+        let typst = body(&format!(r"{command}{{\vspace{{3mm}}a}}")).typst;
+        assert!(typst.contains("a]") && !typst.contains("#v("), "{typst}");
+    }
     let nested = body(r"\fbox{\begin{minipage}{5cm}a\vspace{1cm}\end{minipage}}").typst;
     assert!(nested.contains("#v(1cm)"), "{nested}");
 }

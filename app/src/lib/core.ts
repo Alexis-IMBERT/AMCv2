@@ -497,6 +497,7 @@ export interface NewVersion {
   version: string;
   /** Otherwise the user must download it, or use a package manager. */
   can_install: boolean;
+  must_move: boolean;
 }
 
 /** Asks GitHub whether there is a newer version. */

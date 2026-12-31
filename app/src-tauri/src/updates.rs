@@ -2,6 +2,7 @@
 //! asks here, and nothing is downloaded nor installed before the user agrees.
 
 use std::{
+    path::Path,
     sync::{Arc, Mutex, PoisonError},
     time::Duration,
 };
@@ -24,6 +25,8 @@ pub struct NewVersion {
     version: String,
     /// Otherwise the user must download it, or use a package manager.
     can_install: bool,
+    /// The application was opened where nothing can be written.
+    must_move: bool,
 }
 
 /// Whether the application may replace itself. The files of a package belong to
@@ -33,6 +36,13 @@ fn replaces_itself(bundle: Option<BundleType>) -> bool {
         bundle,
         Some(BundleType::App | BundleType::Nsis | BundleType::AppImage)
     )
+}
+
+/// Whether macOS runs the application from its disk image, or from the read-only
+/// copy that it makes of one that was not moved after its download.
+fn is_read_only(executable: &Path) -> bool {
+    let has = |name: &str| executable.components().any(|part| part.as_os_str() == name);
+    cfg!(target_os = "macos") && (executable.starts_with("/Volumes") || has("AppTranslocation"))
 }
 
 /// Asks GitHub whether there is a newer version.
@@ -47,6 +57,8 @@ pub async fn look_for_update(
     let updater = app
         .updater_builder()
         .timeout(PATIENCE)
+        // Of the download, which has no other limit.
+        .configure_client(|client| client.read_timeout(PATIENCE))
         .version_comparator(move |current, release| {
             let is_newer = release.version > current;
             if is_newer {
@@ -58,17 +70,23 @@ pub async fn look_for_update(
         .build()
         .map_err(text)?;
     let found = match updater.check().await {
+        // Its files are not there yet.
+        Err(Error::ReleaseNotFound) => return Err("unpublished".into()),
         Err(Error::TargetNotFound(_) | Error::TargetsNotFound(_)) => None,
         found => found.map_err(text)?,
     };
     let newer = newer.lock().unwrap_or_else(PoisonError::into_inner).take();
     let found = found.filter(|_| replaces_itself(platform::bundle_type()));
+    let must_move =
+        found.is_some() && std::env::current_exe().is_ok_and(|file| is_read_only(&file));
+    let found = found.filter(|_| !must_move);
     let can_install = found.is_some();
     *updates.0.lock().unwrap_or_else(PoisonError::into_inner) =
         found.map(|update| (update, Vec::new()));
     Ok(newer.map(|version| NewVersion {
         version,
         can_install,
+        must_move,
     }))
 }
 
@@ -120,7 +138,7 @@ pub fn open_release() -> Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use super::{BundleType, replaces_itself};
+    use super::{BundleType, is_read_only, replaces_itself};
 
     #[test]
     fn a_package_is_left_to_its_manager() {
@@ -128,5 +146,20 @@ mod tests {
         assert!(!replaces_itself(Some(BundleType::Deb)));
         assert!(!replaces_itself(Some(BundleType::Rpm)));
         assert!(!replaces_itself(None));
+    }
+
+    #[test]
+    fn a_disk_image_is_read_only() {
+        for (folder, expected) in [
+            ("/Volumes/AMCv2", true),
+            ("/private/var/folders/ab/T/AppTranslocation/12-34/d", true),
+            ("/Applications", false),
+        ] {
+            let executable = format!("{folder}/AMCv2.app/Contents/MacOS/amcv2-app");
+            assert_eq!(
+                is_read_only(executable.as_ref()),
+                expected && cfg!(target_os = "macos")
+            );
+        }
     }
 }
