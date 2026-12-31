@@ -6,6 +6,12 @@ const AUTOMATIC = "updates";
 const LAST = "updates-last";
 const DAY = 24 * 60 * 60 * 1000;
 
+/** Errors with their own message: the same names are in updates.rs. */
+export const EXPLAINED = new Map([
+  ["unpublished", "updates-unpublished"],
+  ["connection", "updates-connection"],
+]);
+
 export class Updates {
   automatic = $state(stored(AUTOMATIC) !== "0");
   step = $state<"idle" | "looking" | "none" | "found" | "downloading" | "ready" | "installing">("idle");

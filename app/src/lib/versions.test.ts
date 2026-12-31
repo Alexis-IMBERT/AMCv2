@@ -2,7 +2,9 @@ import { beforeEach, expect, test, vi } from "vitest";
 
 const core = vi.hoisted(() => ({ lookForUpdate: vi.fn(), downloadUpdate: vi.fn(), installUpdate: vi.fn() }));
 vi.mock("./core", () => core);
-import { Updates } from "./versions.svelte";
+import english from "../locales/en.ftl?raw";
+import rust from "../../src-tauri/src/updates.rs?raw";
+import { EXPLAINED, Updates } from "./versions.svelte";
 
 const DAY = 24 * 60 * 60 * 1000;
 const NOW = 1000 * DAY;
@@ -75,4 +77,11 @@ test("installs once", async () => {
   await Promise.all([updates.install(), updates.install()]);
   expect(core.installUpdate).toHaveBeenCalledTimes(1);
   expect([updates.step, updates.error]).toEqual(["ready", "disk full"]);
+});
+
+test("explains the errors of the application", () => {
+  for (const [name, message] of EXPLAINED) {
+    expect(rust).toContain(`: &str = "${name}";`);
+    expect(english).toContain(`\n${message} = `);
+  }
 });

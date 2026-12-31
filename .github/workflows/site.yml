@@ -48,7 +48,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         id: site
         run: |
-          python3 tools/site.py "$RUNNER_TEMP/site" | tee links.txt
+          python3 tools/site.py "$RUNNER_TEMP/site" > links.txt
+          cat links.txt
           echo "version=$(sed -n 's/^links of version //p' links.txt)" >> "$GITHUB_OUTPUT"
       # The site is published whole: the packages for apt go with it each time.
       - name: Add the packages for apt
