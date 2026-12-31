@@ -154,6 +154,8 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY=$(cat "$RUNNER_TEMP/key") TAURI_SIGNING_PRIVATE_KEY_PASSWORD= \
             sh tools/sign.sh 9.9.9 ../release ../signatures
           sed -i "s|\"pubkey\": \"[^\"]*\"|\"pubkey\": \"$(cat "$RUNNER_TEMP/key.pub")\"|" app/src-tauri/tauri.conf.json
+          sudo apt-get update && sudo apt-get install -y minisign
+          sh tools/check_signatures.sh ../release ../signatures
           python3 tools/updates.py v9.9.9 ../signatures
           test "$(jq '.platforms | length' ../signatures/latest.json)" -eq 4
 
@@ -195,6 +197,8 @@ jobs:
           mkdir signatures
           if [ -n "$TAURI_SIGNING_PRIVATE_KEY" ]; then
             sh tools/sign.sh "${TAG#v}" release signatures
+            sudo apt-get update && sudo apt-get install -y minisign
+            sh tools/check_signatures.sh release signatures
           else
             echo "::notice::No key: the application will not install this version by itself."
           fi
