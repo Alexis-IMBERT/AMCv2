@@ -8,7 +8,7 @@ use typst_syntax::{LinkedNode, SyntaxKind};
 use crate::{
     Content, Error, Kind, Outline, Piece, Result, Value,
     outline::{
-        Argument, Block, Call, Place, PlaceKind, Places, answer_call, answers, places, uses,
+        Argument, Block, Call, Place, PlaceKind, Places, Uses, answer_call, answers, places, uses,
     },
     rich,
 };
@@ -754,14 +754,29 @@ impl<'a> Editor<'a> {
             part.element.as_ref().map_or(part.range.end, |e| e.end)
         };
         if let Some(group) = group {
-            let uses = uses(&self.root, group).places;
+            let Uses {
+                places: uses,
+                clears,
+                ..
+            } = uses(&self.root, group);
             let is_same = |p: &Place| group_of(p) == Some(Some(group.to_owned()));
             // The elements are before the place where they are printed.
             let is_used = |p: &Place| {
-                is_same(p) && (uses.is_empty() || uses.iter().any(|&u| u >= p.range.end))
+                let end = p.range.end;
+                let is_kept = |place: usize| {
+                    let is_between = |r: &Range<usize>| end <= r.start && r.start < place;
+                    end <= place && !clears.iter().any(|(range, _)| is_between(range))
+                };
+                is_same(p) && (uses.is_empty() || uses.iter().any(|&place| is_kept(place)))
             };
             if let Some(index) = parts.iter().rposition(is_used) {
                 return end_of(index);
+            }
+            // The group loses what it had before.
+            if let Some(&first) = uses.first()
+                && let Some((clear, true)) = clears.iter().rfind(|(r, _)| r.start < first)
+            {
+                return clear.end;
             }
             let first = uses.first().map_or(self.source.len(), |&first| {
                 let start = |p: &Place| p.element.as_ref().map_or(p.range.start, |e| e.start);

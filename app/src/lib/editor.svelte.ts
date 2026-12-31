@@ -13,6 +13,8 @@ interface Moment {
 export interface Tools {
   style: (name: "bold" | "italic") => void;
   add: (kind: "math" | "code") => void;
+  /** How many letters are after the cursor. */
+  after: () => number;
   /** Gives the last letters to the editor. */
   send: () => void;
 }
@@ -43,6 +45,8 @@ export class Editor {
   /** The last pages without mistakes. */
   pages = $state.raw<core.Preview | null>(null);
   answers = $state(false);
+  /** Where the user goes on writing, after a text that now has a question. */
+  next = $state.raw<{ from: number; part: number; after: number } | null>(null);
   /** Grows when the selected part is another one, or somewhere else. */
   arrivals = $state(0);
   tools = $state.raw<Tools | null>(null);
@@ -129,7 +133,14 @@ export class Editor {
           this.selected = part;
         } else if (numbers !== this.#numbers) {
           // The text has a question: the field that has it must show its part only.
+          const after = this.tools?.after() ?? 0;
           this.version++;
+          const { parts } = outline;
+          const from = "part" in change ? (change.part ?? 0) : 0;
+          const question = parts.findIndex((other, index) => index >= from && other.part !== "text");
+          // The text that follows, or else the question.
+          const part = parts[question + 1]?.part === "text" ? question + 1 : question;
+          if (question >= 0) this.next = { from, part, after };
         }
         return true;
       } catch (reason) {

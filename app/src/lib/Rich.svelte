@@ -88,6 +88,13 @@
     const range = selection.getRangeAt(0);
     return field.contains(range.commonAncestorContainer) ? range : null;
   }
+  function after(): number {
+    const place = range()?.cloneRange();
+    if (!place) return 0;
+    place.collapse(false);
+    place.setEnd(field, field.childNodes.length);
+    return place.toString().length;
+  }
   function insert(node: Node) {
     let place = range();
     if (!place) {
@@ -183,7 +190,7 @@
   aria-label={label}
   onfocusin={() => {
     isUsed = true;
-    use({ style, add, send });
+    use({ style, add, after, send });
   }}
   onfocusout={(event) => {
     if (event.currentTarget.contains(event.relatedTarget as Node | null)) return;

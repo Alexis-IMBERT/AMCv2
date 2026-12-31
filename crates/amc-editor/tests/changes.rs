@@ -584,6 +584,24 @@ fn a_new_group_is_printed() {
 }
 
 #[test]
+fn a_group_loses_only_what_came_before() {
+    let filled = "#clear-group(\"h\")\n#copy-group(\"g\", \"h\")\n#shuffle-group(\"h\")";
+    let source = exam(&format!(
+        "#question(\"q\")[Q]\n#element(\"g\")[\n  #question(\"r\")[R]\n]\n{filled}\n#insert-group(\"h\")"
+    ));
+    let moved = change(&source, group(0, Some("h")));
+    let start = "#clear-group(\"h\")\n\n#element(\"h\")[\n  #question(\"q\")[Q]\n]\n#copy-group";
+    assert!(moved.contains(start), "{moved}");
+    // With the question that is already at the right place.
+    let add = Change::AddQuestion {
+        kind: Kind::Open,
+        name: "s".into(),
+        group: Some("h".into()),
+    };
+    assert_eq!(names(&change(&moved, add)), ["g/r", "h/q", "h/s"]);
+}
+
+#[test]
 fn tells_where_a_part_is() {
     let source = exam("One\n#question(\"q\")[Q]\n\nTwo\n#question(\"r\")[R]");
     let (moved, part) = apply(&source, &Change::Move { part: 1, to: 2 }).unwrap();

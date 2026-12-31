@@ -605,6 +605,8 @@ fn errors(node: &LinkedNode, found: &mut impl FnMut(usize, String)) {
 pub(crate) struct Uses {
     /// Where its questions are printed, or shuffled, by the text itself.
     pub places: Vec<usize>,
+    /// Where it loses the questions that it has, and whether the text itself does it.
+    pub clears: Vec<(Range<usize>, bool)>,
     /// Whether some code may use it.
     pub is_known: bool,
 }
@@ -637,6 +639,10 @@ pub(crate) fn uses(root: &LinkedNode, group: &str) -> Uses {
                     if prints && !is_later {
                         uses.places.push(node.offset());
                     }
+                    if function == "clear-group" && !is_later {
+                        let is_text = node.parent().is_some_and(|n| n.parent().is_none());
+                        uses.clears.push((node.range(), is_text));
+                    }
                 }
                 Some(ast::Expr::Str(_)) | None => {}
                 Some(_) => is_computed |= prints,
@@ -660,5 +666,6 @@ pub(crate) fn uses(root: &LinkedNode, group: &str) -> Uses {
     }
     uses.is_known |= is_computed && is_written;
     uses.places.sort_unstable();
+    uses.clears.sort_unstable_by_key(|(range, _)| range.start);
     uses
 }

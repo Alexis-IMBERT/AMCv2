@@ -45,7 +45,17 @@
     await tick();
     list?.querySelector(`[data-part="${editor.selected}"]`)?.scrollIntoView({ block: "nearest" });
   }
-  async function focus(selector: string) {
+  $effect(() => {
+    const next = editor.next;
+    if (!next) return;
+    untrack(() => {
+      const used = document.activeElement;
+      // The user may already be somewhere else.
+      const isThere = list?.querySelector(`[data-part="${next.from}"]`)?.contains(used);
+      if (isThere || used === document.body) void focus(`[data-part="${next.part}"]`, next.after);
+    });
+  });
+  async function focus(selector: string, after = 0) {
     await tick();
     const field = list?.querySelector<HTMLElement>(`${selector} .field`);
     field?.focus();
@@ -55,6 +65,15 @@
     end.selectNodeContents(field);
     if (field.lastChild) end.setStartBefore(field.lastChild);
     end.collapse(true);
+    const texts: Text[] = [];
+    const nodes = document.createTreeWalker(field, NodeFilter.SHOW_TEXT);
+    while (nodes.nextNode()) texts.push(nodes.currentNode as Text);
+    for (const text of after > 0 ? texts.reverse() : []) {
+      end.setStart(text, Math.max(0, text.length - after));
+      end.collapse(true);
+      after -= text.length;
+      if (after <= 0) break;
+    }
     getSelection()?.removeAllRanges();
     getSelection()?.addRange(end);
   }
