@@ -53,6 +53,8 @@ describe("what a field shows", () => {
       { kind: "math", code: "x^2", display: true, bold: false, italic: false },
       { kind: "code", code: "#v(1em)", bold: false, italic: false },
     ]);
+    // Not written yet.
+    expect(field(chip({ kind: "math", code: " " }), chip({ kind: "code", code: "#" }))).toEqual([]);
   });
 });
 

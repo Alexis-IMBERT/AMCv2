@@ -31,6 +31,8 @@ export function read(root: Seen): Piece[] {
         add((child.textContent ?? "").replaceAll("\u200b", ""), bold, italic);
       } else if (dataset?.["code"] !== undefined) {
         const code = dataset["code"];
+        // The user has not written it yet.
+        if (/^#?\s*$/.test(code)) continue;
         pieces.push(
           dataset["kind"] === "math"
             ? { kind: "math", code, display: dataset["display"] === "1", bold, italic }

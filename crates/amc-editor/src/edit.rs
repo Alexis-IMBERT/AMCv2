@@ -3,11 +3,13 @@
 use std::ops::Range;
 
 use serde::Deserialize;
-use typst_syntax::LinkedNode;
+use typst_syntax::{LinkedNode, SyntaxKind};
 
 use crate::{
     Content, Error, Kind, Outline, Piece, Result, Value,
-    outline::{Argument, Block, Call, Place, PlaceKind, Places, answer_call, answers, places},
+    outline::{
+        Argument, Block, Call, Place, PlaceKind, Places, answer_call, answers, places, uses,
+    },
     rich,
 };
 
@@ -105,21 +107,149 @@ pub fn apply(source: &str, change: &Change) -> Result<(String, Option<usize>)> {
         return Err(Error::Syntax);
     }
     let root = LinkedNode::new(&root);
-    let editor = Editor {
-        source,
-        places: places(&root),
-    };
+    let editor = Editor::new(source, &root);
     let (changed, part) = editor.apply(change)?;
+    let root = typst_syntax::parse(&changed);
     // What the user writes must not change the other parts.
-    if typst_syntax::parse(&changed).diagnosis().errors {
+    if root.diagnosis().errors
+        || !keeps_the_rest(change, &editor.places, &places(&LinkedNode::new(&root)))
+    {
         return Err(Error::Unwritable);
     }
     Ok((changed, part))
 }
 
+type Leaves = Vec<(SyntaxKind, String)>;
+
+/// The code of a part, whatever the spaces between its words are.
+fn leaves(place: &Place) -> Leaves {
+    fn walk(node: &LinkedNode, found: &mut Leaves) {
+        let mut children = node.children().peekable();
+        if children.peek().is_none() {
+            match node.kind() {
+                SyntaxKind::Space => {}
+                SyntaxKind::Parbreak => found.push((SyntaxKind::Parbreak, String::new())),
+                kind => found.push((kind, node.get().leaf_text().to_string())),
+            }
+        }
+        children.for_each(|child| walk(&child, found));
+    }
+    let mut found = Leaves::new();
+    match &place.kind {
+        PlaceKind::Text(nodes) => nodes.iter().for_each(|node| walk(node, &mut found)),
+        PlaceKind::Group(call, _) | PlaceKind::Question { call, .. } => {
+            walk(&call.node, &mut found);
+        }
+    }
+    found
+}
+
+/// Whether a change leaves the other parts as they were.
+fn keeps_the_rest(change: &Change, before: &Places, after: &Places) -> bool {
+    let (old, new) = (&before.parts, &after.parts);
+    let is_same = |old: &[Place], new: &[Place]| {
+        old.len() == new.len() && old.iter().zip(new).all(|(a, b)| leaves(a) == leaves(b))
+    };
+    let (removed, added) = match change {
+        Change::Setting { .. } => return is_same(old, new),
+        Change::Body { part, .. }
+        | Change::Name { part, .. }
+        | Change::Option { part, .. }
+        | Change::Target { part, .. }
+        | Change::Answer { part, .. }
+        | Change::Good { part, .. }
+        | Change::AnswerScoring { part, .. }
+        | Change::AddAnswer { part, .. }
+        | Change::RemoveAnswer { part, .. }
+        | Change::MoveAnswer { part, .. } => {
+            // A text may now have questions: there are more parts.
+            let rest = &old[part + 1..];
+            return new.len() >= part + rest.len()
+                && is_same(&old[..*part], &new[..*part])
+                && is_same(rest, &new[new.len() - rest.len()..]);
+        }
+        Change::Remove { part } => (Some(*part), 0),
+        Change::AddQuestion { .. } | Change::Duplicate { .. } => (None, 1),
+        Change::AddText { .. } | Change::Group { .. } | Change::Move { .. } => (None, 0),
+    };
+    // The parts are in another order, and two texts may be a single one.
+    let count = |parts: &[Place], skip: Option<usize>| {
+        let (mut calls, mut letters, mut comments) = (Vec::new(), 0, 0);
+        for (index, place) in parts.iter().enumerate() {
+            if Some(index) == skip {
+                continue;
+            }
+            let leaves = leaves(place);
+            if !matches!(place.kind, PlaceKind::Text(_)) {
+                calls.push(leaves);
+                continue;
+            }
+            for (kind, text) in leaves {
+                let is_comment = matches!(kind, SyntaxKind::LineComment | SyntaxKind::BlockComment);
+                let count = if is_comment {
+                    &mut comments
+                } else {
+                    &mut letters
+                };
+                *count += text.chars().filter(|c| !c.is_whitespace()).count();
+            }
+        }
+        (calls, letters, comments)
+    };
+    let questions = |parts: &[Place]| {
+        let is_question = |place: &&Place| matches!(place.kind, PlaceKind::Question { .. });
+        parts.iter().filter(is_question).count()
+    };
+    let (calls, letters, comments) = count(old, removed);
+    let (mut now, new_letters, new_comments) = count(new, None);
+    let is_there = |call: &Leaves| {
+        let index = now.iter().position(|other| other == call);
+        index.map(|index| now.swap_remove(index)).is_some()
+    };
+    let lost = removed.map_or(0, |part| questions(&old[part..=part]));
+    calls.iter().all(is_there)
+        && new_letters >= letters
+        && new_comments >= comments
+        && questions(new) == questions(old) + added - lost
+}
+
 struct Editor<'a> {
     source: &'a str,
+    root: LinkedNode<'a>,
     places: Places<'a>,
+}
+
+/// Texts put one after the other. A comment that ends one of them must not take the
+/// next one.
+#[derive(Default)]
+struct Joined {
+    text: String,
+    in_comment: bool,
+}
+
+impl Joined {
+    fn add(&mut self, text: &str) {
+        if text.is_empty() {
+            return;
+        }
+        if self.in_comment && !text.starts_with(['\n', '\r']) {
+            self.text.push('\n');
+        }
+        self.text += text;
+        self.in_comment = false;
+    }
+
+    /// Tells where the part is.
+    fn add_part(&mut self, text: &str) -> usize {
+        self.add(text);
+        let root = typst_syntax::parse(text);
+        let mut last = LinkedNode::new(&root);
+        while let Some(child) = last.children().next_back() {
+            last = child;
+        }
+        self.in_comment = last.kind() == SyntaxKind::LineComment;
+        self.text.len() - text.len()
+    }
 }
 
 /// Number of the first part whose range has some place.
@@ -166,6 +296,14 @@ fn is_option_name(name: &str) -> bool {
 }
 
 impl<'a> Editor<'a> {
+    fn new(source: &'a str, root: &LinkedNode<'a>) -> Self {
+        Self {
+            source,
+            root: root.clone(),
+            places: places(root),
+        }
+    }
+
     fn apply(&self, change: &Change) -> Result<(String, Option<usize>)> {
         let same = |part: &usize, source: String| Ok((source, Some(*part)));
         match change {
@@ -256,7 +394,7 @@ impl<'a> Editor<'a> {
             Change::MoveAnswer { part, answer, to } => {
                 let (call, kind) = self.question(*part)?;
                 let ranges = answers(&call, kind).map(|a| a.node.range()).collect();
-                same(part, self.reorder(ranges, *answer, *to)?)
+                same(part, self.reorder(ranges, *answer, *to)?.0)
             }
             Change::AddQuestion { kind, name, group } => {
                 self.is_free(name, None)?;
@@ -519,67 +657,87 @@ impl<'a> Editor<'a> {
         self.set_option(call, "scoring", written.as_deref())
     }
 
-    /// The source without a part, nor the empty lines that were before it.
-    fn without(&self, part: usize) -> Result<String> {
-        let place = self.place(part)?;
-        let start = self.source[..place.range.start].trim_end().len();
-        let is_first = start < self.places.start;
-        let start = if is_first { place.range.start } else { start };
-        Ok(self.replace(start..place.range.end, ""))
+    /// Where to cut before a part that goes away, with the empty lines before it.
+    fn cut(&self, range: &Range<usize>) -> usize {
+        let line = self.source[range.end..].split('\n').next();
+        let start = self.source[..range.start].trim_end().len();
+        // What follows on the same line must stay apart from what comes before.
+        if !line.unwrap_or_default().trim().is_empty() || start < self.places.start {
+            return range.start;
+        }
+        start
     }
 
-    fn reorder(&self, ranges: Vec<Range<usize>>, from: usize, to: usize) -> Result<String> {
+    fn without(&self, part: usize) -> Result<String> {
+        let range = &self.place(part)?.range;
+        Ok(self.replace(self.cut(range)..range.end, ""))
+    }
+
+    /// Also tells where the text that moves is then.
+    fn reorder(
+        &self,
+        ranges: Vec<Range<usize>>,
+        from: usize,
+        to: usize,
+    ) -> Result<(String, usize)> {
         if from >= ranges.len() || to >= ranges.len() {
             return Err(Error::NoPart);
         }
         let mut texts: Vec<_> = ranges.iter().map(|r| &self.source[r.clone()]).collect();
         let moved = texts.remove(from);
         texts.insert(to, moved);
-        let mut out = String::new();
-        let mut end = 0;
-        for (range, text) in ranges.into_iter().zip(texts) {
-            out += &self.source[end..range.start];
-            out += text;
+        let mut out = Joined::default();
+        let (mut end, mut place) = (0, 0);
+        for (index, (range, text)) in ranges.into_iter().zip(texts).enumerate() {
+            out.add(&self.source[end..range.start]);
+            let start = out.add_part(text);
+            if index == to {
+                place = start;
+            }
             end = range.end;
         }
-        Ok(out + &self.source[end..])
+        out.add(&self.source[end..]);
+        Ok((out.text, place))
     }
 
     fn move_part(&self, part: usize, to: usize) -> Result<(String, Option<usize>)> {
         // The parts of an element that has several ones stay together: they are
         // a single place.
         let (first, last) = (part.min(to), part.max(to));
-        if self.places.parts[first..=last].iter().any(|p| !p.alone) {
-            return self.move_over(part, to);
-        }
-        let ranges = self.places.parts.iter().filter(|p| p.alone);
-        let ranges = ranges.map(|p| p.range.clone()).collect();
-        let number = |part: usize| self.places.parts[..part].iter().filter(|p| p.alone).count();
-        let source = self.reorder(ranges, number(part), number(to))?;
-        Ok((source, Some(to)))
+        let between = &self.places.parts[first..=last];
+        let (source, place) = if between.iter().all(|p| p.alone) {
+            let ranges = between.iter().map(|p| p.range.clone()).collect();
+            self.reorder(ranges, part - first, to - first)?
+        } else {
+            self.move_over(part, to)?
+        };
+        // Two texts that are now together are a single part.
+        let part = part_at(&source, place);
+        Ok((source, part))
     }
 
     /// Takes a part, and puts it before or after another one.
-    fn move_over(&self, part: usize, to: usize) -> Result<(String, Option<usize>)> {
+    fn move_over(&self, part: usize, to: usize) -> Result<(String, usize)> {
         let (moved, target) = (&self.place(part)?.range, &self.place(to)?.range);
-        let text = &self.source[moved.clone()];
-        let start = self.source[..moved.start].trim_end().len();
-        let source = self.source;
-        if part < to {
-            let between = &source[moved.end..target.end];
-            let new = [
-                &source[..start],
-                between,
-                "\n\n",
-                text,
-                &source[target.end..],
-            ];
-            return Ok((new.concat(), Some(to)));
-        }
-        let between = &source[target.start..start];
-        let before = &source[..target.start];
-        let new = [before, text, "\n\n", between, &source[moved.end..]];
-        Ok((new.concat(), Some(to)))
+        let (source, start) = (self.source, self.cut(moved));
+        let text = &source[moved.clone()];
+        let mut out = Joined::default();
+        let place = if part < to {
+            out.add(&source[..start]);
+            out.add(&source[moved.end..target.end]);
+            out.add("\n\n");
+            let place = out.add_part(text);
+            out.add(&source[target.end..]);
+            place
+        } else {
+            out.add(&source[..target.start]);
+            let place = out.add_part(text);
+            out.add("\n\n");
+            out.add(&source[target.start..start]);
+            out.add(&source[moved.end..]);
+            place
+        };
+        Ok((out.text, place))
     }
 
     /// Where a new question goes, and what comes before it.
@@ -590,30 +748,37 @@ impl<'a> Editor<'a> {
             _ => None,
         };
         let is_element = |place: &Place| matches!(group_of(place), Some(Some(_)));
+        // After the whole element.
         let end_of = |index: usize| {
-            let end = parts[index].range.end;
-            if parts[index].alone {
-                return end;
-            }
-            // After the whole element.
-            let after = parts
-                .get(index + 1)
-                .map_or(self.source.len(), |p| p.range.start);
-            let bracket = self.source[end..after].find(']');
-            bracket.map_or(end, |bracket| end + bracket + 1)
+            let part: &Place = &parts[index];
+            part.element.as_ref().map_or(part.range.end, |e| e.end)
         };
         if let Some(group) = group {
+            let uses = uses(&self.root, group).places;
             let is_same = |p: &Place| group_of(p) == Some(Some(group.to_owned()));
-            let last = parts.iter().rposition(is_same);
             // The elements are before the place where they are printed.
-            return match last.or_else(|| parts.iter().rposition(is_element)) {
-                Some(index) => end_of(index),
-                None => self.places.start,
+            let is_used = |p: &Place| {
+                is_same(p) && (uses.is_empty() || uses.iter().any(|&u| u >= p.range.end))
+            };
+            if let Some(index) = parts.iter().rposition(is_used) {
+                return end_of(index);
+            }
+            let first = uses.first().map_or(self.source.len(), |&first| {
+                let start = |p: &Place| p.element.as_ref().map_or(p.range.start, |e| e.start);
+                let has = |p: &&Place| start(p) <= first && first < p.range.end;
+                parts.iter().find(has).map_or(first, start)
+            });
+            let before = |p: &Place| is_element(p) && p.range.end <= first;
+            return match parts.iter().rposition(before) {
+                Some(index) if end_of(index) <= first => end_of(index),
+                _ if uses.is_empty() => self.places.start,
+                _ => self.source[..first].trim_end().len().max(self.places.start),
             };
         }
         let is_printed = |place: &Place| {
             group_of(place) == Some(None) || matches!(place.kind, PlaceKind::Group(..))
         };
+        let is_printed = |place: &Place| is_printed(place) && place.element.is_none();
         match parts.iter().rposition(is_printed) {
             Some(index) => end_of(index),
             None => {
@@ -641,14 +806,10 @@ impl<'a> Editor<'a> {
             return Err(Error::NoName);
         }
         let name = quoted(group);
-        let question = indented(question, "  ");
+        let question = reindented(question, "", "  ");
         let element = format!("\n\n#element({name})[\n  {question}\n]");
         let (source, part) = self.insert(place, &element)?;
-        let is_printed = |place: &Place| {
-            matches!(&place.kind, PlaceKind::Group(call, other)
-                if call.name == "insert-group" && other == group)
-        };
-        if self.places.parts.iter().any(is_printed) || self.source.contains(&format!("({name}")) {
+        if uses(&self.root, group).is_known {
             return Ok((source, part));
         }
         // The questions of a new group must be printed somewhere.
@@ -672,14 +833,10 @@ impl<'a> Editor<'a> {
         let start = call.node.range().start - 1;
         let question = &self.source[start..call.node.range().end];
         // Its lines go back to the margin.
-        let indent = self.indent(start);
-        let question = question.replace(&format!("\n{indent}"), "\n");
+        let question = reindented(question, self.indent(start), "");
         let without = self.without(part)?;
         let root = typst_syntax::parse(&without);
-        let editor = Editor {
-            source: &without,
-            places: places(&LinkedNode::new(&root)),
-        };
+        let editor = Editor::new(&without, &LinkedNode::new(&root));
         editor.insert_question(&question, group)
     }
 }
@@ -689,13 +846,40 @@ fn has_straight_quotes(source: &str) -> bool {
     source.contains("\\\"") || source.contains("\\'")
 }
 
-fn indented(text: &str, indent: &str) -> String {
-    let mut lines = text.split('\n');
-    let mut out = lines.next().unwrap_or_default().to_owned();
-    for line in lines {
-        out.push('\n');
-        if !line.is_empty() {
-            out += indent;
+/// Moves the lines after the first one, all together: the items of a list depend on
+/// it. The lines of a string, or of some code to show, are part of the text.
+fn reindented(text: &str, old: &str, new: &str) -> String {
+    let root = typst_syntax::parse(text);
+    let mut fixed = Vec::new();
+    let mut nodes = vec![LinkedNode::new(&root)];
+    while let Some(node) = nodes.pop() {
+        match node.kind() {
+            SyntaxKind::Raw | SyntaxKind::Str | SyntaxKind::BlockComment => {
+                fixed.push(node.range());
+            }
+            _ => nodes.extend(node.children()),
+        }
+    }
+    let mut start = 0;
+    let lines = text.split_inclusive('\n').map(|line| {
+        let place = start;
+        start += line.len();
+        let is_fixed = fixed.iter().any(|r| r.start < place && place < r.end);
+        (line, place > 0 && !is_fixed && !line.trim().is_empty())
+    });
+    let lines: Vec<_> = lines.collect();
+    let all_have = |old: &str| {
+        lines
+            .iter()
+            .all(|(line, moves)| !moves || line.starts_with(old))
+    };
+    let old = if all_have(old) { old.len() } else { 0 };
+    let mut out = String::new();
+    for (line, moves) in lines {
+        if moves {
+            out += new;
+            out += &line[old..];
+        } else {
             out += line;
         }
     }

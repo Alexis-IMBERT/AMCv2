@@ -23,6 +23,7 @@ const KEPT = 200;
 const PAUSE = 250;
 
 const key = (project: string) => `draft ${project}`;
+const kinds = (moment: Moment) => moment.outline.parts.map(({ part }) => part).join(" ");
 const failure = (reason: unknown) =>
   typeof reason === "object" && reason !== null
     ? (reason as { code?: string | null; message?: string })
@@ -52,6 +53,8 @@ export class Editor {
   isChanged = $derived(this.now !== null && this.now.source !== this.saved);
 
   #project: string;
+  /** Grows when the parts have other numbers. */
+  #numbers = 0;
   #last = { name: "", time: 0 };
   /** The changes are made one after the other. */
   #queue: Promise<unknown> = Promise.resolve();
@@ -105,6 +108,7 @@ export class Editor {
   }
 
   #set(next: Moment) {
+    if (this.now && kinds(this.now) !== kinds(next)) this.#numbers++;
     this.now = next;
     store(key(this.#project), next.source === this.saved ? "" : JSON.stringify(next.source));
     this.#draw();
@@ -112,8 +116,10 @@ export class Editor {
 
   /** Makes a change, and tells whether the core accepted it. */
   change(change: core.Change, name = ""): Promise<boolean> {
+    const numbers = this.#numbers;
     return this.#run(async () => {
-      if (!this.now) return false;
+      // The change before this one gave other numbers to the parts.
+      if (!this.now || numbers !== this.#numbers) return false;
       try {
         const { source, outline, part } = await core.changeDraft(this.now.source, change);
         this.error = "";
@@ -121,6 +127,9 @@ export class Editor {
         if (name === "") {
           if (part !== null && part !== this.selected) this.arrivals++;
           this.selected = part;
+        } else if (numbers !== this.#numbers) {
+          // The text has a question: the field that has it must show its part only.
+          this.version++;
         }
         return true;
       } catch (reason) {

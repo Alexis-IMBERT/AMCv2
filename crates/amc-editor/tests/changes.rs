@@ -474,7 +474,9 @@ fn writes_the_same_texts_in_other_subjects() {
     for entry in std::fs::read_dir(folder).unwrap() {
         let path = entry.unwrap().path();
         println!("{}", path.display());
-        writes_again(&std::fs::read_to_string(path).unwrap());
+        let source = std::fs::read_to_string(path).unwrap();
+        writes_again(&source);
+        moves_everything(&source);
     }
 }
 
@@ -486,4 +488,176 @@ fn adds_a_text() {
     };
     assert!(add(Some(2)).contains("  ]\n]\n\nNew \\#1\n\n*Geo"));
     assert!(add(None).ends_with("[How high?]\n\nNew \\#1\n"));
+}
+
+/// A source with one question, or several ones, after the usual start.
+fn exam(parts: &str) -> String {
+    format!("#show: exam.with(copies: 1)\n{parts}\n")
+}
+
+fn group(part: usize, name: Option<&str>) -> Change {
+    let group = name.map(Into::into);
+    Change::Group { part, group }
+}
+
+#[test]
+fn moves_the_lines_of_a_question_without_its_code() {
+    // The code is at the margin, and its question is not.
+    let code = "```python\nif a:\n    x = 1\nelse:\n  y = 2\n```";
+    let source = exam(&format!(
+        "#element(\"h\")[\n  #question(\"cap\", good[a], bad[b])[\n    What does:\n{code}\n  ]\n]"
+    ));
+    let alone = change(&source, group(0, None));
+    let text = format!("bad[b])[\n    What does:\n{code}\n  ]\n");
+    assert!(alone.contains(&text), "{alone}");
+    let moved = change(&alone, group(0, Some("g")));
+    assert!(
+        moved.contains("\n  ```python\nif a:\n    x = 1\nelse:\n  y = 2\n```\n"),
+        "{moved}"
+    );
+    for code in [
+        "#raw(\"if a:\n    x = 1\", block: true)",
+        "`if a:\n    x = 1`",
+        "/* if a:\n    x = 1 */",
+    ] {
+        let source = exam(&format!(
+            "#question(\"cap\", good[a], bad[b])[\n  {code}\n]"
+        ));
+        let moved = change(&source, group(0, Some("g")));
+        assert!(
+            moved.contains(&format!("bad[b])[\n    {code}\n  ]\n]")),
+            "{moved}"
+        );
+    }
+    // Some lines cannot move as much as the others.
+    let list = "#question(\"cap\", good[a], bad[b])[\n- one\n  - two\n]";
+    let source = exam(&format!("#element(\"h\")[\n  {list}\n]"));
+    let alone = change(&source, group(0, None));
+    assert!(alone.contains(list), "{alone}");
+}
+
+#[test]
+fn adds_a_question_after_the_whole_element() {
+    let two = "#question(\"a\")[A]\n  #question(\"b\")[B]";
+    for end in ["The end.", "#v(1cm)", "// ]"] {
+        let element = format!("#element(\"g\")[\n  {two}\n  {end}\n]");
+        let source = exam(&format!("{element}\n#insert-group(\"g\")"));
+        let add = Change::AddQuestion {
+            kind: Kind::Open,
+            name: "c".into(),
+            group: Some("g".into()),
+        };
+        let added = change(&source, add);
+        assert!(
+            added.contains(&format!("{element}\n\n#element(\"g\")[\n  #open(\"c\"")),
+            "{added}"
+        );
+        assert_eq!(added.matches("#insert-group").count(), 1);
+    }
+}
+
+#[test]
+fn a_new_group_is_printed() {
+    let one = "#question(\"one\")[A]";
+    let prints = |parts: &str, name: &str| {
+        let moved = change(&exam(parts), group(0, Some(name)));
+        let shown = moved.matches(&format!("#insert-group(\"{name}\")")).count();
+        (moved, shown)
+    };
+    // The same name as a question, or in a comment.
+    assert_eq!(prints(&format!("{one}\n#question(\"g\")[B]"), "g").1, 1);
+    assert_eq!(prints(&format!("{one}\n// see (\"g\")"), "g").1, 1);
+    // Already printed, by some other code.
+    for code in [
+        "#columns(2, insert-group(\"g\"))",
+        "#for name in (\"f\", \"g\") { insert-group(name) }",
+    ] {
+        let (moved, shown) = prints(&format!("{one}\n{code}"), "g");
+        assert_eq!(shown, 0, "{moved}");
+    }
+    // Its questions come before.
+    let (moved, _) = prints(&format!("{one}\n#columns(2, insert-group(\"g\"))\n"), "g");
+    assert!(
+        moved.find("#element(\"g\")") < moved.find("#columns"),
+        "{moved}"
+    );
+}
+
+#[test]
+fn tells_where_a_part_is() {
+    let source = exam("One\n#question(\"q\")[Q]\n\nTwo\n#question(\"r\")[R]");
+    let (moved, part) = apply(&source, &Change::Move { part: 1, to: 2 }).unwrap();
+    // The two texts are now a single one.
+    assert_eq!(names(&moved), ["q", "r"]);
+    assert_eq!(part, Some(1), "{moved}");
+}
+
+#[test]
+fn a_comment_does_not_take_what_follows() {
+    let source = exam("// note\n#question(\"q\")[Q] next");
+    let removed = change(&source, Change::Remove { part: 1 });
+    assert!(removed.contains("// note\n next"), "{removed}");
+    let moved = change(&source, Change::Move { part: 1, to: 0 });
+    assert!(
+        moved.contains("#question(\"q\")[Q]\n// note\n next"),
+        "{moved}"
+    );
+    let source = exam("a #question(\"q\")[Q] b");
+    let removed = change(&source, Change::Remove { part: 1 });
+    assert!(removed.contains("a  b"), "{removed}");
+}
+
+/// Every question goes to a group and back, every part moves and goes away: `apply`
+/// refuses to change the others.
+fn moves_everything(source: &str) {
+    let parts = outline(source).parts;
+    let count = questions(source).len();
+    let tries = |one: Change| match apply(source, &one) {
+        Ok((changed, _)) => {
+            outline(&changed);
+            Some(changed)
+        }
+        Err(Error::Shared) => None,
+        Err(error) => panic!("{one:?}: {error}"),
+    };
+    for (index, part) in parts.iter().enumerate() {
+        let is_question = matches!(part.content, Content::Question(_));
+        tries(Change::Remove { part: index });
+        if index > 0 {
+            tries(Change::Move {
+                part: index,
+                to: index - 1,
+            });
+            tries(Change::Move {
+                part: index - 1,
+                to: index,
+            });
+        }
+        if is_question {
+            for name in [None, Some("a new group")] {
+                let changed = tries(group(index, name)).unwrap();
+                assert_eq!(questions(&changed).len(), count);
+            }
+        }
+    }
+    let groups = outline(source).groups.into_iter().map(Some).chain([None]);
+    for group in groups {
+        let name = "a new question".into();
+        let kind = Kind::Choice;
+        let added = tries(Change::AddQuestion { kind, name, group }).unwrap();
+        assert_eq!(questions(&added).len(), count + 1);
+    }
+}
+
+#[test]
+fn moves_the_parts_of_subjects() {
+    moves_everything(SOURCE);
+    moves_everything(&SOURCE.replace('\n', "\r\n"));
+    for file in [
+        "models/fr/typst/typst.typ",
+        "tests/fixtures/exam/subject.typ",
+    ] {
+        let path = format!("{}/../amc-latex/{file}", env!("CARGO_MANIFEST_DIR"));
+        moves_everything(&std::fs::read_to_string(path).unwrap());
+    }
 }

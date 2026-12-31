@@ -3,7 +3,10 @@
 use std::ops::Range;
 
 use serde::{Deserialize, Serialize};
-use typst_syntax::{LinkedNode, SyntaxKind, SyntaxNode, ast};
+use typst_syntax::{
+    LinkedNode, SyntaxKind, SyntaxNode,
+    ast::{self, AstNode},
+};
 
 use crate::rich::{self, Piece};
 
@@ -111,6 +114,8 @@ pub(crate) struct Place<'a> {
     pub range: Range<usize>,
     /// Whether nothing else is in this range.
     pub alone: bool,
+    /// The whole element, if the part is in one.
+    pub element: Option<Range<usize>>,
     pub kind: PlaceKind<'a>,
 }
 
@@ -406,6 +411,7 @@ fn end_text<'a>(text: &mut Vec<LinkedNode<'a>>, parts: &mut Vec<Place<'a>>) {
         parts.push(Place {
             range: nodes[0].range().start..text[last].range().end,
             alone: true,
+            element: None,
             kind: PlaceKind::Text(nodes),
         });
     }
@@ -423,6 +429,7 @@ fn special<'a>(
         return Some(vec![Place {
             range,
             alone: true,
+            element: None,
             kind: PlaceKind::Question {
                 call,
                 kind,
@@ -436,6 +443,7 @@ fn special<'a>(
         "insert-group" | "shuffle-group" if call.positional().count() == 1 => Some(vec![Place {
             range,
             alone: true,
+            element: None,
             kind: PlaceKind::Group(call, name),
         }]),
         "element" if group.is_none() && call.positional().count() == 2 => {
@@ -447,6 +455,9 @@ fn special<'a>(
             let is_question = |p: &Place| matches!(p.kind, PlaceKind::Question { .. });
             if !parts.iter().any(is_question) {
                 return None;
+            }
+            for part in &mut parts {
+                part.element = Some(range.clone());
             }
             if let [part] = &mut parts[..] {
                 part.range = range;
@@ -587,4 +598,67 @@ fn errors(node: &LinkedNode, found: &mut impl FnMut(usize, String)) {
             errors(&child, found);
         }
     }
+}
+
+/// What a source does with a group.
+#[derive(Default)]
+pub(crate) struct Uses {
+    /// Where its questions are printed, or shuffled, by the text itself.
+    pub places: Vec<usize>,
+    /// Whether some code may use it.
+    pub is_known: bool,
+}
+
+/// Looks everywhere in the code for a group.
+pub(crate) fn uses(root: &LinkedNode, group: &str) -> Uses {
+    let mut uses = Uses::default();
+    let (mut is_computed, mut is_written) = (false, false);
+    let mut nodes = vec![(root.clone(), false, false)];
+    while let Some((node, is_later, is_question)) = nodes.pop() {
+        if let Some(text) = node.get().cast::<ast::Str>() {
+            // The name of a question is not that of a group.
+            is_written |= !is_question && text.get() == group;
+        }
+        let mut is_named = false;
+        if let Some(call) = node.get().cast::<ast::FuncCall>() {
+            let callee = call.callee().to_untyped().full_text();
+            let function = callee.rsplit('.').next().unwrap_or_default();
+            let prints = matches!(
+                function,
+                "insert-group" | "copy-group" | "shuffled" | "shuffle-group"
+            );
+            let first = call.args().items().find_map(|argument| match argument {
+                ast::Arg::Pos(value) => Some(value),
+                _ => None,
+            });
+            match first {
+                Some(ast::Expr::Str(text)) if text.get() == group => {
+                    uses.is_known |= prints || function == "element";
+                    if prints && !is_later {
+                        uses.places.push(node.offset());
+                    }
+                }
+                Some(ast::Expr::Str(_)) | None => {}
+                Some(_) => is_computed |= prints,
+            }
+            is_named = matches!(function, "question" | "open" | "numeric");
+        }
+        // What a function has is only used where it is called.
+        let is_later =
+            is_later || matches!(node.kind(), SyntaxKind::LetBinding | SyntaxKind::Closure);
+        let is_args = node.kind() == SyntaxKind::Args;
+        let mut is_first = is_question && is_args;
+        for child in node.children() {
+            let is_name = if is_args {
+                let is_value = child.get().cast::<ast::Expr>().is_some();
+                is_value && std::mem::take(&mut is_first)
+            } else {
+                is_named && child.kind() == SyntaxKind::Args
+            };
+            nodes.push((child, is_later, is_name));
+        }
+    }
+    uses.is_known |= is_computed && is_written;
+    uses.places.sort_unstable();
+    uses
 }
