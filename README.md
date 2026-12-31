@@ -48,7 +48,7 @@ La méthode, les écarts et les cas exclus sont dans la [documentation technique
 - **Dans l'application** : créer ou ouvrir un projet, fabriquer le sujet, importer les scans, corriger les cases, noter, associer les étudiants, annoter les copies, exporter les notes, imprimer, envoyer les courriels, changer les réglages.
 - **En ligne de commande seulement** : copies anonymes et scores externes, pages réunies par code.
 - **Installateurs** : macOS, Linux et Windows, non signés, joints à chaque [version](https://github.com/Alexis-IMBERT/AMCv2/releases). Ils contiennent l'application, pas la ligne de commande.
-- **À partir de la version 0.2.0** : [sujets écrits en Typst](docs/typst.md), sans installer LaTeX, et traduction des sujets LaTeX ou AMC-TXT, dans l'application ou avec `amcv2 convert`.
+- **À partir de la version 0.2.0** : [sujets écrits en Typst](docs/typst.md), sans installer LaTeX, et traduction des sujets LaTeX ou AMC-TXT, dans l'application ou avec `amcv2 convert`. Les questions d'un sujet en Typst se modifient dans l'application, avec la page dessinée à côté.
 
 Limites connues :
 

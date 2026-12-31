@@ -1,0 +1,233 @@
+// A source while the user changes it. The core makes each change: the window only
+// keeps the texts, before and after.
+import * as core from "./core";
+import { t } from "./i18n.svelte";
+import { store, stored } from "./storage";
+
+interface Moment {
+  source: string;
+  outline: core.Outline;
+}
+
+/** What the field in use can do. */
+export interface Tools {
+  style: (name: "bold" | "italic") => void;
+  add: (kind: "math" | "code") => void;
+  /** Gives the last letters to the editor. */
+  send: () => void;
+}
+
+/** Changes of the same text, close in time, are undone together. */
+const TOGETHER = 1500;
+const KEPT = 200;
+const PAUSE = 250;
+
+const key = (project: string) => `draft ${project}`;
+const failure = (reason: unknown) =>
+  typeof reason === "object" && reason !== null
+    ? (reason as { code?: string | null; message?: string })
+    : { code: null, message: String(reason) };
+
+export class Editor {
+  now = $state.raw<Moment | null>(null);
+  /** What the file has. */
+  saved = $state("");
+  error = $state("");
+  /** Another program wrote in the file. */
+  conflict = $state(false);
+  /** Changes that were not saved the last time. */
+  forgotten = $state<string | null>(null);
+  selected = $state<number | null>(null);
+  preview = $state.raw<core.Preview | null>(null);
+  /** The last pages without mistakes. */
+  pages = $state.raw<core.Preview | null>(null);
+  answers = $state(false);
+  /** Grows when the selected part is another one, or somewhere else. */
+  arrivals = $state(0);
+  tools = $state.raw<Tools | null>(null);
+  /** Grows when the fields must show the outline again, even the one in use. */
+  version = $state(0);
+  past = $state.raw<Moment[]>([]);
+  future = $state.raw<Moment[]>([]);
+  isChanged = $derived(this.now !== null && this.now.source !== this.saved);
+
+  #project: string;
+  #last = { name: "", time: 0 };
+  /** The changes are made one after the other. */
+  #queue: Promise<unknown> = Promise.resolve();
+  #timer: ReturnType<typeof setTimeout> | undefined;
+  #drawing = false;
+  #mustDraw = false;
+  #closed = false;
+
+  constructor(project: string) {
+    this.#project = project;
+  }
+
+  async load() {
+    this.error = "";
+    try {
+      const { source, outline } = await core.openDraft(this.#project);
+      this.now = { source, outline };
+      this.saved = source;
+      this.conflict = false;
+      this.past = [];
+      this.future = [];
+      this.version++;
+      this.#draw();
+      const draft = JSON.parse(stored(key(this.#project)) || "null") as string | null;
+      this.forgotten = draft !== null && draft !== source ? draft : null;
+    } catch (reason) {
+      this.error = failure(reason).message ?? "";
+    }
+  }
+
+  #run<T>(action: () => Promise<T>): Promise<T> {
+    const done = this.#queue.then(action);
+    this.#queue = done.catch(() => undefined);
+    return done;
+  }
+
+  /** `name` is that of what changes: a text changes at each letter. */
+  #show(next: Moment, name = "") {
+    const former = this.now;
+    if (!former || former.source === next.source) {
+      this.now = next;
+      return;
+    }
+    const time = Date.now();
+    const isTogether =
+      name !== "" && name === this.#last.name && time - this.#last.time < TOGETHER;
+    if (!isTogether || this.past.length === 0) this.past = [...this.past, former].slice(-KEPT);
+    this.#last = { name, time };
+    this.future = [];
+    this.#set(next);
+  }
+
+  #set(next: Moment) {
+    this.now = next;
+    store(key(this.#project), next.source === this.saved ? "" : JSON.stringify(next.source));
+    this.#draw();
+  }
+
+  /** Makes a change, and tells whether the core accepted it. */
+  change(change: core.Change, name = ""): Promise<boolean> {
+    return this.#run(async () => {
+      if (!this.now) return false;
+      try {
+        const { source, outline, part } = await core.changeDraft(this.now.source, change);
+        this.error = "";
+        this.#show({ source, outline }, name);
+        if (name === "") {
+          if (part !== null && part !== this.selected) this.arrivals++;
+          this.selected = part;
+        }
+        return true;
+      } catch (reason) {
+        const { code, message } = failure(reason);
+        this.error = code ? t(`edit-error-${code}`) : (message ?? "");
+        return false;
+      }
+    });
+  }
+
+  /** Once all the changes are made. */
+  settled = () => this.#run(async () => undefined);
+
+  /** The user wrote in the source itself. */
+  write(source: string) {
+    return this.#run(async () => {
+      const { outline } = await core.readDraft(source);
+      this.selected = null;
+      this.#show({ source, outline }, "source");
+    });
+  }
+
+  undo() {
+    return this.#travel("past", "future");
+  }
+  redo() {
+    return this.#travel("future", "past");
+  }
+  #travel(from: "past" | "future", to: "past" | "future") {
+    return this.#run(async () => {
+      const next = this[from].at(-1);
+      if (!next || !this.now) return;
+      this[from] = this[from].slice(0, -1);
+      this[to] = [...this[to], this.now];
+      this.#last.name = "";
+      this.error = "";
+      if ((this.selected ?? 0) >= next.outline.parts.length) this.selected = null;
+      this.#set(next);
+      this.version++;
+    });
+  }
+
+  /** Whether the file has what the window shows. `force` replaces what another
+   * program wrote. */
+  save(force = false): Promise<boolean> {
+    return this.#run(async () => {
+      if (!this.now) return false;
+      const { source } = this.now;
+      this.error = "";
+      try {
+        const old = force ? (await core.openDraft(this.#project)).source : this.saved;
+        await core.saveDraft(this.#project, old, source);
+        this.saved = source;
+        this.conflict = false;
+        this.forget();
+        return true;
+      } catch (reason) {
+        const { code, message } = failure(reason);
+        this.conflict = code === "changed";
+        if (!this.conflict) this.error = message ?? "";
+        return false;
+      }
+    });
+  }
+
+  restore() {
+    const draft = this.forgotten;
+    this.forgotten = null;
+    if (draft !== null) void this.write(draft).then(() => this.version++);
+  }
+  forget() {
+    this.forgotten = null;
+    store(key(this.#project), "");
+  }
+
+  showAnswers(answers: boolean) {
+    this.answers = answers;
+    this.#draw(0);
+  }
+
+  close() {
+    this.#closed = true;
+    clearTimeout(this.#timer);
+  }
+
+  #draw(pause = PAUSE) {
+    clearTimeout(this.#timer);
+    this.#timer = setTimeout(() => void this.#drawNow(), pause);
+  }
+  /** One at a time: only the last text matters. */
+  async #drawNow() {
+    this.#mustDraw = this.#drawing;
+    if (this.#drawing || !this.now || this.#closed) return;
+    this.#drawing = true;
+    try {
+      const preview = await core.previewDraft(this.#project, this.now.source, this.answers);
+      this.preview = preview;
+      if (preview.mistakes.length === 0) this.pages = preview;
+    } catch (reason) {
+      const message = failure(reason).message ?? "";
+      this.preview = { pages: [], spots: [], mistakes: [{ place: null, message }] };
+    } finally {
+      this.#drawing = false;
+    }
+    if (this.#mustDraw) await this.#drawNow();
+  }
+}
+
+export const option = (options: core.Options, name: string) =>
+  options.values.find(([other]) => other === name)?.[1];

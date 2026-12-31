@@ -6,6 +6,7 @@
 //! know how a subject was made.
 
 mod output;
+mod preview;
 mod world;
 
 use std::{
@@ -21,6 +22,7 @@ use typst::{
 };
 use typst_layout::PagedDocument;
 
+pub use preview::{Mistake, Preview, Spot, preview};
 use world::Folder;
 
 /// The library that the sources import, as `amc.typ`.
@@ -89,16 +91,7 @@ pub struct Output {
 
 /// Compiles a source.
 pub fn compile(job: &Job) -> Result<Output> {
-    let mut inputs = Dict::new();
-    let mut define = |name: &str, value: String| inputs.insert(name.into(), value.into_value());
-    define("amc-document", job.kind.name().to_owned());
-    if let Some(sheets) = job.sheets {
-        define("amc-copies", sheets.to_string());
-    }
-    if let Some(first) = job.first_sheet {
-        define("amc-first-copy", first.to_string());
-    }
-    let mut folder = Folder::new(job.root, job.source, inputs)?;
+    let mut folder = folder(job, None)?;
     let result = typst::compile::<PagedDocument>(&folder);
     let warnings = messages(&folder, &result.warnings);
     let document = result
@@ -116,30 +109,44 @@ pub fn compile(job: &Job) -> Result<Output> {
     })
 }
 
-fn messages(folder: &Folder, diagnostics: &[SourceDiagnostic]) -> Vec<String> {
-    diagnostics
-        .iter()
-        .map(|diagnostic| {
-            // The place in the source, rather than in the library.
-            let calls = diagnostic.trace.iter().map(|call| call.span.into());
-            let places: Vec<_> = std::iter::once(diagnostic.span)
-                .chain(calls)
-                .filter_map(|span| place(folder, span))
-                .collect();
-            let own = places.iter().find(|(name, _)| name != LIBRARY_NAME);
-            let place = own.or(places.first());
-            let mut text =
-                place.map_or_else(String::new, |(name, line)| format!("{name}:{line}: "));
-            text.push_str(&diagnostic.message);
-            for hint in &diagnostic.hints {
-                text.push_str(&format!(" ({})", hint.v));
-            }
-            text
-        })
-        .collect()
+fn folder(job: &Job, text: Option<String>) -> Result<Folder> {
+    let mut inputs = Dict::new();
+    let mut define = |name: &str, value: String| inputs.insert(name.into(), value.into_value());
+    define("amc-document", job.kind.name().to_owned());
+    if let Some(sheets) = job.sheets {
+        define("amc-copies", sheets.to_string());
+    }
+    if let Some(first) = job.first_sheet {
+        define("amc-first-copy", first.to_string());
+    }
+    Folder::new(job.root, job.source, text, inputs)
 }
 
-/// File and line.
+fn messages(folder: &Folder, diagnostics: &[SourceDiagnostic]) -> Vec<String> {
+    let text = |diagnostic| match message(folder, diagnostic) {
+        (Some((name, line)), message) => format!("{name}:{line}: {message}"),
+        (None, message) => message,
+    };
+    diagnostics.iter().map(text).collect()
+}
+
+/// File and line of a mistake, and what it is.
+fn message(folder: &Folder, diagnostic: &SourceDiagnostic) -> (Option<(String, usize)>, String) {
+    // The place in the source, rather than in the library.
+    let calls = diagnostic.trace.iter().map(|call| call.span.into());
+    let mut places: Vec<_> = std::iter::once(diagnostic.span)
+        .chain(calls)
+        .filter_map(|span| place(folder, span))
+        .collect();
+    let own = places.iter().position(|(name, _)| name != LIBRARY_NAME);
+    let place = (!places.is_empty()).then(|| places.swap_remove(own.unwrap_or(0)));
+    let mut text = diagnostic.message.to_string();
+    for hint in &diagnostic.hints {
+        text.push_str(&format!(" ({})", hint.v));
+    }
+    (place, text)
+}
+
 fn place(folder: &Folder, span: DiagSpan) -> Option<(String, usize)> {
     let id = span.id()?;
     let range = folder.range(span)?;

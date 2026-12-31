@@ -66,6 +66,17 @@ Le nom `amc.typ` désigne la bibliothèque d'AMCv2, depuis n'importe quel dossie
 
 Les barèmes s'écrivent comme avec AMC. Avec la même graine, les questions et les réponses sont dans le même ordre qu'avec le paquet LaTeX. Les commentaires de [`amc.typ`](../crates/amc-typst/typst/amc.typ) décrivent toutes les fonctions et leurs options.
 
+## Modifier les questions dans l'application
+
+Pour un sujet en Typst, « Modifier les questions », à l'étape « Sujet », montre les questions et les réponses à gauche, et la première copie à droite, redessinée à chaque changement. On peut y ajouter, déplacer et supprimer des questions, écrire du texte en gras ou en italique, des formules, choisir les bonnes réponses, le barème, la disposition et le groupe. Un sujet LaTeX ou AMC-TXT doit d'abord être traduit.
+
+- **Le fichier `.typ` est la seule référence.** Chaque changement ne réécrit que le passage concerné ; le reste, commentaires compris, ne bouge pas. Rien n'est écrit dans le fichier avant « Enregistrer ».
+- **Le texte tapé est montré tel quel** : `#`, `$`, `*`… sont protégés automatiquement. Les formules (√x) et le code (#) s'écrivent avec la notation de Typst.
+- **Ce que l'éditeur ne connaît pas reste du code**, montré à sa place et modifiable. Une boucle qui fabrique des questions, par exemple, ne se modifie que dans la vue « Code source ». Un changement qui casserait la syntaxe est refusé.
+- Si un autre programme a modifié le fichier entre-temps, l'application demande quelle version garder. Des modifications non enregistrées sont proposées à l'ouverture suivante.
+
+Une nouvelle question rejoint le groupe de la question choisie. Un nouveau groupe est mélangé et imprimé à la fin du sujet.
+
 ## Traduire un sujet LaTeX ou AMC-TXT
 
 ```sh

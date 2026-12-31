@@ -12,6 +12,7 @@ repository = "https://github.com/Alexis-IMBERT/AMCv2"
 [workspace.dependencies]
 amc-convert = { path = "crates/amc-convert" }
 amc-association = { path = "crates/amc-association" }
+amc-editor = { path = "crates/amc-editor" }
 amc-latex = { path = "crates/amc-latex" }
 amc-omr = { path = "crates/amc-omr" }
 amc-project = { path = "crates/amc-project" }
@@ -51,6 +52,8 @@ typst = "0.15.1"
 typst-kit = { version = "0.15.1", features = ["embedded-fonts", "scan-fonts"] }
 typst-layout = "0.15.1"
 typst-pdf = "0.15.1"
+typst-svg = "0.15.1"
+typst-syntax = "0.15.1"
 zip = { version = "9.10", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 zune-core = "0.5"
 zune-jpeg = "0.5"

@@ -9,12 +9,15 @@
     subject,
     isKept,
     open,
+    edit,
   }: {
     project: string;
     work: Preparation;
     subject: Subject;
     isKept: boolean;
     open: () => void;
+    /** Opens the visual editor. */
+    edit: () => void;
   } = $props();
 
   let question = $state<HTMLElement>();
@@ -34,6 +37,9 @@
 
 <div class="row" data-guide="subject-source">
   <span class="path">{subject.source}</span>
+  {#if subject.typst && !isKept}
+    <button class="primary" disabled={isBusy(project)} onclick={edit}>{t("edit-open")}</button>
+  {/if}
   <button onclick={open}>{t("open-source")}</button>
 </div>
 {#if !isKept}
@@ -98,6 +104,9 @@
     align-items: center;
     justify-content: space-between;
     width: 100%;
+  }
+  .row .path {
+    flex: 1;
   }
   .row button {
     flex: none;

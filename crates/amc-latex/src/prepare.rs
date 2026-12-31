@@ -171,6 +171,15 @@ fn source_directory(settings: &Settings) -> &Path {
     settings.source.parent().unwrap_or(Path::new(""))
 }
 
+/// The folder whose files a source in Typst can read.
+pub(crate) fn root<'a>(project: &'a Project, settings: &'a Settings) -> &'a Path {
+    if paths::is_inside(project, &settings.source) {
+        project.directory()
+    } else {
+        source_directory(settings)
+    }
+}
+
 /// Result of the preparation.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Prepared {
@@ -329,11 +338,7 @@ impl<'a> Builder<'a> {
                 first_sheet: None,
                 log,
             },
-            root: if paths::is_inside(project, &settings.source) {
-                project.directory().to_owned()
-            } else {
-                source_directory(settings).to_owned()
-            },
+            root: root(project, settings).to_owned(),
             preprocessed: false,
         })
     }

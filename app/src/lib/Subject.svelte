@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount, untrack } from "svelte";
   import * as core from "./core";
+  import EditorView from "./EditorView.svelte";
   import ErrorText from "./ErrorText.svelte";
   import Source from "./Source.svelte";
   import { t } from "./i18n.svelte";
@@ -25,6 +26,7 @@
   const letters = $derived(work.subject?.missing_letters ?? []);
   let openError = $state("");
   let isPrinting = $state(false);
+  let isEditing = $state(false);
   const isMade = $derived(
     work.subject?.documents.some(({ kind, exists }) => kind === "subject" && exists) ?? false,
   );
@@ -69,7 +71,7 @@
 <section>
   {#if work.subject}
     <h2>{t("source")}</h2>
-    <Source {project} {work} subject={work.subject} {isKept} open={() => open(null)} />
+    <Source {project} {work} subject={work.subject} {isKept} open={() => open(null)} edit={() => (isEditing = true)} />
     {#if isKept}
       <p class="muted">{t("sheets-count", { count: made })}</p>
     {:else}
@@ -201,6 +203,15 @@
   {/if}
   {#if isPrinting && isMade}
     <PrintView {project} close={() => (isPrinting = false)} />
+  {/if}
+  {#if isEditing}
+    <EditorView
+      {project}
+      close={(isSaved) => {
+        isEditing = false;
+        if (isSaved) void work.load();
+      }}
+    />
   {/if}
   {#if work.log.length > 0}
     <details>

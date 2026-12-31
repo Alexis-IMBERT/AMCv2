@@ -4,6 +4,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod commands;
+mod editor;
 mod feedback;
 mod journal;
 mod mail;
@@ -43,6 +44,11 @@ fn main() {
             commands::convert_source,
             commands::use_source,
             commands::open_document,
+            editor::open_draft,
+            editor::read_draft,
+            editor::change_draft,
+            editor::preview_draft,
+            editor::save_draft,
             students::students,
             students::choose_students,
             students::associate,

@@ -510,3 +510,88 @@ export function downloadUpdate(advance: (part: number) => void) {
 /** The application stops, and the new one starts. */
 export const installUpdate = () => invoke<void>("install_update");
 export const openRelease = () => invoke<void>("open_release");
+
+// Visual editor. Its calls are not in the journal, except the first and the last
+// ones: there are several ones each second.
+
+export type Piece =
+  | { kind: "text"; text: string; bold: boolean; italic: boolean }
+  | { kind: "math"; code: string; display: boolean; bold: boolean; italic: boolean }
+  | { kind: "code"; code: string; bold: boolean; italic: boolean }
+  | { kind: "break" }
+  | { kind: "paragraph" };
+export type OptionValue = boolean | number | string | number[];
+export interface Options {
+  values: [name: string, value: OptionValue][];
+  /** Names of those that are not a plain value. */
+  others: string[];
+}
+export interface Answer {
+  /** Null if the answer is some code. */
+  good: boolean | null;
+  body: Piece[];
+  options: Options;
+}
+export type QuestionKind = "choice" | "open" | "number";
+export interface Question {
+  part: "question";
+  kind: QuestionKind;
+  name: string;
+  group: string | null;
+  body: Piece[];
+  answers: Answer[];
+  answers_inside: boolean;
+  options: Options;
+  target: string | null;
+}
+export type Part = { first_line: number; last_line: number; movable: boolean } & (
+  | { part: "text"; body: Piece[] }
+  | { part: "group"; name: string; shuffle: boolean; options: Options }
+  | Question
+);
+export interface Outline {
+  settings: Options | null;
+  parts: Part[];
+  groups: string[];
+  problems: { line: number; message: string }[];
+}
+export interface Draft {
+  source: string;
+  outline: Outline;
+  /** The part that has just changed. */
+  part: number | null;
+}
+export type Change =
+  | { change: "body"; part: number; body: Piece[] }
+  | { change: "name"; part: number; name: string }
+  | { change: "option"; part: number; name: string; value: OptionValue | null }
+  | { change: "target"; part: number; target: string }
+  | { change: "group"; part: number; group: string | null }
+  | { change: "answer"; part: number; answer: number; body: Piece[] }
+  | { change: "good"; part: number; answer: number; good: boolean }
+  | { change: "answer_scoring"; part: number; answer: number; scoring: string | null }
+  | { change: "add_answer"; part: number; good: boolean }
+  | { change: "remove_answer"; part: number; answer: number }
+  | { change: "move_answer"; part: number; answer: number; to: number }
+  | { change: "add_question"; kind: QuestionKind; name: string; group: string | null }
+  | { change: "add_text"; part: number | null; text: string }
+  | { change: "duplicate"; part: number; name: string }
+  | { change: "remove"; part: number }
+  | { change: "move"; part: number; to: number }
+  | { change: "setting"; name: string; value: OptionValue | null };
+export interface Preview {
+  /** SVG files. */
+  pages: string[];
+  /** Where the questions start. `top` is the part of the page that is above. */
+  spots: { question: string; page: number; top: number }[];
+  mistakes: { place: [file: string, line: number] | null; message: string }[];
+}
+
+export const openDraft = (project: string) => invoke<Draft>("open_draft", { project });
+export const readDraft = (source: string) => call<Draft>("read_draft", { source });
+export const changeDraft = (source: string, change: Change) =>
+  call<Draft>("change_draft", { source, change });
+export const previewDraft = (project: string, source: string, answers: boolean) =>
+  call<Preview>("preview_draft", { project, source, answers });
+export const saveDraft = (project: string, old: string, source: string) =>
+  invoke<void>("save_draft", { project, old, new: source });

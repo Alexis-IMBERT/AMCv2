@@ -35,6 +35,7 @@ flowchart LR
 | `amc-source` | interface des langages et format commun | aucun équivalent direct |
 | `amc-latex`, `amc-txt` | compilation LaTeX, lecture des fichiers `.xy` et `.amc`, conversion AMC-TXT | `AMC-prepare`, `AMC-meptex`, `Filter` |
 | `amc-typst`, `amc-convert` | sujets en Typst, traduction des sources LaTeX | aucun équivalent |
+| `amc-editor` | modifications d'une source Typst par l'éditeur visuel | aucun équivalent |
 | `amc-omr` | import des scans, repérage, mesure des cases | `AMC-getimages`, `AMC-analyse`, `AMC-detect` |
 | `amc-scoring` | barèmes, formules | `Scoring`, `ScoringEnv` |
 | `amc-association` | liste d'étudiants, association des copies | `NamesFile`, `AMC-association` |
@@ -55,6 +56,8 @@ Aujourd'hui, LaTeX communique avec AMC par deux canaux : le fichier `.xy` (posit
 Chaque langage implémente un même trait Rust qui produit ces quatre éléments. Le reste du noyau ignore le langage d'origine. Le paquet LaTeX d'AMC est conservé tel quel en V1.
 
 Typst suit le même chemin. La bibliothèque `amc.typ` dessine le sujet et place des métadonnées dans le document : cases, marques, questions, barèmes. `amc-typst` lit leur position dans les pages et écrit les mêmes fichiers `.xy` et `.amc` que LaTeX. Le reste du noyau ne sait pas quel langage a servi.
+
+**Éditeur visuel** (`amc-editor`) : il n'y a pas de modèle enregistré à part. `Outline::new` lit l'arbre syntaxique d'une source et en donne les parties (questions, textes, groupes) ; `apply` prend une source et un changement, et rend une nouvelle source où seul le passage concerné est remplacé, en vérifiant qu'elle se relit. Un texte réécrit est relu avant d'être accepté : s'il ne donne pas les mêmes morceaux, le changement est refusé. La fenêtre garde la suite des sources, ce qui donne « Annuler » sans autre mécanisme. L'aperçu compile la source en mémoire, pour une copie, en SVG.
 
 ## 4. Ouverture transparente des projets AMC
 
