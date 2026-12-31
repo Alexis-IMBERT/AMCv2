@@ -3,8 +3,8 @@
     python3 tools/updates.py TAG FOLDER
 
 FOLDER has the files of the release and the signatures made by `tauri signer
-sign`, which end with `.sig`. Without a public key in tauri.conf.json, no file is
-given: the application then only says that there is a new version.
+sign`, which end with `.sig`. Without any signature, no file is given: the
+application then only says that there is a new version.
 """
 
 import base64
@@ -32,9 +32,10 @@ def key_number(encoded: str) -> bytes:
 def main() -> None:
     tag, folder = sys.argv[1], Path(sys.argv[2])
     version = tag.removeprefix("v")
-    updater = json.loads(CONFIGURATION.read_text())["plugins"]["updater"]
+    public = json.loads(CONFIGURATION.read_text())["plugins"]["updater"]["pubkey"]
     platforms = {}
-    if public := updater["pubkey"]:
+    # If only some of them are missing, the first one that is stops the program.
+    if any(folder.glob("*.sig")):
         for platform, name in FILES.items():
             signature = (folder / f"{name}.sig").read_text().strip()
             # Otherwise the applications that are installed would refuse the file.
