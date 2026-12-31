@@ -335,6 +335,26 @@ fn letters_of_the_preamble() {
         assert_eq!(conversion.notes, [], "{command}");
         assert_eq!(conversion.typst, plain.typst, "{command}");
     }
+    // Unless the source has other usual letters.
+    let expected = subject("", "\\AtBeginDocument{\\small}", latex).typst;
+    assert_ne!(expected, plain.typst);
+    for command in [
+        "\\renewcommand{\\normalsize}{\\small}",
+        "\\let\\normalsize\\small",
+        "\\let\\normalsize=\\small",
+    ] {
+        assert_eq!(subject("", command, latex).typst, expected, "{command}");
+    }
+    for (font, reasons) in [
+        ("\\sfdefault", vec![Reason::Changed]),
+        ("phv", vec![Reason::Preamble]),
+        ("\\rmdefault", vec![]),
+    ] {
+        let command = format!("\\renewcommand{{\\familydefault}}{{{font}}}");
+        let notes = subject("", &command, latex).notes;
+        let found: Vec<_> = notes.iter().map(|n| n.reason).collect();
+        assert_eq!(found, reasons, "{font}");
+    }
     let conversion = subject("", "\\unknown", latex);
     assert_eq!(conversion.notes[0].reason, Reason::Preamble);
 }

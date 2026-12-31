@@ -619,6 +619,7 @@ impl<'a> Converter<'a> {
         let mut body = vec![];
         let tokens = self.reader.take();
         self.reader.push(tokens);
+        body.append(&mut self.usual_letters());
         body.append(&mut self.start);
         body.extend(self.reader.environment_body("document"));
         body.append(&mut self.end);
@@ -641,6 +642,41 @@ impl<'a> Converter<'a> {
             }
         }
         self.reader.push(body);
+    }
+
+    /// What `\begin{document}` does if the source has other usual letters.
+    fn usual_letters(&mut self) -> Vec<Token> {
+        let mut letters = Vec::new();
+        for name in ["familydefault", "seriesdefault", "shapedefault"] {
+            let Some(found) = self.reader.macros.get(name) else {
+                continue;
+            };
+            let command = match lex::source(&found.body).trim() {
+                "\\sfdefault" => "sffamily",
+                "\\ttdefault" => "ttfamily",
+                "\\bfdefault" => "bfseries",
+                "\\itdefault" => "itshape",
+                "\\sldefault" => "slshape",
+                "\\scdefault" => "scshape",
+                "\\rmdefault" | "\\mddefault" | "\\updefault" => continue,
+                font => {
+                    let latex = format!("\\renewcommand{{\\{name}}}{{{font}}}");
+                    self.note(Reason::Preamble, &latex);
+                    continue;
+                }
+            };
+            let line = found.body.first().map_or(self.reader.line, |t| t.line);
+            letters.push((command, line));
+        }
+        if let Some(found) = self.reader.macros.get("normalsize") {
+            let line = found.body.first().map_or(self.reader.line, |t| t.line);
+            letters.push(("normalsize", line));
+        }
+        let command = |(name, line): (&str, u32)| Token {
+            tok: Tok::Cmd(name.to_owned()),
+            line,
+        };
+        letters.into_iter().map(command).collect()
     }
 
     /// An element is only used later: it may need macros that come after it.
