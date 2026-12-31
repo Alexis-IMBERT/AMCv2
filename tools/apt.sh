@@ -22,8 +22,8 @@ mkdir -p "$folder/$pool" "$folder/$index"
 cp "$package" "$folder/$pool/${name}_${version}_amd64.deb"
 
 cd "$folder"
-dpkg-scanpackages --arch amd64 $pool > $index/Packages
-gzip --keep --best --no-name $index/Packages
+dpkg-scanpackages --arch amd64 "$pool" > "$index/Packages"
+gzip --keep --best --no-name "$index/Packages"
 cd dists/stable
 {
   echo "Origin: AMCv2"
@@ -35,7 +35,7 @@ cd dists/stable
   echo "Date: $(date --utc --rfc-email)"
   echo "SHA256:"
   for file in main/binary-amd64/Packages main/binary-amd64/Packages.gz; do
-    echo " $(sha256sum $file | cut -d ' ' -f 1) $(stat --format %s $file) $file"
+    echo " $(sha256sum "$file" | cut -d ' ' -f 1) $(stat --format %s "$file") $file"
   done
 } > Release
 gpg --batch --clearsign --output InRelease Release

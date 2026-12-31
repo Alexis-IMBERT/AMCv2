@@ -1,10 +1,11 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { t } from "./i18n.svelte";
-  import { updates } from "./versions.svelte";
+  import { EXPLAINED, updates } from "./versions.svelte";
   import { isWorking } from "./work.svelte";
 
   const version = $derived(updates.found?.version ?? "");
+  const explained = $derived(EXPLAINED.get(updates.error));
   const percent = $derived(Math.round(updates.progress * 100));
   onMount(() => void updates.start());
 </script>
@@ -61,9 +62,7 @@
     {/if}
   </div>
   {#if updates.error}
-    <p class="error" role="alert">{updates.error === "unpublished"
-        ? t("updates-unpublished")
-        : t("updates-error", { error: updates.error })}</p>
+    <p class="error" role="alert">{explained ? t(explained) : t("updates-error", { error: updates.error })}</p>
   {/if}
 </div>
 

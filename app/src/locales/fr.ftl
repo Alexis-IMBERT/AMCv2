@@ -718,3 +718,4 @@ updates-page = Voir la version sur GitHub
 updates-error = Impossible de mettre à jour : { $error }
 updates-move = L'application est ouverte depuis son image disque ou depuis les téléchargements, et ne peut pas se remplacer. Mettez-la dans le dossier Applications, puis ouvrez-la de là.
 updates-unpublished = Les fichiers de la dernière version ne sont pas encore en ligne. Cherchez de nouveau plus tard.
+updates-connection = La connexion a été coupée. Essayez de nouveau.

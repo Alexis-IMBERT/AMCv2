@@ -2,6 +2,7 @@
 //! asks here, and nothing is downloaded nor installed before the user agrees.
 
 use std::{
+    io::ErrorKind,
     path::Path,
     sync::{Arc, Mutex, PoisonError},
     time::Duration,
@@ -15,6 +16,10 @@ use crate::commands::{Result, text};
 
 const RELEASE: &str = "https://github.com/Alexis-IMBERT/AMCv2/releases/latest";
 const PATIENCE: Duration = Duration::from_secs(20);
+
+// Errors that the window explains: the same names are in versions.svelte.ts.
+const UNPUBLISHED: &str = "unpublished";
+const CONNECTION: &str = "connection";
 
 /// The version that was found, and its file once it is downloaded.
 #[derive(Default)]
@@ -41,8 +46,34 @@ fn replaces_itself(bundle: Option<BundleType>) -> bool {
 /// Whether macOS runs the application from its disk image, or from the read-only
 /// copy that it makes of one that was not moved after its download.
 fn is_read_only(executable: &Path) -> bool {
-    let has = |name: &str| executable.components().any(|part| part.as_os_str() == name);
-    cfg!(target_os = "macos") && (executable.starts_with("/Volumes") || has("AppTranslocation"))
+    if !cfg!(target_os = "macos") {
+        return false;
+    }
+    let is_copy = executable
+        .components()
+        .any(|part| part.as_os_str() == "AppTranslocation");
+    // The other volumes, such as a USB key, are with the disk images.
+    is_copy
+        || executable.starts_with("/Volumes")
+            && executable
+                .ancestors()
+                .find(|folder| folder.extension().is_some_and(|kind| kind == "app"))
+                .and_then(Path::parent)
+                .is_some_and(refuses_files)
+}
+
+/// Whether nothing can be written in the volume of a folder. Another refusal, such
+/// as a missing right, does not count: macOS then asks for a password.
+fn refuses_files(folder: &Path) -> bool {
+    let trial = folder.join(format!(".amcv2-{}", std::process::id()));
+    match std::fs::create_dir(&trial) {
+        Ok(()) => {
+            // Empty and just made: nothing is lost if it stays.
+            let _ = std::fs::remove_dir(&trial);
+            false
+        }
+        Err(error) => error.kind() == ErrorKind::ReadOnlyFilesystem,
+    }
 }
 
 /// Asks GitHub whether there is a newer version.
@@ -71,7 +102,7 @@ pub async fn look_for_update(
         .map_err(text)?;
     let found = match updater.check().await {
         // Its files are not there yet.
-        Err(Error::ReleaseNotFound) => return Err("unpublished".into()),
+        Err(Error::ReleaseNotFound) => return Err(UNPUBLISHED.into()),
         Err(Error::TargetNotFound(_) | Error::TargetsNotFound(_)) => None,
         found => found.map_err(text)?,
     };
@@ -113,7 +144,14 @@ pub async fn download_update(progress: Channel<f64>, updates: State<'_, Updates>
         }
     };
     // The signature is verified at the end.
-    let file = update.download(advance, || ()).await.map_err(text)?;
+    let file = update
+        .download(advance, || ())
+        .await
+        .map_err(|error| match error {
+            // The connection was cut, or nothing came for too long.
+            Error::Reqwest(_) => CONNECTION.into(),
+            error => text(error),
+        })?;
     *updates.0.lock().unwrap_or_else(PoisonError::into_inner) = Some((update, file));
     Ok(())
 }
@@ -138,7 +176,7 @@ pub fn open_release() -> Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use super::{BundleType, is_read_only, replaces_itself};
+    use super::{BundleType, is_read_only, refuses_files, replaces_itself};
 
     #[test]
     fn a_package_is_left_to_its_manager() {
@@ -149,17 +187,15 @@ mod tests {
     }
 
     #[test]
-    fn a_disk_image_is_read_only() {
-        for (folder, expected) in [
-            ("/Volumes/AMCv2", true),
-            ("/private/var/folders/ab/T/AppTranslocation/12-34/d", true),
-            ("/Applications", false),
-        ] {
-            let executable = format!("{folder}/AMCv2.app/Contents/MacOS/amcv2-app");
-            assert_eq!(
-                is_read_only(executable.as_ref()),
-                expected && cfg!(target_os = "macos")
-            );
-        }
+    fn an_application_that_cannot_be_replaced() {
+        let is_read_only =
+            |folder: &str| is_read_only(format!("{folder}/AMCv2.app/Contents/MacOS/app").as_ref());
+        assert!(!is_read_only("/Applications"));
+        assert_eq!(
+            is_read_only("/private/var/folders/T/AppTranslocation/1-2/d"),
+            cfg!(target_os = "macos")
+        );
+        assert!(!refuses_files(&std::env::temp_dir()));
+        assert!(!refuses_files("/a folder that is not there".as_ref()));
     }
 }
