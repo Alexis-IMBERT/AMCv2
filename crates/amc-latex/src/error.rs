@@ -41,6 +41,10 @@ pub enum Error {
     MissingOriginal(String),
     #[error("the source is already in Typst")]
     AlreadyTypst,
+    #[error("the source is not in Typst")]
+    NotTypst,
+    #[error("another program has changed the source")]
+    SourceChanged,
     #[error("the project has no source file")]
     NoSource,
     #[error("the source file {} does not exist", .0.display())]

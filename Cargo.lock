@@ -100,6 +100,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "amc-editor"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "thiserror 2.0.27",
+ "typst-syntax",
+]
+
+[[package]]
 name = "amc-latex"
 version = "0.1.0"
 dependencies = [
@@ -210,6 +220,7 @@ dependencies = [
 name = "amc-typst"
 version = "0.1.0"
 dependencies = [
+ "serde",
  "serde_json",
  "tempfile",
  "thiserror 2.0.27",
@@ -217,6 +228,7 @@ dependencies = [
  "typst-kit",
  "typst-layout",
  "typst-pdf",
+ "typst-svg",
 ]
 
 [[package]]
@@ -224,6 +236,7 @@ name = "amcv2-app"
 version = "0.1.0"
 dependencies = [
  "amc-association",
+ "amc-editor",
  "amc-latex",
  "amc-omr",
  "amc-project",

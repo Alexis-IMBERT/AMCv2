@@ -2,7 +2,7 @@
 
 use std::{fs, path::Path};
 
-use amc_typst::{Error, Job, Kind, Output, compile};
+use amc_typst::{Error, Job, Kind, Output, compile, preview};
 
 fn make(folder: &Path, source: &str, kind: Kind) -> Result<Output, Error> {
     let project = folder.join("project");
@@ -137,4 +137,38 @@ fn the_boxes_of_a_digit_are_on_one_line() {
     rows.sort_unstable();
     rows.dedup();
     assert_eq!(rows.len(), 2 * 2, "{rows:?}");
+}
+
+#[test]
+fn shows_a_text_that_is_not_saved() {
+    let folder = tempfile::tempdir().unwrap();
+    let root = folder.path();
+    let source = root.join("exam.typ");
+    fs::write(&source, "nothing").unwrap();
+    let show = |text: &str| {
+        let job = Job {
+            root,
+            source: &source,
+            kind: Kind::Subject,
+            sheets: Some(1),
+            first_sheet: None,
+        };
+        preview(
+            &job,
+            format!("#import \"amc.typ\": *\n#show: exam.with(copies: 9)\n{text}"),
+        )
+        .unwrap()
+    };
+    let questions =
+        "#question(\"a\", good[1])[A]\n#pagebreak()\n#v(5cm)\n#question(\"b\", bad[1])[B]";
+    let shown = show(questions);
+    assert!(shown.mistakes.is_empty(), "{:?}", shown.mistakes);
+    assert_eq!(shown.pages.len(), 2);
+    assert!(shown.pages[0].starts_with("<svg"));
+    let names: Vec<_> = shown.spots.iter().map(|s| (&*s.question, s.page)).collect();
+    assert_eq!(names, [("a", 0), ("b", 1)]);
+    assert!(shown.spots[0].top < shown.spots[1].top && shown.spots[1].top < 0.5);
+    let shown = show("\n#nothing");
+    assert!(shown.pages.is_empty());
+    assert_eq!(shown.mistakes[0].place, Some(("exam.typ".into(), 4)));
 }

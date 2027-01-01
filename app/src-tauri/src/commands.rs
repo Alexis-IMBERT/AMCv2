@@ -410,6 +410,7 @@ impl From<amc_latex::Error> for Failure {
             amc_latex::Error::Archive { .. } => Some("archive"),
             amc_latex::Error::SeveralSources(_) => Some("several"),
             amc_latex::Error::NoSource => Some("source"),
+            amc_latex::Error::SourceChanged => Some("changed"),
             _ => None,
         };
         Self { code, message }

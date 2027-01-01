@@ -31,7 +31,11 @@ static FONTS: LazyLock<FontStore> = LazyLock::new(|| {
     store
 });
 
-struct Files(PathBuf);
+struct Files {
+    root: PathBuf,
+    /// The source, if it is not that of the file.
+    text: Option<(FileId, Bytes)>,
+}
 
 impl Files {
     fn path(&self, id: FileId) -> FileResult<PathBuf> {
@@ -41,12 +45,12 @@ impl Files {
                 "packages cannot be used in the subjects yet".into(),
             )));
         }
-        let path = id.vpath().realize(&self.0)?;
+        let path = id.vpath().realize(&self.root)?;
         let real = path
             .canonicalize()
             .map_err(|error| FileError::from_io(error, &path))?;
         // A link could lead elsewhere.
-        if real.starts_with(&self.0) {
+        if real.starts_with(&self.root) {
             Ok(real)
         } else {
             Err(FileError::AccessDenied)
@@ -56,6 +60,9 @@ impl Files {
 
 impl FileLoader for Files {
     fn load(&self, id: FileId) -> FileResult<Bytes> {
+        if let Some((_, text)) = self.text.as_ref().filter(|(main, _)| *main == id) {
+            return Ok(text.clone());
+        }
         let content = self.path(id).and_then(|path| {
             fs::read(&path)
                 .map(Bytes::new)
@@ -78,7 +85,7 @@ pub(crate) struct Folder {
 }
 
 impl Folder {
-    pub fn new(root: &Path, source: &Path, inputs: Dict) -> Result<Self> {
+    pub fn new(root: &Path, source: &Path, text: Option<String>, inputs: Dict) -> Result<Self> {
         let outside = || Error::Outside {
             source_file: source.to_owned(),
             root: root.to_owned(),
@@ -86,10 +93,12 @@ impl Folder {
         let root = root.canonicalize().map_err(|_| outside())?;
         let path = source.canonicalize().map_err(|_| outside())?;
         let path = VirtualPath::virtualize(&root, &path).map_err(|_| outside())?;
+        let main = RootedPath::new(VirtualRoot::Project, path).intern();
+        let text = text.map(|text| (main, Bytes::from_string(text)));
         Ok(Self {
             library: LazyHash::new(Library::builder().with_inputs(inputs).build()),
-            files: FileStore::new(Files(root)),
-            main: RootedPath::new(VirtualRoot::Project, path).intern(),
+            files: FileStore::new(Files { root, text }),
+            main,
         })
     }
 

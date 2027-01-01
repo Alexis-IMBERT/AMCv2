@@ -67,26 +67,42 @@ note-lost = { $count ->
     [one] One passage to write again, framed in red in the subject
    *[other] { $count } passages to write again, framed in red in the subject
 }
+note-lost-hint = Typst has no known equivalent: write this passage yourself in the translation.
 note-file = { $count ->
     [one] One file was not found
    *[other] { $count } files were not found
 }
+note-file-hint = Put it in the folder of the project, then translate again.
 note-figure = { $count ->
     [one] One passage drawn by LaTeX: it is a picture in the subject
    *[other] { $count } passages drawn by LaTeX: they are pictures in the subject
 }
+note-figure-hint = Nothing to do if the picture is right. To change it, change the original and translate again.
 note-option = { $count ->
     [one] One setting was ignored
    *[other] { $count } settings were ignored
 }
+note-option-hint = This setting has no equivalent. Check how the subject looks there.
+note-copied = { $count ->
+    [one] One file copied into the translation
+   *[other] { $count } files copied into the translation
+}
+note-copied-hint = Nothing to do, unless this file changes: the translation does not read it, and must then be made again.
+note-random = { $count ->
+    [one] One random number drawn in another way
+   *[other] { $count } random numbers drawn in another way
+}
+note-random-hint = Nothing to do: the computation is the same, but the sheets do not have the same numbers as with LaTeX.
 note-changed = { $count ->
-    [one] One passage does not give quite the same result
-   *[other] { $count } passages do not give quite the same result
+    [one] One passage with another font
+   *[other] { $count } passages with another font
 }
+note-changed-hint = Nothing to do if it looks right: the sans serif font is not kept.
 note-preamble = { $count ->
-    [one] One definition of the preamble was ignored
-   *[other] { $count } definitions of the preamble were ignored
+    [one] One command of the preamble was not kept
+   *[other] { $count } commands of the preamble were not kept
 }
+note-preamble-hint = To check only if the subject looks different.
 note-line = line { $line }:
 other-sources = Other sources of the project
 other-sources-hint = Another source changes neither the subject that is already made, nor its scans and marks, until you make the documents again.
@@ -666,7 +682,7 @@ guide-overview-steps = A checked step already has data. A gray step waits for an
 guide-overview-next = This is the next thing to do.
 guide-overview-again = You can also go from one step to another here, and go back at any time.
 guide-subject-start = Step 1. Here, the source of the exam becomes documents to print: the subject and its solution.
-guide-subject-source = The source contains the questions and the marking scale. It opens in your editor; save it before you make the documents.
+guide-subject-source = The source contains the questions and the marking scale. If it is in Typst, “Edit the questions” changes it here. Otherwise, it opens in your editor; save it before you make the documents.
 guide-subject-sheets = Each sheet has another order of the questions and answers, and its own number. Plan at least one sheet for each student.
 guide-subject-make = Makes the documents, with LaTeX or Typst depending on the source. If there is already a subject, the application asks whether students received it: if so, keep it, and it can still be marked.
 guide-subject-print = Check the preview, then print at the real size. Do not change the subject anymore once it is handed out.
@@ -711,3 +727,105 @@ updates-error = Cannot update: { $error }
 updates-move = This application was opened from its disk image or from the downloads, and cannot replace itself. Move it to the Applications folder, then open it from there.
 updates-unpublished = The files of the last version are not online yet. Look again later.
 updates-connection = The connection was cut. Try again.
+
+# Visual editor
+edit-open = Edit the questions
+edit-title = Questions of the subject
+edit-save = Save
+edit-undo = Undo
+edit-redo = Redo
+edit-saved = Everything is saved
+edit-unsaved = Unsaved changes
+edit-view-questions = Questions
+edit-view-source = Source code
+edit-leave = Save the changes before closing?
+edit-discard = Do not keep them
+edit-stay = Continue
+edit-conflict = Another program has changed the file since it was opened.
+edit-conflict-replace = Keep my version
+edit-conflict-read = Read the file again
+edit-forgotten = Some changes were not saved the last time.
+edit-restore = Take them back
+edit-problem = Line { $line }: { $message }
+edit-settings = Settings of the subject
+edit-lang = Language
+edit-lang-fr = French
+edit-lang-en = English
+edit-lang-de = German
+edit-lang-es = Spanish
+edit-lang-it = Italian
+edit-lang-pt = Portuguese
+edit-lang-nl = Dutch
+edit-page-columns = Columns of the page
+edit-scoring = Scoring
+edit-scoring-short = scoring
+edit-scoring-single = Scoring, one correct answer
+edit-scoring-multiple = Scoring, several correct answers
+edit-scoring-default = default
+edit-scoring-hint = As in AMC: “b=1,m=-0.5” gives 1 point for a correct answer and takes 0.5 off for a wrong one.
+edit-answer-scoring = Scoring of this answer, for instance “-1”
+edit-text = Text
+edit-question-text = Text of the question
+edit-answer = Answer { $number }
+edit-answer-code = Answers written with code: change them in the source code
+edit-answers-inside = The answers are in the text of the question: click on them to change them.
+edit-good = Correct answer
+edit-add-answer = Answer
+edit-remove-answer = Remove the answer
+edit-add-choice = Multiple choice question
+edit-add-open = Open question
+edit-add-number = Numeric answer
+edit-multiple = Several answers may be correct
+edit-in-order = Keep the order of the answers
+edit-layout = Layout
+edit-layout-list = one per line
+edit-layout-line = on the same line
+edit-layout-columns = { $count } columns
+edit-group = Group
+edit-group-none = none
+edit-group-new = new group…
+edit-group-name = group
+edit-name = Name
+edit-name-hint = Name of the question in the marks and the exports. The students do not see it.
+edit-target = Number to find
+edit-approx = Accepted difference
+edit-approx-hint = Accepted difference with the number to find
+edit-digits = Digits
+edit-sign = Box for the sign
+edit-lines = Lines to answer
+edit-scores = Possible scores
+edit-scores-hint = The boxes that the teacher ticks, for instance 0 ; 0.5 ; 1
+edit-shuffle = The questions of the group “{ $group }” are shuffled for each sheet.
+edit-insert = Here: the questions of the group “{ $group }”
+edit-count = Number
+edit-count-all = all
+edit-duplicate = Duplicate
+edit-remove = Remove
+edit-up = Move up
+edit-down = Move down
+edit-tools = Style
+edit-bold = Bold
+edit-bold-letter = B
+edit-italic = Italic
+edit-italic-letter = I
+edit-math = Formula
+edit-math-hint = Notation of Typst: x^2, a/b, sqrt(2), pi, <=
+edit-math-display = On its own line
+edit-code = Typst code
+edit-code-hint = For instance #image("map.png", width: 50%)
+edit-done = Done
+edit-preview = Preview
+edit-preview-hint = Sheet 1. Click on a question to change it.
+edit-preview-answers = Show the correct answers
+edit-page = Page { $number }
+edit-mistakes = The subject cannot be drawn. The page shown is the last correct one.
+edit-show = Show
+edit-error-same-name = Another question already has this name.
+edit-error-no-name = A name is needed.
+edit-error-not-a-number = This is not a number.
+edit-error-unwritable = This code cannot be written here: a parenthesis, a bracket or a quote may be missing. The subject keeps the former text.
+edit-error-shared = This question is tied to other ones in the source: move it in the source code.
+edit-new-text = New text
+edit-chip-name-field = Name field
+edit-chip-student-code = Student number
+edit-chip-answer-sheet = Answer sheet

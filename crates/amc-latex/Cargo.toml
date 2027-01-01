@@ -37,6 +37,9 @@ name = "amc_parity"
 name = "create"
 
 [[test]]
+name = "draft"
+
+[[test]]
 name = "prepare"
 
 [[test]]

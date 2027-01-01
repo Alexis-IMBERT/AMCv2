@@ -9,19 +9,22 @@
     subject,
     isKept,
     open,
+    edit,
   }: {
     project: string;
     work: Preparation;
     subject: Subject;
     isKept: boolean;
     open: () => void;
+    /** Opens the visual editor. */
+    edit: () => void;
   } = $props();
 
   let question = $state<HTMLElement>();
   $effect(() => question?.focus());
 
   /** The most important first. */
-  const reasons = ["lost", "file", "figure", "changed", "option", "preamble"] as const;
+  const reasons = ["lost", "file", "figure", "copied", "random", "changed", "option", "preamble"] as const;
   const groups = $derived(
     reasons
       .map((reason) => ({ reason, notes: notes(reason) }))
@@ -34,6 +37,9 @@
 
 <div class="row" data-guide="subject-source">
   <span class="path">{subject.source}</span>
+  {#if subject.typst && !isKept}
+    <button class="primary" disabled={isBusy(project)} onclick={edit}>{t("edit-open")}</button>
+  {/if}
   <button onclick={open}>{t("open-source")}</button>
 </div>
 {#if !isKept}
@@ -66,6 +72,7 @@
       {#each groups as { reason, notes } (reason)}
         <details open={reason === "lost" || reason === "file"}>
           <summary>{t(`note-${reason}`, { count: notes.length })}</summary>
+          <p class="muted">{t(`note-${reason}-hint`)}</p>
           <ul>
             {#each notes as note, index (index)}
               <li>{t("note-line", { line: note.line })} <code>{note.latex}</code></li>
@@ -99,6 +106,9 @@
     justify-content: space-between;
     width: 100%;
   }
+  .row .path {
+    flex: 1;
+  }
   .row button {
     flex: none;
   }
@@ -116,6 +126,9 @@
   }
   .result p {
     margin: 0 0 0.4rem;
+  }
+  .result details p {
+    margin: 0.2rem 0 0;
   }
   summary {
     cursor: pointer;

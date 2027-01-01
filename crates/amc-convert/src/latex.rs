@@ -195,6 +195,8 @@ pub struct Converter<'a> {
     has_boxed_answers: bool,
     /// Size of the text of the document, compared to that of its class.
     document_size: f64,
+    /// Its other letters, as Typst rules.
+    document_rules: Vec<(switches::Kind, String)>,
     /// A package keeps some space in the lists in French.
     has_spaced_lists: bool,
     /// Pages with two columns.
@@ -376,6 +378,7 @@ impl<'a> Converter<'a> {
             is_italic: false,
             has_boxed_answers: false,
             document_size: 1.,
+            document_rules: vec![],
             has_spaced_lists: false,
             has_columns: false,
             points: 10.,
@@ -454,8 +457,13 @@ impl<'a> Converter<'a> {
             self.settings.set("indent", indent);
         }
         let mut out = String::from("#import \"amc.typ\": *\n\n");
+        let mut rules = String::new();
+        for (_, rule) in &self.document_rules {
+            rules += &format!("#set {rule}\n\n");
+        }
         if let Some(students) = &self.students {
             // A document for each student.
+            out += &rules;
             out += &body.replace("\u{e004}", &self.show_settings(Some(students)));
         } else {
             out += &format!("#show: exam{}\n\n", self.show_settings(None));
@@ -464,6 +472,7 @@ impl<'a> Converter<'a> {
                 let size = length::number(self.document_size);
                 out += &format!("#set text(size: {size}em)\n\n");
             }
+            out += &rules;
             out += body.trim_start_matches('\n');
         }
         let mut lines = 0;
@@ -593,6 +602,10 @@ impl<'a> Converter<'a> {
                     let Some(Tok::Cmd(name)) = self.reader.next() else {
                         unreachable!()
                     };
+                    // The document starts with the usual letters.
+                    if switches::is_font(&name) {
+                        continue;
+                    }
                     if !self.setting(&name, &mut out) && !self.reader.macros.contains_key(&name) {
                         let latex = self.unknown_source(&name);
                         self.note(Reason::Preamble, &latex);
@@ -615,6 +628,7 @@ impl<'a> Converter<'a> {
         let mut body = vec![];
         let tokens = self.reader.take();
         self.reader.push(tokens);
+        body.append(&mut self.usual_letters());
         body.append(&mut self.start);
         body.extend(self.reader.environment_body("document"));
         body.append(&mut self.end);
@@ -637,6 +651,41 @@ impl<'a> Converter<'a> {
             }
         }
         self.reader.push(body);
+    }
+
+    /// What `\begin{document}` does if the source has other usual letters.
+    fn usual_letters(&mut self) -> Vec<Token> {
+        let mut letters = Vec::new();
+        for name in ["familydefault", "seriesdefault", "shapedefault"] {
+            let Some(found) = self.reader.macros.get(name) else {
+                continue;
+            };
+            let command = match lex::source(&found.body).trim() {
+                "\\sfdefault" => "sffamily",
+                "\\ttdefault" => "ttfamily",
+                "\\bfdefault" => "bfseries",
+                "\\itdefault" => "itshape",
+                "\\sldefault" => "slshape",
+                "\\scdefault" => "scshape",
+                "\\rmdefault" | "\\mddefault" | "\\updefault" => continue,
+                font => {
+                    let latex = format!("\\renewcommand{{\\{name}}}{{{font}}}");
+                    self.note(Reason::Preamble, &latex);
+                    continue;
+                }
+            };
+            let line = found.body.first().map_or(self.reader.line, |t| t.line);
+            letters.push((command, line));
+        }
+        if let Some(found) = self.reader.macros.get("normalsize") {
+            let line = found.body.first().map_or(self.reader.line, |t| t.line);
+            letters.push(("normalsize", line));
+        }
+        let command = |(name, line): (&str, u32)| Token {
+            tok: Tok::Cmd(name.to_owned()),
+            line,
+        };
+        letters.into_iter().map(command).collect()
     }
 
     /// An element is only used later: it may need macros that come after it.

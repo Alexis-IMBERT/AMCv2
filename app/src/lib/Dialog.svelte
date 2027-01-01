@@ -6,12 +6,15 @@
     title,
     close,
     locked = false,
+    full = false,
     children,
   }: {
     title: string;
     close: () => void;
     /** Whether the key Escape would lose something. */
     locked?: boolean;
+    /** Whether it takes the whole window. */
+    full?: boolean;
     children: Snippet;
   } = $props();
 
@@ -20,6 +23,7 @@
 </script>
 
 <dialog
+  class={{ full }}
   bind:this={dialog}
   aria-label={title}
   oncancel={(event) => {
@@ -47,6 +51,13 @@
     border-radius: 10px;
     color: var(--text);
     background: var(--background);
+  }
+  dialog.full {
+    width: 100vw;
+    max-width: 100vw;
+    height: 100vh;
+    border: 0;
+    border-radius: 0;
   }
   dialog[open] {
     display: grid;
