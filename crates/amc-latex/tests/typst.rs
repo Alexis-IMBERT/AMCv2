@@ -6,7 +6,8 @@ mod common;
 use std::{collections::BTreeMap, fs, path::Path};
 
 use amc_latex::{
-    Error, Settings, convert, is_other_source, other_sources, prepare, update_strategy, use_source,
+    Error, Settings, convert, is_other_source, other_sources, prepare, preview, update_strategy,
+    use_source,
 };
 use amc_project::{Module, Project};
 use common::{case, engine, rows};
@@ -369,5 +370,50 @@ fn another_source_changes_nothing_until_the_subject_is_made_again() {
         settings.allow_commands = true;
         assert_eq!(settings.source, kept.directory().join(old));
         update_strategy(&kept, &settings, &mut |_| {}).unwrap();
+    }
+}
+
+/// The letters of the document are not written around its sheets.
+#[test]
+fn a_translation_with_other_letters_compiles() {
+    let sheet = "\\element{g}{\\begin{question}{r}\\textbf{No} \\emph{it}?\
+        \\begin{choices}\\correctchoice{a}\\wrongchoice{b}\\end{choices}\\end{question}}\n\
+        \\onecopy{2}{Text {\\normalfont plain} \\emph{it}\\begin{question}{q}\\textbf{Yes}?\
+        \\begin{choices}\\correctchoice{a}\\wrongchoice{b}\\end{choices}\\end{question}\n\n\
+        \\insertgroup{g}}\n";
+    for (preamble, start, rule) in [
+        ("\\renewcommand{\\familydefault}{\\ttdefault}", "", "font: "),
+        ("\\renewcommand{\\seriesdefault}{\\bfdefault}", "", "bold"),
+        ("\\renewcommand{\\shapedefault}{\\itdefault}", "", "italic"),
+        (
+            "\\let\\oldn\\normalsize \\renewcommand{\\normalsize}{\\oldn\\bfseries}",
+            "",
+            "bold",
+        ),
+        ("\\AtBeginDocument{\\bfseries}", "", "bold"),
+        ("", "\\itshape\\small", "italic"),
+        ("", "\\sc", "smcp"),
+        ("", "\\color{blue}\\centering", "align(center)"),
+        ("", "Before \\bfseries the sheets", "bold"),
+        ("", "{\\bfseries Before} the sheets", ""),
+    ] {
+        let folder = tempfile::tempdir().unwrap();
+        let source = format!(
+            "\\documentclass{{article}}\n\\usepackage{{automultiplechoice}}\n{preamble}\n\
+             \\begin{{document}}\n{start}\n{sheet}\\end{{document}}\n"
+        );
+        fs::write(folder.path().join("subject.tex"), source).unwrap();
+        write_options(folder.path(), "subject.tex");
+        let mut project = Project::open(folder.path()).unwrap();
+        let settings = Settings::from_project(&project).unwrap();
+        let converted = convert(&project, &settings, &mut |_| {}).unwrap();
+        let text = fs::read_to_string(&converted.source).unwrap();
+        let rules = text.lines().filter(|line| line.starts_with("#set "));
+        let found = rules.filter(|line| line.contains(rule)).count();
+        assert_eq!(found, usize::from(!rule.is_empty()), "{text}");
+        use_source(&mut project, "subject.typ").unwrap();
+        let settings = Settings::from_project(&project).unwrap();
+        let shown = preview(&project, &settings, text.clone(), false).unwrap();
+        assert_eq!(shown.mistakes.len(), 0, "{text}");
     }
 }

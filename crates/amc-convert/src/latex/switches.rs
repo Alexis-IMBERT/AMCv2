@@ -120,8 +120,63 @@ impl Converter<'_> {
         out.markup(&inside);
     }
 
+    /// A switch before the sheets is for the whole document: it cannot be around
+    /// them, which are not in the text.
+    fn document_switch(&mut self, name: &str, out: &Markup) -> bool {
+        let is_old = name.len() == 2;
+        let fonts = &[Family, Weight, Shape];
+        // What it changes, and what it sets.
+        let (kinds, rule): (&[Kind], _) = match name {
+            "bf" | "bfseries" => (&[Weight], Some("text(weight: \"bold\")".into())),
+            "it" | "itshape" | "sl" | "slshape" | "em" => {
+                let rule =
+                    (name != "em" || !self.is_italic).then(|| "text(style: \"italic\")".to_owned());
+                (&[Shape], rule)
+            }
+            "sc" | "scshape" => (&[Shape], Some("text(features: (\"smcp\",))".into())),
+            "tt" | "ttfamily" => {
+                let rule = "text(font: \"DejaVu Sans Mono\", size: 0.872em)";
+                (&[Family], Some(rule.into()))
+            }
+            "sf" | "sffamily" => {
+                self.note(Reason::Changed, &format!("\\{name}"));
+                (&[Family], None)
+            }
+            "rm" | "normalfont" => (fonts, None),
+            "rmfamily" => (&[Family], None),
+            "mdseries" | "md" => (&[Weight], None),
+            "upshape" | "up" => (&[Shape], None),
+            "centering" | "center" => (&[Align], Some("align(center)".into())),
+            "raggedleft" => (&[Align], Some("align(right)".into())),
+            "raggedright" => (&[Align], None),
+            "color" => {
+                let color = self.color_argument();
+                (&[Color], Some(format!("text(fill: {color})")))
+            }
+            _ => return false,
+        };
+        let former = self.document_rules.clone();
+        let ended = if is_old { fonts } else { kinds };
+        self.document_rules
+            .retain(|(kind, _)| !ended.contains(kind));
+        if let (Some(rule), [kind]) = (rule, kinds) {
+            self.document_rules.push((*kind, rule));
+        }
+        if former != self.document_rules && definitions(&out.out).1.is_some() {
+            // The text before it changes too.
+            self.note(Reason::Option, &format!("\\{name}"));
+        }
+        let has = |rule: &str| self.document_rules.iter().any(|(_, r)| r.contains(rule));
+        (self.is_bold, self.is_italic) = (has("weight"), has("style"));
+        self.is_typewriter = has("font");
+        true
+    }
+
     /// Whether this command is a switch, which is then applied.
     pub(super) fn is_switch(&mut self, name: &str, out: &mut Markup) -> bool {
+        if self.depth == 0 && !self.has_exam {
+            return self.document_switch(name, out);
+        }
         let is_old = name.len() == 2;
         match name {
             "bf" | "bfseries" => self.font(Weight, "strong", is_old, out),

@@ -124,7 +124,7 @@
     // After the last change.
     await tick();
     await editor.settled();
-    if (editor.isChanged) isLeaving = true;
+    if (editor.isChanged || editor.isRefused) isLeaving = true;
     else close(hasSaved);
   }
   function pressed(event: KeyboardEvent) {
@@ -136,6 +136,11 @@
     else if (key === "y" || key === "z") void editor.redo();
     else return;
     event.preventDefault();
+  }
+  async function showSource() {
+    send();
+    await editor.settled();
+    if (!editor.showRefused()) isSource = true;
   }
   function selectPart(index: number) {
     editor.selected = index;
@@ -173,7 +178,7 @@
       {/if}
       <div class="views">
         <button aria-pressed={!showsSource} disabled={problems.length > 0} onclick={() => (isSource = false)}>{t("edit-view-questions")}</button>
-        <button aria-pressed={showsSource} onclick={() => (isSource = true)}>{t("edit-view-source")}</button>
+        <button aria-pressed={showsSource} onclick={showSource}>{t("edit-view-source")}</button>
       </div>
     </div>
     {#if isLeaving}
@@ -183,7 +188,8 @@
           class="primary"
           onclick={async () => {
             isLeaving = false;
-            if (await save()) close(true);
+            // A text that was refused is not in the file.
+            if ((await save()) && !editor.showRefused()) close(true);
           }}>{t("edit-save")}</button
         >
         <button

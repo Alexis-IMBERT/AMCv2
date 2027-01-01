@@ -151,6 +151,10 @@ export class Editor {
         // The field goes away when a text is cut: its last letters come first.
         const isCut = kinds(this.now) !== kinds({ source, outline });
         if (isCut && sender?.isAhead()) return false;
+        if (!sender && (isCut || REORDERS.includes(change.change))) {
+          // A text that was refused would not stay in its field.
+          if (this.showRefused(change)) return false;
+        }
         this.error = "";
         this.#accept(sender);
         sender?.refuse(false);
@@ -178,8 +182,8 @@ export class Editor {
         const problem = code ? t(`edit-error-${code}`) : (message ?? "");
         this.#accept(sender);
         sender?.refuse(true);
+        this.error = sender ? "" : problem;
         if (sender) this.#refused = [...this.#refused, { field: sender.field(), message: problem }];
-        else this.error = problem;
         return false;
       }
     });
@@ -189,6 +193,24 @@ export class Editor {
   #accept(sender?: Sender) {
     const field = sender?.field();
     this.#refused = this.#refused.filter((one) => one.field !== field && one.field.isConnected);
+  }
+
+  /** Goes to a text that was refused, and tells whether there is one. That of what a
+   * change removes does not count. */
+  showRefused(change?: core.Change): boolean {
+    let removed = "";
+    if (change?.change === "remove") removed = `[data-part="${change.part}"] *`;
+    if (change?.change === "remove_answer") {
+      removed = `[data-part="${change.part}"] [data-answer="${change.answer}"] *`;
+    }
+    const isLeft = ({ field }: { field: HTMLElement }) =>
+      field.isConnected && !(removed && field.matches(removed));
+    const left = this.#refused.filter(isLeft);
+    const field = left[0]?.field;
+    if (!field) this.#refused = left;
+    field?.scrollIntoView({ block: "nearest" });
+    field?.focus();
+    return field !== undefined;
   }
 
   /** A text that was refused cannot stay in its field. Its message does. */
@@ -206,6 +228,8 @@ export class Editor {
     return this.#run(async () => {
       const { outline } = await core.readDraft(source);
       this.selected = null;
+      this.error = "";
+      this.#refused = [];
       this.#show({ source, outline }, "source");
     });
   }

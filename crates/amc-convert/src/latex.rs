@@ -195,6 +195,8 @@ pub struct Converter<'a> {
     has_boxed_answers: bool,
     /// Size of the text of the document, compared to that of its class.
     document_size: f64,
+    /// Its other letters, as Typst rules.
+    document_rules: Vec<(switches::Kind, String)>,
     /// A package keeps some space in the lists in French.
     has_spaced_lists: bool,
     /// Pages with two columns.
@@ -376,6 +378,7 @@ impl<'a> Converter<'a> {
             is_italic: false,
             has_boxed_answers: false,
             document_size: 1.,
+            document_rules: vec![],
             has_spaced_lists: false,
             has_columns: false,
             points: 10.,
@@ -454,8 +457,13 @@ impl<'a> Converter<'a> {
             self.settings.set("indent", indent);
         }
         let mut out = String::from("#import \"amc.typ\": *\n\n");
+        let mut rules = String::new();
+        for (_, rule) in &self.document_rules {
+            rules += &format!("#set {rule}\n\n");
+        }
         if let Some(students) = &self.students {
             // A document for each student.
+            out += &rules;
             out += &body.replace("\u{e004}", &self.show_settings(Some(students)));
         } else {
             out += &format!("#show: exam{}\n\n", self.show_settings(None));
@@ -464,6 +472,7 @@ impl<'a> Converter<'a> {
                 let size = length::number(self.document_size);
                 out += &format!("#set text(size: {size}em)\n\n");
             }
+            out += &rules;
             out += body.trim_start_matches('\n');
         }
         let mut lines = 0;
